@@ -1,0 +1,29 @@
+# Testing
+
+[agents/testing.md](agents/testing.md) is the full reference. Run these commands in `apps/desktop`.
+
+```bash
+NODE_OPTIONS=--no-experimental-webstorage npx vitest run --exclude '**/*.browser.test.ts'
+```
+
+```bash
+npm run build:e2e
+```
+
+```bash
+npx playwright test --project=parallel travel-
+```
+
+```bash
+npm run test:scripts
+```
+
+- **Node 26** has its own `localStorage`, which breaks the jsdom tests. The flag above removes it. Node 24 does not need the flag.
+- **PATH** must contain `resources/ffmpeg/mac` for the end-to-end tests, and the Rust toolchain for native builds.
+- **Visual baselines** hold macOS font rendering. After a deliberate change, look at the new images, then run the command below.
+
+```bash
+npx playwright test --project=parallel --update-snapshots=all travel-shots
+```
+
+- **Known failure:** tests in `src/main/motif/watcher.test.ts` fail on some runs on macOS. They also fail on the unchanged upstream source, with Node 24 and Node 26. The cause is not known.

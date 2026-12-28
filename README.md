@@ -1,3 +1,15 @@
+# Travel Studio
+
+A local-first desktop video editor for travel footage. It is a modified build based on [WeftCut](https://github.com/WeftCut/WeftCut) `v0.9.3`, and it is under development.
+
+- **Start here:** [implementation status](docs/implementation-status.md), [capability matrix](docs/capability-matrix.md), [roadmap](docs/roadmap.md)
+- **Foundation and license:** [upstream.md](docs/upstream.md), [LICENSE](LICENSE), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+- **Run it:** in `apps/desktop`, run `npm run bootstrap` one time, then `npm run dev`. [setup.md](docs/setup.md) lists the toolchains.
+
+The rest of this page is the upstream README. Its download links and badges are for WeftCut, not for this build.
+
+---
+
 <p align="center">
   <img src="apps/desktop/src/renderer/public/icons/icon.svg" alt="WeftCut" width="112" height="112" />
 </p>

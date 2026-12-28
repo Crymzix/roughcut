@@ -1,0 +1,13 @@
+# Decisions
+
+Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Travel Studio.
+
+| Decision | Reason |
+|---|---|
+| Build on WeftCut `v0.9.3` instead of a new editor | It already has the timeline, renderer, export and MCP server, and the foundation test passed. |
+| Keep upstream file types, command names and variables | They are contracts. A rename makes each upstream merge harder and gives the user nothing. |
+| Use a different bundle id and turn the updater off | The app must not replace, or share settings with, an installed WeftCut. |
+| Put the inspector above the assistant, both always visible | The user must see a clip's properties and the agent's work together. |
+| Give the timeline 34% of the height, not 28% | At 28% only two tracks fit, and clips on a third track were out of view. |
+| Show an honest connect action in the assistant panel | The app has no built-in model yet, so a chat box would be a false feature. |
+| Leave the upstream release workflow unchanged | This project does not publish. The script tests hold that workflow to its own names. |
