@@ -44,7 +44,7 @@ Rust under `native/`; cargo builds incrementally.
 
 ## macOS
 
-macOS 13 or newer, Apple Silicon (the only shipped Mac build).
+macOS 14 or newer, Apple Silicon (the only shipped Mac build).
 
 1. Xcode Command Line Tools: `xcode-select --install` (also provides libclang).
 2. Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`.

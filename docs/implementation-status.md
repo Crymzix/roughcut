@@ -23,7 +23,7 @@ Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The
 
 | Suite | Result |
 |---|---|
-| Unit | 14,788 pass, 9 skip, 1 fail: a file-watcher test that passes when it runs again, see below |
+| Unit | 14,789 pass, 9 skip |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -38,7 +38,7 @@ Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The
 
 ## Known limits
 
-- **The app package does not build.** The name, id and icon are correct, but the last check stops the build: the local-model library needs macOS 14, and the app promises macOS 13. The development build works.
+- **The app package has no real signature.** `electron-builder --mac dir` makes `Roughcut.app`, and it opens on this Mac with macOS 14 as the minimum. The seal is local only, so another Mac can refuse the app.
 - **The assistant on this computer is experimental.** It makes plans, but it failed 3 of 3 times to replace one shot with a better one.
 - **No test with an online model.** That needs a key and an approval of the cost. [frontier-models.md](frontier-models.md) has the comparison and the recommendation.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.

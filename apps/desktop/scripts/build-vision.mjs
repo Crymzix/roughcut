@@ -10,6 +10,6 @@ if (process.platform !== 'darwin') {
 }
 const out = path.join(root, 'out', 'vision')
 mkdirSync(out, { recursive: true })
-const built = spawnSync('swiftc', ['-O', '-target', `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macosx13.0`, path.join(root, 'vision', 'main.swift'), '-o', path.join(out, 'roughcut-vision')], { stdio: 'inherit' })
+const built = spawnSync('swiftc', ['-O', '-target', `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macosx14.0`, path.join(root, 'vision', 'main.swift'), '-o', path.join(out, 'roughcut-vision')], { stdio: 'inherit' })
 if (built.error) console.error(`build-vision: could not run swiftc. Install the Xcode command line tools. ${built.error.message}`)
 process.exit(built.status ?? 1)

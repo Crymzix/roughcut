@@ -30,7 +30,7 @@ const WHISPER_TAG = 'v1.9.1'
 // so a moved tag cannot change what is built.
 const WHISPER_COMMIT = 'f049fff95a089aa9969deb009cdd4892b3e74916'
 const WHISPER_REPO = 'https://github.com/ggml-org/whisper.cpp.git'
-// Matches the app's own floor (electron-builder.yml `mac.minimumSystemVersion`).
+// The published archive is pinned by hash at this target, which may be below the app's own floor.
 const DEPLOYMENT_TARGET = '13.0'
 const NAME = `whisper-cli-${WHISPER_TAG}-macos-arm64`
 // 2026-01-01T00:00:00Z — any fixed instant; only its constancy matters.

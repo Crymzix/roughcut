@@ -28,7 +28,7 @@ func look(_ path: String) -> Picture {
   text.recognitionLevel = .accurate
   text.automaticallyDetectsLanguage = true
   let print = VNGenerateImageFeaturePrintRequest()
-  if #available(macOS 14.0, *) { print.revision = VNGenerateImageFeaturePrintRequestRevision2 }
+  print.revision = VNGenerateImageFeaturePrintRequestRevision2
   var requests: [VNRequest] = [classify, faces, text, print]
   var aesthetics: VNRequest?
   if #available(macOS 15.0, *) {
@@ -42,7 +42,7 @@ func look(_ path: String) -> Picture {
       .filter { $0.confidence >= 0.2 }
       .sorted { $0.confidence > $1.confidence }.prefix(24)
       .map { Label(name: $0.identifier.replacingOccurrences(of: "_", with: " "), confidence: $0.confidence) }
-    if #available(macOS 14.0, *), let found = print.results?.first {
+    if let found = print.results?.first {
       out.print = found.data.withUnsafeBytes { Data($0.bindMemory(to: Float.self).map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * 508).rounded())))) }) }.base64EncodedString()
     }
     out.faces = faces.results?.count ?? 0

@@ -42,3 +42,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Let Gemini watch and Claude edit | Claude takes no video. The notes are text, so each clip is paid for one time, and any assistant can use them. |
 | Send small copies in the request, not with the File API | The File API keeps a file for 48 hours. A small copy also has no metadata of the original. |
 | Use the normal export for the video check | It gives the exact picture and sound of the result. A second render path could show different faults. |
+| Need macOS 14 or later, not 13 as upstream | The library that runs the local models does not load on macOS 13. |

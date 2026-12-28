@@ -144,7 +144,7 @@ export function releaseNotes(upgrade = null) {
     '',
     `- **Windows** — run ${code(exe)}. The app keeps itself current: new versions download in the background and install when you quit.`,
     `- **Linux** — ${code(appImage)} (mark it executable first) or ${code(deb)}. Self-updates like Windows.`,
-    `- **macOS (Apple Silicon, macOS 13 or newer)** — open ${code(dmg)} and drag WeftCut into Applications. ` +
+    `- **macOS (Apple Silicon, macOS 14 or newer)** — open ${code(dmg)} and drag WeftCut into Applications. ` +
       'The app is signed with Developer ID and notarized by Apple, and self-updates like Windows once it runs from Applications.',
     '',
   ].join('\n')
