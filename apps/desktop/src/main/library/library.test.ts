@@ -39,7 +39,7 @@ function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over:
   const vision: Vision = {
     available: () => true,
     pixels: async files => new Uint8Array(files.length), jpeg: async files => files.map(() => ''),
-    focus: async files => files.map(() => null),
+    focus: async files => files.map(() => null), subjects: async files => files.map(() => []),
     look: async files => files.map(f => pictures[f] ?? picture()),
     related: async terms => Object.fromEntries(terms.map(t => [t, t === 'sea' ? [{ label: 'ocean', distance: 0.93 }, { label: 'street', distance: 1.1 }] : []])),
   }
@@ -49,11 +49,27 @@ function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over:
     sound: vi.fn(async () => new Float32Array(0)),
     stats: async (_item, spans) => spans.map(() => ({ brightness: 0.5, motion: 0.1, sharpness: 0.02, flags: [] })),
     frames: async (item, times) => ({ files: times.map(() => item.label!), dispose: async () => {} }),
+    strip: async (item, start) => ({ files: [item.label!], timesUs: [start], dispose: async () => {} }),
     idleMs: 1, ...over,
   }
   return { library: new FootageLibrary(deps), deps, pool }
 }
 const settled = (library: FootageLibrary) => vi.waitFor(() => expect(library.status().queued).toBe(0))
+
+describe('subjects over time', () => {
+  it('looks once at each part, removes the pictures, and knows nothing without the picture helper', async () => {
+    const dispose = vi.fn(async () => {})
+    const strip = vi.fn(async (_: MediaItem, start: number) => ({ files: ['1', '2'], timesUs: [start, start + 200_000], dispose }))
+    const { library, deps } = setup([media(BEACH, 'beach')], {}, { strip })
+    const seen = await library.subjects('beach', 1_000_000, 400_000)
+    expect(seen!.map(f => f.t_us)).toEqual([1_000_000, 1_200_000])
+    expect(await library.subjects('beach', 1_000_000, 400_000)).toEqual(seen)
+    expect([strip.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 1])
+    deps.vision.available = () => false
+    expect(await library.subjects('beach', 0, 400_000)).toBeNull()
+    library.close()
+  })
+})
 
 describe('the job queue', () => {
   it('continues a job that a stopped app left running', () => {

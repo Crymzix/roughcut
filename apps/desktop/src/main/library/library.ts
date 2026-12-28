@@ -8,9 +8,10 @@ import { makeLayer, wantedMaker, type DescriptionBody } from './layers'
 import { Searcher } from './search'
 import type { LayerJob, LibraryStore, PartNote, Segment, StoredSegment } from './store'
 import { isUsable } from './usable'
-import type { Point, Vision } from './vision'
+import type { Point, SubjectFrame, Vision } from './vision'
 
 const LONGEST_SEGMENT_US = 8_000_000
+const SUBJECT_LOOKS_KEPT = 200
 const HASH = /^[0-9a-f]{64}$/
 
 export interface Span { start_us: number; end_us: number }
@@ -26,6 +27,8 @@ export interface LibraryDeps {
   stats: (item: MediaItem, spans: readonly Span[]) => Promise<SpanStats[]>
   /** Write the frame at each time into a picture file. The caller calls `dispose`. */
   frames: (item: MediaItem, timesUs: readonly number[]) => Promise<{ files: string[]; dispose: () => Promise<void> }>
+  /** Small pictures at equal steps through one part of a video. The caller calls `dispose`. */
+  strip: (item: MediaItem, startUs: number, lengthUs: number) => Promise<{ files: string[]; timesUs: number[]; dispose: () => Promise<void> }>
   /** The sound as mono samples at `BEAT_RATE`. */
   sound: (item: MediaItem) => Promise<Float32Array>
   /** True while something more important, such as an export, uses the computer. */
@@ -52,6 +55,7 @@ export class FootageLibrary {
   private running: { hash: string; label: string; layer: Layer | null; abort: AbortController } | null = null
   private loop: Promise<void> | null = null
   private closed = false
+  private readonly looks = new Map<string, SubjectFrame[]>()
 
   private readonly searcher: Searcher
 
@@ -166,6 +170,23 @@ export class FootageLibrary {
     if (!item || !this.deps.vision.available()) return timesUs.map(() => null)
     const { files, dispose } = await this.deps.frames(item, timesUs)
     try { return await this.deps.vision.focus(files) } finally { await dispose() }
+  }
+
+  /** Where the subjects of a part of a video are over time, or null when the app cannot know. */
+  async subjects(mediaId: string, startUs: number, lengthUs: number): Promise<SubjectFrame[] | null> {
+    const item = this.deps.pool()?.[mediaId]
+    if (item?.kind !== 'Video' || !this.deps.vision.available()) return null
+    const key = `${item.file_hash_blake3}:${startUs}:${lengthUs}`
+    const known = this.looks.get(key)
+    if (known) return known
+    const { files, timesUs, dispose } = await this.deps.strip(item, startUs, lengthUs)
+    try {
+      const found = files.length ? await this.deps.vision.subjects(files) : []
+      const frames = found.map((subjects, i) => ({ t_us: timesUs[i]!, subjects }))
+      if (this.looks.size >= SUBJECT_LOOKS_KEPT) this.looks.delete(this.looks.keys().next().value!)
+      this.looks.set(key, frames)
+      return frames
+    } finally { await dispose() }
   }
 
   watchable(): WatchableClip[] {

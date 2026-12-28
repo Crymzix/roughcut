@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { layerEditLock } from '../../shared/layerLocks'
 import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
+import type { CropPath, Retention } from '../creation/crop-path'
 import type { ActorHandle } from '../state/actor'
 import type { Composition, Layer, MediaItem, Project, Track } from '../state/model'
 import { frameGrid, snapOnGrid } from '../state/snap'
@@ -51,6 +52,10 @@ export interface CutShot {
   length_us: number
   /** The point of the picture that must stay visible, 0 to 1 from the top left. */
   focus?: { x: number; y: number }
+  /** The same point over time, for a subject that moves. */
+  path?: CropPath
+  /** How much of the subject the crop keeps. No value means that the app does not know the subject. */
+  kept?: Retention
   /** A slow enlargement, for a photo. */
   zoom?: number
   brightness?: number
@@ -434,20 +439,43 @@ class Rehearsal {
     const size = this.project().media_pool[params.media]?.metadata.video
     if (!size?.width || !size.height) return
     const scale = Math.max(root.width / size.width, root.height / size.height)
+    const { x, y } = this.crop(size.width * scale, size.height * scale, focus)
+    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale, x, y } })
+  }
+
+  /** The place of a picture of this size on the canvas that shows `focus`, without an empty edge. */
+  private crop(width: number, height: number, focus: { x: number; y: number }): { x: number; y: number } {
+    const root = this.root()
     const place = (canvas: number, picture: number, f: number) => {
       const spare = Math.max(0, (picture - canvas) / 2)
       return Math.round(canvas / 2 + Math.min(spare, Math.max(-spare, (0.5 - f) * picture)))
     }
-    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale,
-      x: place(root.width, size.width * scale, focus.x), y: place(root.height, size.height * scale, focus.y) } })
+    return { x: place(root.width, width, focus.x), y: place(root.height, height, focus.y) }
   }
+
+  private pan(id: string, { ease, keys }: CropPath): void {
+    const l = this.layer(id)
+    const size = l.params.kind === 'VideoClip' ? this.project().media_pool[l.params.media]?.metadata.video : undefined
+    if (!size?.width || !size.height) return
+    const root = this.root()
+    const scale = Math.max(root.width / size.width, root.height / size.height)
+    const end = this.lastFrame(l)
+    const spots = new Map(keys.map(k => [Math.min(end, this.grid(l.t_start_us + k.t_us)), this.crop(size.width! * scale, size.height! * scale, k)]))
+    for (const axis of ['x', 'y'] as const) {
+      const value = [...spots].map(([t_us, p], i) => ({ t_us, value: p[axis], ...(i < spots.size - 1 ? { easing: { preset: ease } } : {}) }))
+      if (value.some(k => k.value !== value[0]!.value)) this.call('set_param_track', { layer_id: id, param_key: axis, track: { mode: 'Keyframed', value } })
+    }
+  }
+
+  private lastFrame(l: Layer): number { return this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num) }
 
   private dress(id: string, shot: CutShot): void {
     if (shot.focus) this.reframe(id, shot.focus)
+    if (shot.path) this.pan(id, shot.path)
     const l = this.layer(id)
     if (shot.zoom && l.params.kind === 'ImageOverlay' && l.params.transform.scale_x.mode === 'Static') {
       const scale = l.params.transform.scale_x.value
-      const keys = [{ t_us: l.t_start_us, value: scale }, { t_us: this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num), value: scale * shot.zoom }]
+      const keys = [{ t_us: l.t_start_us, value: scale }, { t_us: this.lastFrame(l), value: scale * shot.zoom }]
       if (keys[1]!.t_us > keys[0]!.t_us) this.call('set_param_track', { layer_id: id, param_key: 'scale_x', track: { mode: 'Keyframed', value: keys } })
     }
     if (shot.brightness) this.call('add_effect', { layer_id: id, kind: 'brightness', params: { amount: shot.brightness } })

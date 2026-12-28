@@ -26,6 +26,7 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 - **Frame rate:** the most common rate of the files, at most 30. Files with 50 or 60 give half of it.
 - **Length:** 10 to 20 seconds for at most 5 different views, 15 to 45 seconds for at most 25, and 30 to 90 seconds for more. It never exceeds the footage that is usable.
 - **Style:** one of eleven types from the labels, such as sports, food or event. An unclear mix is `mixed`.
+- **Crop:** the app looks at five pictures for each second of a shot and finds faces, people and objects. The crop rests when a fixed crop keeps the subject. Otherwise it moves slowly with normal keyframes on the clip, or the shot starts at a different time of the same take.
 - **Music:** only a sound file that the user gave. The app does not get or invent music.
 
 ## Rules that the code enforces
@@ -41,7 +42,7 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 ## Limits
 
 - **Captions need the speech model** from Settings. A phrase that a cut divides gets its words by their share of the time, so a word can be early or late.
-- **The subject finder can fail.** In one of 22 real shots, the vertical crop lost a diver at the edge of the picture.
+- **The subject finder can fail.** When it finds no clear subject, the crop stays at the point that a viewer looks at first. It needs macOS. A subject or a group that is wider than the crop cannot be in the picture in full.
 - **HEIC photos do not work** in this app. They are in the list of files that the app did not use.
 - **An import copies the files** into the project folder.
 - **The score of a version** compares versions of one project. It is not a grade of the art.

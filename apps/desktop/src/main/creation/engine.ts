@@ -14,6 +14,7 @@ import { eventsOf } from './events'
 import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
+import { frameShot } from './framing'
 import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { musicStart } from './music'
 import { profileOf, type ProjectProfile } from './profile'
@@ -647,22 +648,18 @@ export class CreationEngine {
       const length_us = frameToUs(frame, profile.fps) - start_us
       const talks = s.moment.speech.some(p => overlapUs(p, { start_us: s.src_in_us, end_us: s.src_in_us + length_us }) > 300_000)
       if (music && talks) duck.push({ start_us, end_us: start_us + length_us })
-      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions), ...(s.start === undefined ? {} : { start_us }) })
+      const others = [...shots, ...sequence.shots.slice(shots.length + 1).map(o => ({ media_id: o.moment.media_id, src_in_us: o.src_in_us, length_us: frameToUs(o.frames, profile.fps) }))]
+      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }) })
     }
     return { width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4, duck } }
   }
 
-  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean): Promise<CutShot> {
+  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean, others?: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<CutShot> {
     const shot: CutShot = { keep, media_id: m.media_id, src_in_us: m.still ? 0 : src_in_us, length_us }
+    if (!keep) await this.cropFor(shot, m, canvas, others ?? this.deps.editor.getClips().map(c => ({ ...c, length_us: c.t_end_us - c.t_start_us })))
     if (captions) shot.captions = this.linesIn(m.media_id, shot.src_in_us, length_us)
     if (keep) return shot
-    if (m.width && m.height && Math.abs(m.width / m.height - canvas.width / canvas.height) > 0.02) {
-      const times = m.still ? [0] : [0.2, 0.5, 0.8].map(part => Math.round(src_in_us + length_us * part))
-      const points = (await this.deps.library()!.focus(m.media_id, times).catch(() => [])).flatMap(p => p ? [p] : [])
-      const middle = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!
-      if (points.length) shot.focus = { x: middle(points.map(p => p.x)), y: middle(points.map(p => p.y)) }
-    }
     if (m.still) shot.zoom = STILL_ZOOM
     if (m.light !== null && !m.still) {
       const off = m.light < LIGHT_LIMITS.low ? LIGHT_LIMITS.low - m.light : m.light > LIGHT_LIMITS.high ? LIGHT_LIMITS.high - m.light : 0
@@ -671,6 +668,19 @@ export class CreationEngine {
     }
     if (m.loud_db !== null) shot.sound_db = Math.round((Math.max(-12, Math.min(9, CLIP_LEVEL_DB - m.loud_db)) + (underMusic ? UNDER_MUSIC_DB : 0)) * 10) / 10
     return shot
+  }
+
+  private async cropFor(shot: CutShot, m: EditorialMoment, canvas: { width: number; height: number }, others: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<void> {
+    if (!m.width || !m.height || Math.abs(m.width / m.height - canvas.width / canvas.height) <= 0.02) return
+    const library = this.deps.library()!
+    const { src_in_us, length_us } = shot
+    const taken = others.filter(o => o.media_id === m.media_id).map(o => ({ start_us: o.src_in_us, end_us: o.src_in_us + o.length_us }))
+    const framed = m.still ? null : await frameShot(m, src_in_us, length_us, canvas, taken, (start, length) => library.subjects(m.media_id, start, length)).catch(() => null)
+    if (framed) { Object.assign(shot, framed); return }
+    const times = m.still ? [0] : [0.2, 0.5, 0.8].map(part => Math.round(src_in_us + length_us * part))
+    const points = (await library.focus(m.media_id, times).catch(() => [])).flatMap(p => p ? [p] : [])
+    const middle = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!
+    if (points.length) shot.focus = { x: middle(points.map(p => p.x)), y: middle(points.map(p => p.y)) }
   }
 
   /** Finds other pictures for one clip. For the opening, only a clearly stronger moment counts. */

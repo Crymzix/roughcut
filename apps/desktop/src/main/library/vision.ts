@@ -14,6 +14,10 @@ const Picture = z.object({
 export type Picture = z.infer<typeof Picture>
 const Point = z.object({ x: z.number().min(-0.1).max(1.1), y: z.number().min(-0.1).max(1.1) })
 export type Point = z.infer<typeof Point>
+const Subject = z.object({ kind: z.enum(['face', 'person', 'object']), confidence: z.number(), x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+/** A box in a picture, 0 to 1 from the top left. */
+export type Subject = z.infer<typeof Subject>
+export interface SubjectFrame { t_us: number; subjects: readonly Subject[] }
 const Related = z.record(z.string(), z.array(z.object({ label: z.string(), distance: z.number() })))
 export type Related = z.infer<typeof Related>
 
@@ -22,6 +26,8 @@ export interface Vision {
   look(files: readonly string[]): Promise<Picture[]>
   /** The point of each picture that a crop must keep, 0 to 1 from the top left, or null. */
   focus(files: readonly string[]): Promise<Array<Point | null>>
+  /** The faces, people and objects that stand out in each picture. */
+  subjects(files: readonly string[]): Promise<Subject[][]>
   related(terms: readonly string[], labels: readonly string[]): Promise<Related>
   /** Each picture as a square of RGB bytes. */
   pixels(files: readonly string[], side: number): Promise<Uint8Array>
@@ -44,6 +50,7 @@ export function visionHelper(binary: string): Vision {
     available: () => existsSync(binary),
     look: async files => z.array(Picture).length(files.length).parse(await ask('look', files)),
     focus: async files => z.array(Point.nullable()).length(files.length).parse(await ask('focus', files)),
+    subjects: async files => z.array(z.array(Subject)).length(files.length).parse(await ask('subjects', files)),
     related: async (terms, labels) => Related.parse(await ask('related', { terms, labels })),
     pixels: async (files, side) => {
       const bytes = await run('pixels', { files, side })

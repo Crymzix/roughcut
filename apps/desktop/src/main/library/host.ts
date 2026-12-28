@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, promises as fs, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, promises as fs, rmSync } from 'node:fs'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import type { MediaItem } from '../state/model'
 import type { LibraryAi } from '../ai/local-models'
 import { decodeMono } from './beats'
@@ -26,6 +28,19 @@ interface LibraryHost extends Pick<LibraryDeps, 'pool' | 'busy' | 'send'> {
 }
 
 const FRAMES_AT_ONCE = 3
+const STRIP_RATE = 5
+const STRIP_SIDE = 640
+const STRIP_LONGEST = 60
+
+/** One decoder call for all pictures. Each picture is the last frame at or before its time. */
+export async function cutStrip(file: string, folder: string, startUs: number, lengthUs: number): Promise<{ files: string[]; timesUs: number[] }> {
+  const rate = Math.min(STRIP_RATE, STRIP_LONGEST / (lengthUs / 1e6))
+  await promisify(execFile)('ffmpeg', ['-v', 'error', '-nostdin', '-ss', String(startUs / 1e6), '-t', String(lengthUs / 1e6), '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
+    '-vf', `fps=${rate}:round=up,scale=${STRIP_SIDE}:${STRIP_SIDE}:force_original_aspect_ratio=decrease`, '-q:v', '4', path.join(folder, '%04d.jpg')], { timeout: 120_000 })
+  const names = (await fs.readdir(folder)).filter(f => f.endsWith('.jpg')).sort()
+  const files = names.map((_, i) => ({ file: path.join(folder, names[i]!), t: startUs + Math.round(i * 1e6 / rate) })).filter(f => f.t < startUs + lengthUs)
+  return { files: files.map(f => f.file), timesUs: files.map(f => f.t) }
+}
 
 export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): FootageLibrary {
   mkdirSync(dir, { recursive: true })
@@ -52,6 +67,14 @@ export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): Fo
     sound: item => decodeMono(item.path_abs),
     stats: async (item, spans) => JSON.parse(await backend.attachShotStats(JSON.stringify(item),
       JSON.stringify(spans.map(s => ({ t_start_us: s.start_us, t_end_us: s.end_us }))))) as Awaited<ReturnType<LibraryDeps['stats']>>,
+    strip: async (item, startUs, lengthUs) => {
+      const now = await withSmallCopy(item, rest.pool)
+      const small = now.decode_route.route === 'bypass' ? null : now.decode_route.quick_proxy
+      const folder = path.join(scratch, randomUUID())
+      await fs.mkdir(folder, { recursive: true })
+      const dispose = () => fs.rm(folder, { recursive: true, force: true })
+      try { return { ...await cutStrip(small && existsSync(small) ? small : now.path_abs, folder, startUs, lengthUs), dispose } } catch (e) { await dispose(); throw e }
+    },
     frames: async (item, timesUs) => {
       if (item.kind === 'Image') return { files: [item.path_abs], dispose: async () => {} }
       const folder = path.join(scratch, randomUUID())
