@@ -41,6 +41,7 @@ const CANVAS = { width: 640, height: 360, fpsNum: 30, fpsDen: 1 };
 /// Transitions ships open too, tabbed behind the Media Pool in the library
 /// group.
 const DEFAULT_PANELS = [
+  "agent",
   "attribute",
   "effect",
   "media",
@@ -277,8 +278,8 @@ test("dragging a tab past another reorders it within the multi-Panel group", asy
   try {
     await setupEditor(page, "dock-tabreorder");
 
-    // The contextual group tabs Attribute then Effect in that DOM order — the
-    // Playhead Panel is a group of its own above them. Single-Panel groups show
+    // The contextual group tabs Attribute, Effect, then Playhead in that DOM
+    // order; this check follows the first two. Single-Panel groups show
     // their tabs too, so scope reorder checks to the contextual strip.
     const CONTEXT_TABS = ["Attribute", "Effect"];
     const contextual = (labels: string[]) =>
@@ -291,7 +292,7 @@ test("dragging a tab past another reorders it within the multi-Panel group", asy
      * the group rather than restacking: Attribute is no longer first, the group
      * still holds the same tabs, and nothing opened or closed.
      *
-     * The trailing half is load-bearing now that the group is down to two tabs.
+     * The trailing half is load-bearing.
      * Dockview resolves the insertion slot by tab midpoint, and a dead-centre
      * drop sits exactly ON that boundary, which resolves to "insert before the
      * target" — i.e. back to where Attribute already was, and the gesture reads
@@ -314,12 +315,11 @@ test("an edge drop splits a Panel into its own group beside the target", async (
 
     // Effect starts tabbed behind Attribute in the contextual group, so only the
     // active contextual tab's content is visible; Effect's content is hidden.
-    // (The Playhead Panel cannot play this part any more — the baseline gives it
-    // its own group above the inspector, so it is visible from the first frame.)
     // Every group's tab shows its label except the two `visibleTabLabels`
     // documents (solo Preview, and Quick Actions' grip).
     expect(await panelVisible(page, "effect")).toBe(false);
     expect((await visibleTabLabels(page)).sort()).toEqual([
+      "AI Assistant",
       "Attribute",
       "Effect",
       "Media Pool",
@@ -349,6 +349,7 @@ test("an edge drop splits a Panel into its own group beside the target", async (
     await expect
       .poll(async () => (await visibleTabLabels(page)).filter((l) => l !== "").sort())
       .toEqual([
+        "AI Assistant",
         "Attribute",
         "Effect",
         "Media Pool",

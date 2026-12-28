@@ -194,7 +194,7 @@ export function TrackHeader({ compositionId, track, height, isRevealed, isExpand
           onDoubleClick={() => beginTrackRename(track.id)}
         >
           {name}
-          {isRevealed && <span className="font-medium text-blue-400/70"> (revealed)</span>}
+          {isRevealed && <span className="font-medium text-brand-400/70"> (revealed)</span>}
         </span>
       )}
       <div className="flex shrink-0 items-center">

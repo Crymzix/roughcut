@@ -16,8 +16,8 @@ export interface WindowsAppIdentity {
 /// Windows links a window to its shortcut only when the two match (otherwise a
 /// blank taskbar icon). appIdentity.test.ts pins them.
 export const PACKAGED_WINDOWS_IDENTITY: WindowsAppIdentity = {
-  appUserModelId: 'dev.weftcut.desktop',
-  toastActivatorClsid: '{F11EC90E-A84C-4AF9-B399-DE90E30282A2}',
+  appUserModelId: 'dev.travelstudio.desktop',
+  toastActivatorClsid: '{6C0E2B0B-5D0D-4B1E-9B57-2E0C5B6F41D7}',
 }
 
 /// An unpackaged run's identity. It differs from the installed app's in both
@@ -25,8 +25,8 @@ export const PACKAGED_WINDOWS_IDENTITY: WindowsAppIdentity = {
 /// bare electron.exe, and two shortcuts claiming one AUMID let Windows route
 /// the installed app's notification clicks through the dev one.
 export const DEV_WINDOWS_IDENTITY: WindowsAppIdentity = {
-  appUserModelId: 'dev.weftcut.desktop.dev',
-  toastActivatorClsid: '{D0AB06A7-435F-4AB3-8FAE-4E9C6FA99FF3}',
+  appUserModelId: 'dev.travelstudio.desktop.dev',
+  toastActivatorClsid: '{A83B7C15-12F4-4C6A-8E39-7F5D90C1E2B4}',
 }
 
 export function windowsAppIdentity(packaged: boolean): WindowsAppIdentity {

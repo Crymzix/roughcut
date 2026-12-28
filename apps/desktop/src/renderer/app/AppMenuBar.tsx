@@ -1,6 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { GlobeIcon, SearchIcon } from "lucide-react";
+import { GlobeIcon, SearchIcon, UploadIcon } from "lucide-react";
 
 import { WindowControls } from "../components/WindowControls";
 import { Menu, MenuBar, MenuItem } from "../menu/Menu";
@@ -22,8 +22,11 @@ import type {
   DockWorkspaceSnapshot,
 } from "../workspace/dockWorkspaceAdapter";
 import { AppIcon } from "@/components/AppIcon";
+import { commandRegistryVersion, getCommand, subscribeCommandRegistry } from "../commands/registry";
+import { useSaveFailure } from "../state/saveStatusStore";
 
 interface AppMenuBarProps {
+  projectName: string | null;
   coreError: string | null;
   /// Palette open lives here rather than in the registry — the palette
   /// deliberately excludes "open the palette" (appCommands.ts).
@@ -70,6 +73,25 @@ export function DevMenu({
   );
 }
 
+/// The way to export, always in sight; the same command the File menu runs.
+function ExportButton() {
+  const { t } = useTranslation();
+  useSyncExternalStore(subscribeCommandRegistry, commandRegistryVersion);
+  const command = getCommand("export");
+  if (!command) return null;
+  return (
+    <button
+      type="button"
+      className="header-export"
+      onClick={() => void command.run()}
+      disabled={command.enabled ? !command.enabled() : false}
+    >
+      <AppIcon icon={UploadIcon} size="body" aria-hidden />
+      <span>{t("actions.header_export")}</span>
+    </button>
+  );
+}
+
 /// The frameless-window header: app title, menu bar, core-status pill,
 /// locale toggle, window controls. Pure chrome — the File/Edit/Insert
 /// dropdowns are `menuSpec.ts` projected through the command registry
@@ -77,6 +99,7 @@ export function DevMenu({
 /// from the catalog), so no project state is read here. Locale cycling
 /// lives here because it only touches i18n.
 export function AppMenuBar({
+  projectName,
   coreError,
   onOpenSearch,
   workspaceController,
@@ -85,6 +108,8 @@ export function AppMenuBar({
   onMotifColdStart,
 }: AppMenuBarProps) {
   const { t, i18n } = useTranslation();
+
+  const saveFailing = useSaveFailure() !== null;
 
   // The header search button shows the *effective* palette binding, so a
   // user remap in Settings → Keyboard is reflected here immediately.
@@ -142,6 +167,14 @@ export function AppMenuBar({
           <DevMenu onMotifColdStart={onMotifColdStart} />
         </MenuBar>
       </div>
+      {projectName !== null && (
+        <div className="header-project" data-drag-region title={projectName}>
+          <span className="header-project-name" data-drag-region>{projectName}</span>
+          {!saveFailing && (
+            <span className="header-project-save" data-drag-region>{t("app.autosave_on")}</span>
+          )}
+        </div>
+      )}
       {/* Spotlight-style entry: a button skinned as an input box, pushed
           against the right header group by an auto left margin (see
           .header-search in misc.css). No data-drag-region — it must
@@ -179,6 +212,7 @@ export function AppMenuBar({
               "English"}
           </span>
         </button>
+        <ExportButton />
         <WindowControls />
       </div>
     </header>

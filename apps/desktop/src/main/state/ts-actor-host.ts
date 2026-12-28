@@ -53,6 +53,7 @@ import { viewStateDefaults, type ViewState } from '../../shared/view-state'
 import type { ExportSettingsStore } from '../export-settings'
 import type { KeybindingsStore } from '../keybindings'
 import type { RecentsStore } from '../recents'
+import type { RecentEntry, RecentSummary } from '../../shared/recents'
 import { tasteView } from '../taste/view'
 import { collectExtendedStyle, styleOutsideProject } from '../taste/projectStyles'
 import { portabilityReport } from './portability'
@@ -201,6 +202,7 @@ export interface TsActorHostDeps {
   /** Recent-projects list + startup prefs (config-dir JSON, owned in TS main). Optional → the
    *  'recents' route throws if a renderer hits it without one wired. */
   recents?: RecentsStore
+  summarizeRecents?: (entries: RecentEntry[]) => Promise<RecentSummary[]>
   /** App-level Workspace document (Dock arrangement; config-dir JSON, owned in TS
    *  main). Optional → the 'workspace' route throws if a renderer hits it without
    *  one wired. */
@@ -1437,6 +1439,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         if (!store) return reject('recents: store not configured')
         switch (channel) {
           case 'recents_list': return store.list()
+          case 'recents_summaries': return deps.summarizeRecents?.(store.list()) ?? []
           case 'recents_remove': { const a = args as { path: string }; store.remove(a.path); return null }
           case 'recents_get_reopen_on_launch': return store.getReopenOnLaunch()
           case 'recents_set_reopen_on_launch': { const a = args as { value: boolean }; store.setReopenOnLaunch(a.value); return null }

@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   /* Tailwind preflight sets `html { line-height: 1.5 }`; every legacy
    * layout in this file was sized against the UA default (`normal`,
    * ~1.2). Pin the pre-Tailwind metric here (unlayered, so it beats preflight's

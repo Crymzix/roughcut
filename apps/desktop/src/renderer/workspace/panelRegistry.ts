@@ -152,7 +152,7 @@ export const PANEL_REGISTRY: Readonly<Record<PanelKind, PanelDefinition>> = {
     kind: "agent",
     titleKey: "dock_workspace.panels.agent",
     ...TOOL_MINIMUM,
-    initiallyOpen: false,
+    initiallyOpen: true,
     duringExport: "locked",
   },
   // Closed by default like the other on-demand tool Panels: the edit stack is

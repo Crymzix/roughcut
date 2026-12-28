@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 //
-// The recents disclosure on the startup screen: a choice the user makes is
-// remembered for the window's session (sessionStorage), so returning from the
-// editor (which unmounts and remounts the screen) keeps it, while a fresh
-// session opens collapsed. And Open project, which takes a pack too and whose
+// The project grid on the startup screen, and Open project, which takes a pack too and whose
 // unpack this screen shows itself: it has no work pill.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -19,6 +16,8 @@ const RECENTS: RecentEntry[] = Array.from({ length: 6 }, (_, i) => ({
 
 const ipc = vi.hoisted(() => ({
   recentsList: vi.fn(),
+  recentsSummaries: vi.fn(),
+  recentsLastNewProjectParent: vi.fn(async () => "/home/u/Videos"),
   logEmit: vi.fn(async () => {}),
   keybindingsGet: vi.fn(async () => ({})),
   projectUnpackInspect: vi.fn(),
@@ -49,11 +48,9 @@ import { StartupScreen } from "./StartupScreen";
 import { usePackJobStore } from "../pack/packJobStore";
 import { PackFailure } from "../../shared/projectPack";
 
-/// Renders the screen and waits for the recents to load; returns the toggle.
-async function renderScreen(): Promise<HTMLElement> {
+async function renderScreen(): Promise<void> {
   render(<StartupScreen onWorkspaceReady={() => {}} />);
   await screen.findByText(RECENTS[0]!.name);
-  return document.querySelector<HTMLElement>(".startup-recent-toggle")!;
 }
 
 function shownProjects(): string[] {
@@ -63,8 +60,8 @@ function shownProjects(): string[] {
 }
 
 beforeEach(() => {
-  sessionStorage.clear();
   ipc.recentsList.mockResolvedValue(RECENTS);
+  ipc.recentsSummaries.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -73,32 +70,49 @@ afterEach(() => {
   dialog.open.mockReset();
 });
 
-describe("recents disclosure", () => {
-  it("opens collapsed in a fresh session", async () => {
-    const toggle = await renderScreen();
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(shownProjects().length).toBeLessThan(RECENTS.length);
+describe("project grid", () => {
+  it("shows every recent project", async () => {
+    await renderScreen();
+    expect(shownProjects()).toEqual(RECENTS.map((r) => r.name));
   });
 
-  it("keeps the user's expansion across a remount in the same session", async () => {
+  it("filters by name and says when nothing matches", async () => {
     const user = userEvent.setup();
-    await user.click(await renderScreen());
-    expect(shownProjects()).toHaveLength(RECENTS.length);
-
-    cleanup();
-    const toggle = await renderScreen();
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(shownProjects()).toHaveLength(RECENTS.length);
+    await renderScreen();
+    const search = screen.getByRole("searchbox", { name: "Search projects" });
+    await user.type(search, "ject 3");
+    expect(shownProjects()).toEqual(["Project 3"]);
+    await user.clear(search);
+    await user.type(search, "krabi");
+    expect(screen.getByText("No project matches “krabi”.")).toBeTruthy();
   });
 
-  it("keeps a collapse made after expanding", async () => {
-    const user = userEvent.setup();
-    const toggle = await renderScreen();
-    await user.click(toggle);
-    await user.click(toggle);
+  it("adds each project's shape and media count once its summary is read", async () => {
+    ipc.recentsSummaries.mockResolvedValue([
+      { path: RECENTS[0]!.path, available: true, width: 1080, height: 1920, clips: 12, poster: null },
+      { path: RECENTS[1]!.path, available: false, width: null, height: null, clips: 0, poster: null },
+    ]);
+    await renderScreen();
+    await vi.waitFor(() => expect(document.querySelector(".startup-recent-ratio")?.textContent).toBe("9:16"));
+    expect(screen.getByText(/^12 media files · /)).toBeTruthy();
+    expect(screen.getByText("Folder not found")).toBeTruthy();
+  });
 
-    cleanup();
-    expect((await renderScreen()).getAttribute("aria-expanded")).toBe("false");
+  it("keeps the projects usable when summaries cannot be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    ipc.recentsSummaries.mockRejectedValue(new Error("no disk"));
+    await renderScreen();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(shownProjects()).toHaveLength(RECENTS.length);
+    warn.mockRestore();
+  });
+
+  it("opens the new project form on the chosen format", async () => {
+    const user = userEvent.setup();
+    await renderScreen();
+    await user.click(screen.getByRole("button", { name: /Vertical/ }));
+    expect(screen.getByRole("radio", { name: /Vertical/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "Resolution" }).textContent).toContain("1080 × 1920");
   });
 });
 
@@ -109,7 +123,7 @@ describe("Open project", () => {
     ipc.projectUnpackInspect.mockRejectedValueOnce(new PackFailure({ refusal: "NotAPack", detail: "not a zip" }));
     await renderScreen();
     await user.click(screen.getByRole("button", { name: "Open project…" }));
-    expect(await screen.findByText("That file isn't a WeftCut pack: not a zip")).toBeTruthy();
+    expect(await screen.findByText("That file isn't a Travel Studio pack: not a zip")).toBeTruthy();
     expect(dialog.open).toHaveBeenCalledTimes(1);
   });
 

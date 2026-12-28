@@ -2,6 +2,7 @@ import i18n from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 
+import { BRAND } from "../../shared/brand";
 import enUS from "./locales/en-US";
 import zhCN from "./locales/zh-CN";
 
@@ -46,6 +47,7 @@ void i18n
       caches: [],
     },
     interpolation: {
+      defaultVariables: { brand: BRAND.name },
       escapeValue: false, // React already escapes
     },
     react: {

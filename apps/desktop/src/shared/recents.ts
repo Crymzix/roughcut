@@ -10,3 +10,14 @@ export interface RecentEntry {
   /** ISO-8601 timestamp — e.g. "2026-06-27T12:00:00.000Z". */
   last_opened: string;
 }
+
+export interface RecentSummary {
+  path: string;
+  /** False when the folder holds no readable project file. */
+  available: boolean;
+  width: number | null;
+  height: number | null;
+  clips: number;
+  /** Absolute path of a cached frame, or null before one exists. */
+  poster: string | null;
+}

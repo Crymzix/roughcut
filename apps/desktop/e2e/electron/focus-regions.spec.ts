@@ -71,6 +71,7 @@ test('every open Panel is a focus region', async () => {
         ),
       )
       .toEqual([
+        'agent',
         'attribute',
         'effect',
         'media',

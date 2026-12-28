@@ -128,15 +128,15 @@ test("a squeezed tab strip keeps every title whole and announces both ends", asy
       .filter({ has: page.locator('.weft-dock-tab[data-panel-kind="attribute"]') });
 
     // ① A strip with room to spare is visually untouched: no gradient, no arrow.
-    // The contextual Group ships two tabs — Attribute and Effect; the Playhead
-    // Panel has a group of its own above them in the baseline.
+    // The contextual Group ships three tabs — Attribute, Effect and Playhead; the
+    // AI Assistant has a group of its own below them in the baseline.
     await expect(page.locator(".weft-tabstrip-edge")).toHaveCount(0);
-    expect((await probeStrip(group)).tabs).toHaveLength(2);
+    expect((await probeStrip(group)).tabs).toHaveLength(3);
 
     // More tabs, from the View menu — which is where reaching a Panel by name
-    // lives now. All three land in the contextual Group, so no drag is needed and
+    // lives now. Both land in the contextual Group, so no drag is needed and
     // no other Group is emptied.
-    for (const name of ["Caption", "Role Mixer", "Agent"]) {
+    for (const name of ["Caption", "Role Mixer"]) {
       await page.locator(".menu-trigger").nth(2).click();
       await page.locator(".app-menu-item").filter({ hasText: new RegExp(`^${name}$`) }).click();
     }

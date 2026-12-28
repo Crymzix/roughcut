@@ -185,7 +185,7 @@ describe("normalizeLayout", () => {
               },
               {
                 type: "leaf",
-                size: 224,
+                size: 272,
                 data: {
                   id: "editing-timeline",
                   views: ["timeline"],
@@ -205,7 +205,7 @@ describe("normalizeLayout", () => {
     };
     expect(dockview.grid.root.data[1]).toEqual({
       type: "leaf",
-      size: 224,
+      size: 272,
       data: {
         id: "editing-timeline",
         views: ["timeline"],
@@ -279,7 +279,7 @@ describe("normalizeLayout", () => {
 });
 
 describe("createEditingLayout", () => {
-  it("builds the strip + 22/53/25 by 72/28 baseline with Playhead over the inspector", () => {
+  it("builds the strip + 22/53/25 by 66/34 baseline with the inspector over the assistant", () => {
     const result = createEditingLayout({ width: 1_000, height: 800 });
     // Axis/size semantics: see createEditingLayout's grid comment in
     // workspaceLayout.ts. Walked with one recursive shape rather than a
@@ -318,10 +318,10 @@ describe("createEditingLayout", () => {
     expect(leaf(strip!).views).toEqual(["quick-actions"]);
     expect(body).toMatchObject({ type: "branch", size: bodyWidth });
 
-    // Body rows: the 72/28 editor/timeline split (sizes = heights).
+    // Body rows: the 66/34 editor/timeline split (sizes = heights).
     const [editor, timeline] = kids(body!);
-    expect(editor).toMatchObject({ type: "branch", size: 576 });
-    expect(timeline).toMatchObject({ type: "leaf", size: 224 });
+    expect(editor).toMatchObject({ type: "branch", size: 528 });
+    expect(timeline).toMatchObject({ type: "leaf", size: 272 });
     expect(leaf(timeline!).views).toEqual(["timeline"]);
 
     // Editor columns: library / Preview / the right column (sizes = widths).
@@ -331,24 +331,19 @@ describe("createEditingLayout", () => {
     expect(preview).toMatchObject({ type: "leaf", size: Math.round(bodyWidth * 0.53) });
     expect(leaf(preview!).views).toEqual(["preview"]);
 
-    // The right column alternates back to vertical: the Playhead Panel gets
-    // 40% of the editor row on its own, the inspector tabs the remainder.
     expect(right).toMatchObject({ type: "branch", size: Math.round(bodyWidth * 0.25) });
-    const [playhead, inspector] = kids(right!);
-    expect(playhead).toMatchObject({ type: "leaf", size: 230 });
-    expect(leaf(playhead!)).toMatchObject({
-      views: ["playhead"],
-      activeView: "playhead",
-      id: "editing-playhead",
-    });
-    expect(inspector).toMatchObject({ type: "leaf", size: 346 });
+    const [inspector, assistant] = kids(right!);
+    expect(inspector).toMatchObject({ type: "leaf", size: 296 });
     expect(leaf(inspector!)).toMatchObject({
-      views: ["attribute", "effect"],
+      views: ["attribute", "effect", "playhead"],
       activeView: "attribute",
       id: "editing-context",
     });
+    expect(assistant).toMatchObject({ type: "leaf", size: 232 });
+    expect(leaf(assistant!)).toMatchObject({ views: ["agent"], activeView: "agent", id: "editing-assistant" });
 
     expect(Object.keys(dockview.panels).sort()).toEqual([
+      "agent",
       "attribute",
       "effect",
       "media",
@@ -358,12 +353,10 @@ describe("createEditingLayout", () => {
       "timeline",
       "transitions",
     ]);
-    // Placements are the reopen map: Playhead now remembers a group of its
-    // own, so closing and reopening it must not fold it back into Attribute.
-    expect(result.placements.playhead).toEqual({ siblings: ["playhead"], index: 0 });
-    expect(result.placements.effect).toEqual({
-      siblings: ["attribute", "effect"],
-      index: 1,
+    expect(result.placements.agent).toEqual({ siblings: ["agent"], index: 0 });
+    expect(result.placements.playhead).toEqual({
+      siblings: ["attribute", "effect", "playhead"],
+      index: 2,
     });
     expect(result.placements["quick-actions"]).toEqual({
       siblings: ["quick-actions"],

@@ -1,8 +1,8 @@
 # appId, productName, executableName and the out/cli filter below are copies of
 # cli/identity.json; scripts/cli-identity.test.mjs holds them to it.
-appId: dev.weftcut.desktop
-productName: WeftCut
-executableName: WeftCut
+appId: dev.travelstudio.desktop
+productName: Travel Studio
+executableName: Travel Studio
 # OS + arch, no version: GitHub's releases/latest/download/<asset> URL then always
 # resolves to the current build, so a download page never embeds a version. An
 # exact build stays addressable through its tag (releases/download/v<version>/
@@ -12,11 +12,7 @@ executableName: WeftCut
 # WeftCut-linux-amd64.deb, WeftCut-mac-arm64.dmg and WeftCut-mac-arm64.zip;
 # release.mjs pins that set.
 artifactName: ${productName}-${os}-${arch}.${ext}
-publish:
-  provider: github
-  owner: WeftCut
-  repo: WeftCut
-  releaseType: release
+publish: null
 # Pack-time gates, re-asserted from the packaged files rather than from what the
 # supply steps believed they staged: both ffmpeg lanes' licensing compliance, the
 # sidecar's export encoders, the presence of the agent skill bundle, the `weftcut` binary with its licence, the

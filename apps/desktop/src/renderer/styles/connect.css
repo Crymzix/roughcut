@@ -110,7 +110,7 @@
 }
 
 .connect-snippet code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 
 /* One path to act on — the staged skill folder, the Claude Desktop extension:

@@ -252,8 +252,8 @@
   padding: calc(4 * var(--ui-px)) calc(10 * var(--ui-px));
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.7);
-  border: 1px solid rgba(96, 165, 250, 0.32);
-  color: var(--color-blue-200);
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  color: var(--color-brand-200);
   font-size: var(--font-size-caption);
   pointer-events: none;
   backdrop-filter: blur(4px);
@@ -296,7 +296,7 @@
   height: calc(24 * var(--ui-px));
   border-radius: 50%;
   border: 2px solid var(--border-on-dark);
-  border-top-color: var(--color-blue-400);
+  border-top-color: var(--color-brand-400);
   animation: preview-spin 0.9s linear infinite;
 }
 
@@ -336,7 +336,7 @@
 .preview-error-detail {
   font-size: var(--font-size-caption);
   color: var(--color-red-300);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   word-break: break-word;
   /* Keep long stack traces / error blobs from blowing out the surface. */
   max-height: 6em;
@@ -377,7 +377,7 @@
 
 .preview-timecode {
   justify-self: start;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--font-size-body);
   color: var(--muted-foreground);

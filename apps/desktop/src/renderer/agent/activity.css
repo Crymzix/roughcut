@@ -352,3 +352,6 @@ html:not(.platform-mac) .agent-tack-thread { margin-right: calc(-8 * var(--ui-px
 .agent-change-also { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: calc(4 * var(--ui-px)); padding: calc(2 * var(--ui-px)) 0 calc(8 * var(--ui-px)) calc(14 * var(--ui-px)); }
 .agent-activity-panel .agent-change-also button { display: inline-flex; align-items: center; gap: calc(2 * var(--ui-px)); padding: calc(1 * var(--ui-px)) calc(6 * var(--ui-px)) calc(1 * var(--ui-px)) calc(4 * var(--ui-px)); border-radius: var(--radius-control); border: 1px solid var(--border); font-size: var(--font-size-micro); color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .agent-activity-panel .agent-change-also button:hover { color: var(--foreground); }
+.agent-intro { display: flex; flex-direction: column; align-items: flex-start; gap: calc(8 * var(--ui-px)); padding: calc(10 * var(--ui-px)) calc(4 * var(--ui-px)); }
+.agent-intro h3 { margin: 0; font-size: var(--font-size-label); font-weight: 600; }
+.agent-intro p { margin: 0; color: var(--muted-foreground); line-height: 1.5; }

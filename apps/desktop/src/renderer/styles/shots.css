@@ -152,7 +152,7 @@
 }
 
 .shots-strip-range {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -530,7 +530,7 @@
   flex: none;
   min-width: 2.4em;
   margin-left: calc(5 * var(--ui-px));
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-micro);
   color: var(--muted-foreground);
 }
@@ -624,7 +624,7 @@
 
 .shots-timecode {
   flex: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
 }
@@ -776,7 +776,7 @@
   border: 0;
   background: none;
   color: var(--muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-caption);
   cursor: pointer;
 }

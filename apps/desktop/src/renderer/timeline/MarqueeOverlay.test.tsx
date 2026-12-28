@@ -50,7 +50,7 @@ describe("MarqueeOverlay", () => {
   });
 
   it("tints by kind, so the box says which population it is taking", () => {
-    expect(draw({ x0: 0, y0: 0, x1: 10, y1: 10 }, "clip").className).toContain("blue");
+    expect(draw({ x0: 0, y0: 0, x1: 10, y1: 10 }, "clip").className).toContain("brand");
     cleanup();
     const kf = draw({ x0: 0, y0: 0, x1: 10, y1: 10 }, "keyframe");
     expect(kf.className).toContain("yellow");

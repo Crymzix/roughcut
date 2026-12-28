@@ -9,13 +9,16 @@
 // the actor, while main's project does include renderer files.
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_FORMATS,
   CANVAS_MAX,
   CANVAS_MIN,
   DEFAULT_CANVAS,
   FPS_OPTIONS,
   RESOLUTION_PRESETS,
+  canvasRatioLabel,
   canvasSizeError,
   formatFps,
+  resolutionsFor,
 } from "./canvasPresets";
 import { STANDARD_HEIGHTS } from "../render/exportSettings";
 import { formatTimecode, parseTimecode, timeUsAtFrame } from "../frames";
@@ -135,5 +138,27 @@ describe("DEFAULT_CANVAS", () => {
     expect(
       FPS_OPTIONS.some((f) => f.num === DEFAULT_CANVAS.fpsNum && f.den === DEFAULT_CANVAS.fpsDen),
     ).toBe(true);
+  });
+});
+
+describe("canvas formats", () => {
+  it("offers only sizes the canvas accepts, each in the shape of its format", () => {
+    for (const format of CANVAS_FORMATS) {
+      const sizes = resolutionsFor(format.id);
+      expect(sizes.length).toBeGreaterThan(0);
+      const [first] = sizes;
+      for (const { width, height } of sizes) {
+        expect(width % 2 + height % 2, `${width}x${height}`).toBe(0);
+        expect(Math.min(width, height)).toBeGreaterThanOrEqual(CANVAS_MIN);
+        expect(Math.max(width, height)).toBeLessThanOrEqual(CANVAS_MAX);
+        expect(width / height).toBeCloseTo(first!.width / first!.height, 1);
+      }
+    }
+    expect(resolutionsFor("vertical")).toContainEqual({ width: 1080, height: 1920 });
+  });
+
+  it("names a canvas by its ratio", () => {
+    expect(canvasRatioLabel(1080, 1920)).toBe("9:16");
+    expect(canvasRatioLabel(3840, 2160)).toBe("16:9");
   });
 });

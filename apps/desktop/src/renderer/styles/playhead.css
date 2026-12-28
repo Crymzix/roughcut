@@ -342,7 +342,7 @@
 .playhead-filter-chip.is-active {
   background: var(--selection-bg);
   border-color: var(--selection-border);
-  color: var(--color-blue-300);
+  color: var(--color-brand-300);
 }
 
 .playhead-filter-chip.is-active:not(:disabled):hover {

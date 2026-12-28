@@ -20,6 +20,7 @@ import { buildActivitySections, type ActivityRow } from './activityRows'
 import { sessionSectionKey, sessionSectionOpenByDefault } from './expansion'
 import './activity.css'
 import { AppIcon } from "@/components/AppIcon";
+import { Button } from "@/components/ui/button";
 import { useStatusPopover } from '@/components/useStatusPopover'
 import { ComputeJobStatus } from '../compute/ComputeJobStatus'
 import { ComputeRefusal } from '../compute/ComputeRefusal'
@@ -225,7 +226,8 @@ export function AgentPanel({ editor = false, onScreen = true }: { editor?: boole
     <div className="agent-activity-list" ref={list} onScroll={onScroll}>
       {!!snapshot?.evicted && <p className="agent-retention-note">{t('agent_panel.truncated', { count: snapshot.evicted })}</p>}
       {!sections.length && (ready
-        ? <div className="agent-empty"><p>{t(filter === 'errors' ? 'agent_panel.no_errors' : 'agent_panel.empty')}</p><p className="agent-empty-subtitle">{t('agent_panel.retention')}</p></div>
+        ? editor && filter === 'all' ? <AgentIntro client={connections?.connections[0]?.client ?? null} onConnect={() => setSettings(true)} />
+        : <div className="agent-empty"><p>{t(filter === 'errors' ? 'agent_panel.no_errors' : 'agent_panel.empty')}</p><p className="agent-empty-subtitle">{t('agent_panel.retention')}</p></div>
         : <p className="agent-empty">{t('agent_panel.loading')}</p>)}
       {sections.map(section => {
         const work = snapshot?.sessions.find(s => s.id === section.sessionId)
@@ -243,6 +245,16 @@ export function AgentPanel({ editor = false, onScreen = true }: { editor?: boole
       })}
       {sections.length > 0 && <p className="agent-retention-note agent-list-footnote">{t('agent_panel.retention')}</p>}</div></div></>}
     {settings && <AppDialog title={t('agent_panel.connection_settings')} onClose={() => setSettings(false)} panelClassName="agent-connect-dialog"><div className="agent-connect-dialog-body"><AgentSection /></div></AppDialog>}
+  </div>
+}
+
+/** The assistant before its first call: what it is, and the way to connect one. */
+function AgentIntro({ client, onConnect }: { client: string | null; onConnect: () => void }) {
+  const { t } = useTranslation()
+  return <div className="agent-intro">
+    <h3>{t('agent_panel.intro_title')}</h3>
+    <p>{client === null ? t('agent_panel.intro_body') : t('agent_panel.intro_waiting', { client })}</p>
+    {client === null && <Button variant="default" onClick={onConnect}>{t('agent_panel.intro_action')}</Button>}
   </div>
 }
 

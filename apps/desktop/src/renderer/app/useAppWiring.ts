@@ -1,4 +1,5 @@
 import { useKeybindings } from "../shortcuts/useKeybindings";
+import { BRAND } from "../../shared/brand";
 import { listen } from "@/bridge/events";
 import { getCurrentWindow } from "@/bridge/window";
 import { useCallback, useEffect, useState } from "react";
@@ -213,7 +214,7 @@ export function useWindowTitle(projectName: string | null | undefined): void {
   }, [projectName, i18n.resolvedLanguage, t]);
   useEffect(() => {
     return () => {
-      void getCurrentWindow().setTitle("WeftCut").catch(() => {});
+      void getCurrentWindow().setTitle(BRAND.name).catch(() => {});
     };
   }, []);
 }

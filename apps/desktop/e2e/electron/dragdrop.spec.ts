@@ -114,6 +114,7 @@ test('a real DOM file-drop on the media pool imports via wireFileDrop', async ()
       panels.map((panel) => panel.getAttribute('data-panel-kind')).sort(),
     )
     expect(panelKinds).toEqual([
+      'agent',
       'attribute',
       'effect',
       'media',

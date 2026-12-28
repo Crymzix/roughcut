@@ -185,9 +185,9 @@ export const EXTRAPOLATION_SAMPLES_MIN = 2
 export const ORIENTATION_DEADBAND = 24
 
 /** The splash's intro motion, and its exit once launch is ready (ms).
- *  LANDMINE: twins of the `2500ms` and `200ms` animations in
+ *  LANDMINE: twins of the `700ms` and `200ms` animations in
  *  `renderer/styles/startup.css`; change both. */
-export const SPLASH_INTRO_DURATION_MS = 2500
+export const SPLASH_INTRO_DURATION_MS = 700
 export const SPLASH_EXIT_DURATION_MS = 200
 
 // ─── Screen recording (renderer) ────────────────────────────────────────────

@@ -75,6 +75,13 @@ The built-in "lower-third" Motif bundles the Inter typeface
 **SIL Open Font License 1.1** — see
 `apps/desktop/src/shared/motifs/builtin/lower-third/assets/LICENSE`.
 
+## Geist fonts
+
+The interface bundles the Geist Sans and Geist Mono typefaces
+(© The Geist Project Authors, <https://github.com/vercel/geist-font>) from the
+`@fontsource-variable/geist` and `@fontsource-variable/geist-mono` packages,
+under the **SIL Open Font License 1.1**. Each package carries its `LICENSE`.
+
 ## npm and Rust dependencies
 
 Bundled JavaScript/TypeScript dependencies (npm) and statically linked Rust

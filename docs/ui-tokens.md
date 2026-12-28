@@ -12,21 +12,23 @@ values in `:root` are inert tooling scaffolding; never consume them.
 
 | Token | Value | Use |
 |---|---|---|
-| `--background` | `#0c0e12` | App workspace. |
-| `--card` | `#111419` | Panels, cards. |
-| `--popover` | `#1c2028` | Floating overlays. |
-| `--surface-sunken` | `#08090b` | Recessed wells: thumbnail slots, code wells, inset editors. |
-| `--surface-raised` | `#181c23` | Rows/cards lifted above a panel; hover rests. |
-| `--track-lane` | `#14171d` | Timeline lane, one step above `--background` so row seams read. |
-| `--border-soft` / `--border` | `#252a34` / `#363e4b` | Structural hairlines / control outlines. |
+| `--background` | `#0c0c0e` | App workspace. |
+| `--card` | `#141416` | Panels, cards. |
+| `--popover` | `#1c1c1f` | Floating overlays. |
+| `--surface-sunken` | `#08080a` | Recessed wells: thumbnail slots, code wells, inset editors. |
+| `--surface-raised` | `#1c1c1f` | Rows/cards lifted above a panel; hover rests. |
+| `--track-lane` | `#101012` | Timeline lane, one step above `--background` so row seams read. |
+| `--border-soft` / `--border` | `#28282c` / `#38383e` | Structural hairlines / control outlines. |
 
 Literal `#000` is reserved for the preview canvas and video surfaces.
 
 ## Selection & focus
 
-`--ring` (`#3b82f6`) is the one accent; blue means selection/focus only.
-`--selection` (= `--ring`), `--selection-bg` (blue 16%), `--selection-border`
-(blue 50%), `--focus-ring` (2px `box-shadow` at 50% mix, for `:focus-visible`).
+`--ring` (`#8b5cf6`) is the one accent; violet means selection, focus and the
+primary action. A primary button fills with `--primary` (`#7c3aed`), one step
+darker, because white text on `--ring` is below 4.5:1.
+`--selection` (= `--ring`), `--selection-bg` (violet 16%), `--selection-border`
+(violet 55%), `--focus-ring` (2px `box-shadow` at 50% mix, for `:focus-visible`).
 
 ## Status and domain hues
 
@@ -34,14 +36,14 @@ Translucent fills derive via `color-mix(in srgb, var(--X) NN%, transparent)`.
 
 | Token | Value | Use |
 |---|---|---|
-| `--destructive` | `#f87171` | The single error role. |
-| `--success` | `#46c46a` | Ready/ok (bake-ready, meter green). |
-| `--warning` | `#f0a020` | Warming/attention (meter amber). |
+| `--destructive` | `#ef4444` | The single error role. |
+| `--success` | `#22c55e` | Ready/ok (bake-ready, meter green). |
+| `--warning` | `#f59e0b` | Warming/attention (meter amber). |
 | `--keyframe` | `#facc15` | Keyframes, armed stopwatches; distinct from `--warning`. |
 | `--tack` / `--tack-foreground` | `#2dd4bf` / `#0b1f1c` | Tacks (agent review marks) and ink on a solid tack fill. |
 | `--review-added` | `#4ade80` | Review: added clips and stretches. |
 | `--review-modified` | `#fbbf24` | Review: modified or moved clips, "contains changes" badges. |
-| `--review-removed` | `#f87171` | Review: removed ghosts and cut marks; same hue as `--destructive`, separate role. |
+| `--review-removed` | `#f87171` | Review: removed ghosts and cut marks; near `--destructive`, separate role. |
 | `--review-focus` | `#e2e8f0` | Review focus wash and hairline; neutral so it never reads as a change class. |
 | `--review-foreground` | `#101014` | Ink on a solid review fill. |
 

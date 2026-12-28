@@ -1,13 +1,11 @@
 import { useKeybindings } from "../shortcuts/useKeybindings";
 import { open as openDialog } from "@/bridge/dialog";
 import { documentDir } from "@/bridge/path";
-import type { TFunction } from "i18next";
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -39,9 +37,7 @@ import { UpdateButton } from '../app/UpdateButton';
 import { ProgressRing } from "@/components/ProgressRing";
 import { Button } from "@/components/ui/button";
 import {
-  ChevronDownIcon,
   BugIcon,
-  ChevronUpIcon,
   FolderOpenIcon,
   GlobeIcon,
   PlusIcon,
@@ -54,18 +50,22 @@ import {
   recentsLastNewProjectParent,
   recentsList,
   recentsRemove,
+  recentsSummaries,
   type PackJobProgress,
   type RecentEntry,
+  type RecentSummary,
 } from "../ipc";
 import {
+  CANVAS_FORMATS,
   DEFAULT_CANVAS,
   FPS_OPTIONS,
-  RESOLUTION_PRESETS,
+  resolutionsFor,
+  type CanvasFormatId,
   canvasSizeError,
   fpsLabel,
   resolutionLabel,
 } from "./canvasPresets";
-import { LogoPulsePaths } from "./LogoPulsePaths";
+import { ProjectGrid } from "./ProjectGrid";
 import { validateProjectName } from "../../shared/newProject";
 import {
   cleanIpcDetail,
@@ -89,17 +89,11 @@ export function StartupScreen({ onWorkspaceReady }: Props) {
   const [recents, setRecents] = useState<RecentEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [summaries, setSummaries] = useState<ReadonlyMap<string, RecentSummary>>(new Map());
+  const [newProject, setNewProject] = useState<CanvasFormatId | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [keybindings, setKeybindings] = useKeybindings();
-  const [recentsExpanded, setRecentsExpanded] = useState(readRecentsExpanded);
-  const toggleRecentsExpanded = useCallback(() => {
-    const next = !recentsExpanded;
-    setRecentsExpanded(next);
-    writeRecentsExpanded(next);
-  }, [recentsExpanded]);
-
   // A first-launch user on a foreign locale needs a way to switch *before*
   // they can read any of the buttons. Mirrors the editor's header toggle.
   const cycleLocale = useCallback(() => {
@@ -118,6 +112,13 @@ export function StartupScreen({ onWorkspaceReady }: Props) {
       // Reading the list has no refusal vocabulary of its own — a failure here
       // is the store's fs or JSON, which stays English (see cleanIpcDetail).
       setError(t("startup.recents_load_failed", { detail: cleanIpcDetail(e) }));
+      return;
+    }
+    // Cards stand on the list alone; posters and facts join when they are read.
+    try {
+      setSummaries(new Map((await recentsSummaries()).map((s) => [s.path, s])));
+    } catch (e) {
+      console.warn("[startup] project summaries unavailable:", e);
     }
   }, [t]);
 
@@ -262,144 +263,85 @@ export function StartupScreen({ onWorkspaceReady }: Props) {
       </div>
       <div className="startup-panel">
         <header className="startup-header">
-          {/* Decorative: the <h1> already announces the product name, so the
-              mark is aria-hidden to avoid a duplicate read-out. Served from
-              renderer/public — the same SVG the window favicon uses. */}
-          <span className="startup-logo-mark" aria-hidden="true">
-            <img
-              className="startup-logo"
-              src="./icons/icon.svg"
-              alt=""
-              width={44}
-              height={44}
-            />
-            <svg
-              className="startup-logo-pulse-trace"
-              viewBox="0 0 440 440"
-              fill="none"
-              focusable="false"
-            >
-              <defs>
-                <clipPath id="startup-logo-w-clip">
-                  <path d="M200.117 167.417L151.477 239.378C149.409 242.438 144.851 242.276 143.004 239.078L95.331 156.5C92.6515 151.859 87.6995 149 82.3404 149H10.0005C4.47764 149 0.000488281 153.477 0.000488281 159V183C0.000488281 188.523 4.47764 193 10.0005 193H57.3059C62.6835 193 67.6496 195.879 70.3222 200.545L124.679 295.455C127.352 300.121 132.318 303 137.696 303H154.024C159.011 303 163.672 300.522 166.461 296.387L220.001 217L273.541 296.387C276.329 300.522 280.99 303 285.977 303H302.306C307.683 303 312.649 300.121 315.322 295.455L369.679 200.545C372.352 195.879 377.318 193 382.696 193H430C435.523 193 440 188.523 440 183V159C440 153.477 435.523 149 430 149L357.661 149C352.302 149 347.35 151.859 344.671 156.5L296.997 239.078C295.151 242.276 290.593 242.438 288.525 239.378L239.885 167.417C230.368 153.337 209.634 153.337 200.117 167.417Z" />
-                </clipPath>
-              </defs>
-              <g clipPath="url(#startup-logo-w-clip)">
-                <LogoPulsePaths />
-              </g>
-            </svg>
-          </span>
+          <img className="startup-logo" src="./icons/icon.svg" alt="" aria-hidden />
           <div className="startup-heading-text">
             <h1>{t("app.title")}</h1>
             <p className="startup-subtitle">{t("startup.subtitle")}</p>
           </div>
-        </header>
-
-        <div className="startup-actions">
-          <button
-            type="button"
-            className="startup-action primary"
-            onClick={() => setNewProjectOpen(true)}
-            disabled={busy}
-          >
-            <AppIcon icon={PlusIcon} size="display" strokeWidth={1.5} aria-hidden />
-            <span className="startup-action-label">{t("startup.new_project")}</span>
-          </button>
-          {openWork ? (
-            <UnpackCard work={openWork} />
-          ) : (
-            <button
-              type="button"
-              className="startup-action"
-              onClick={() => void openPicked()}
-              disabled={busy}
-            >
-              <AppIcon icon={FolderOpenIcon} size="display" strokeWidth={1.5} aria-hidden />
-              <span className="startup-action-label">{t("startup.open_project")}</span>
-            </button>
-          )}
-        </div>
-
-        {error && <p className="startup-error">{error}</p>}
-
-        <section className="startup-recent" style={RECENT_BODY_STYLE}>
-          <div className="startup-recent-header">
-            <h2>{t("startup.recent_heading")}</h2>
-            {recents !== null && recents.length > COLLAPSED_RECENT_COUNT && (
+          <div className="startup-actions">
+            {openWork ? (
+              <UnpackCard work={openWork} />
+            ) : (
               <button
                 type="button"
-                className="startup-recent-toggle"
-                onClick={toggleRecentsExpanded}
-                aria-expanded={recentsExpanded}
+                className="startup-action"
+                onClick={() => void openPicked()}
+                disabled={busy}
               >
-                <span
-                  className="startup-recent-toggle-chevron"
-                  aria-hidden="true"
-                >
-                  {recentsExpanded ? (
-                    <AppIcon icon={ChevronUpIcon} size="body" />
-                  ) : (
-                    <AppIcon icon={ChevronDownIcon} size="body" />
-                  )}
-                </span>
-                {recentsExpanded
-                  ? t("startup.recent_show_less")
-                  : t("startup.recent_show_all", { count: recents.length })}
+                <AppIcon icon={FolderOpenIcon} size="title" aria-hidden />
+                <span className="startup-action-label">{t("startup.open_project")}</span>
               </button>
             )}
-          </div>
-          {recents === null ? (
-            <p className="startup-recent-empty">{t("startup.recent_loading")}</p>
-          ) : recents.length === 0 ? (
-            <p className="startup-recent-empty">{t("startup.recent_empty")}</p>
-          ) : (
-            <ul
-              className="startup-recent-list"
-              data-expanded={recentsExpanded || undefined}
+            <button
+              type="button"
+              className="startup-action primary"
+              onClick={() => setNewProject("landscape")}
+              disabled={busy}
             >
-              {(recentsExpanded
-                ? recents
-                : recents.slice(0, COLLAPSED_RECENT_COUNT)
-              ).map((entry) => (
-                <li key={entry.path}>
-                  <button
-                    type="button"
-                    className="startup-recent-item"
-                    onClick={() => openRecent(entry)}
-                    disabled={busy}
-                    title={entry.path}
-                  >
-                    <span className="startup-recent-name">{entry.name}</span>
-                    <span className="startup-recent-meta">
-                      {formatLastOpened(entry.last_opened, t)}
-                    </span>
-                    <span className="startup-recent-path">{entry.path}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="startup-recent-remove"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      await recentsRemove(entry.path).catch(() => {});
-                      await refreshRecents();
-                    }}
-                    title={t("startup.recent_remove_hint")}
-                    aria-label={t("startup.recent_remove_hint")}
-                  >
-                    <AppIcon icon={XIcon} size="title" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+              <AppIcon icon={PlusIcon} size="title" aria-hidden />
+              <span className="startup-action-label">{t("startup.new_project")}</span>
+            </button>
+          </div>
+        </header>
+
+        {error && <p className="startup-error" role="alert">{error}</p>}
+
+        <section aria-labelledby="startup-formats-heading">
+          <h2 id="startup-formats-heading" className="startup-section-heading">
+            {t("startup.formats_heading")}
+          </h2>
+          <div className="startup-formats">
+            {CANVAS_FORMATS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="startup-format"
+                onClick={() => setNewProject(f.id)}
+                disabled={busy}
+              >
+                <span className="startup-format-shape" aria-hidden="true">
+                  <span style={{ aspectRatio: `${f.w} / ${f.h}` }} data-wide={f.w > f.h || undefined} />
+                </span>
+                <span className="startup-format-text">
+                  <span className="startup-format-name">
+                    {t(`canvas.format.${f.id}`)}
+                    <span className="startup-format-ratio">{f.w}:{f.h}</span>
+                  </span>
+                  <span className="startup-format-use">{t(`canvas.format_use.${f.id}`)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         </section>
+
+        <ProjectGrid
+          recents={recents}
+          summaries={summaries}
+          disabled={busy}
+          onOpen={(entry) => void openRecent(entry)}
+          onRemove={async (entry) => {
+            await recentsRemove(entry.path).catch(() => {});
+            await refreshRecents();
+          }}
+        />
       </div>
 
-      {newProjectOpen && (
+      {newProject !== null && (
         <NewProjectForm
-          onCancel={() => setNewProjectOpen(false)}
+          initialFormat={newProject}
+          onCancel={() => setNewProject(null)}
           onCreated={() => {
-            setNewProjectOpen(false);
+            setNewProject(null);
             onWorkspaceReady();
           }}
         />
@@ -462,30 +404,6 @@ function UnpackCard({ work: { job, opening } }: { work: OpenWork }) {
   );
 }
 
-/// How many recents to show before the disclosure toggle appears. Main caps
-/// the store at `MAX_RECENTS` (`shared/tuning.ts`), so the "expanded" view
-/// reveals at most `MAX_RECENTS - COLLAPSED_RECENT_COUNT` more entries.
-const COLLAPSED_RECENT_COUNT = 3;
-
-/// The recents body is this many rows tall (see `.startup-recent` in
-/// startup.css), so CSS reads the count from here rather than keeping a twin.
-const RECENT_BODY_STYLE = {
-  "--startup-recent-visible-rows": COLLAPSED_RECENT_COUNT,
-} as CSSProperties;
-
-/// The recents disclosure is remembered for the window's session: it survives
-/// the hop back from the editor and a renderer reload, and a new window or app
-/// launch starts collapsed. Not an app setting.
-const RECENTS_EXPANDED_KEY = "weftcut.startup.recentsExpanded";
-
-function readRecentsExpanded(): boolean {
-  return sessionStorage.getItem(RECENTS_EXPANDED_KEY) === "1";
-}
-
-function writeRecentsExpanded(expanded: boolean): void {
-  sessionStorage.setItem(RECENTS_EXPANDED_KEY, expanded ? "1" : "0");
-}
-
 /// Join a parent folder + project name into a full path. Picks the
 /// separator from whatever the parent uses (`\` if it contains one,
 /// else `/`); defaults to `\` since the primary target is Windows.
@@ -495,11 +413,19 @@ function joinPath(parent: string, name: string): string {
   return `${trimmed}${sep}${name}`;
 }
 
+/// Where the default canvas sits on the size ladder, so every format opens on
+/// the same step.
+const DEFAULT_SIZE_INDEX = resolutionsFor("landscape").findIndex(
+  (r) => r.width === DEFAULT_CANVAS.width && r.height === DEFAULT_CANVAS.height,
+);
+
 /// Exported for NewProjectForm.test.tsx (same arrangement as CanvasSection).
 export function NewProjectForm({
+  initialFormat = "landscape",
   onCancel,
   onCreated,
 }: {
+  initialFormat?: CanvasFormatId;
   onCancel: () => void;
   onCreated: () => void;
 }) {
@@ -510,10 +436,10 @@ export function NewProjectForm({
   /// they are independent decisions (a 4K project is not automatically a 60 fps
   /// one), and the cross product of the two ladders is 48 entries nobody wants to
   /// scroll. `DEFAULT_CANVAS` is the opening pair both surfaces agree on.
-  const [size, setSize] = useState<{ width: number; height: number }>({
-    width: DEFAULT_CANVAS.width,
-    height: DEFAULT_CANVAS.height,
-  });
+  const [format, setFormat] = useState<CanvasFormatId>(initialFormat);
+  const [size, setSize] = useState<{ width: number; height: number }>(
+    () => resolutionsFor(initialFormat)[DEFAULT_SIZE_INDEX]!,
+  );
   const [customSize, setCustomSize] = useState(false);
   const [fps, setFps] = useState<{ num: number; den: number }>({
     num: DEFAULT_CANVAS.fpsNum,
@@ -654,6 +580,32 @@ export function NewProjectForm({
         <p className="new-project-hint">{t("new_project.collects_hint")}</p>
 
         <div className="new-project-row">
+          <span>{t("new_project.format")}</span>
+          <div className="new-project-formats" role="radiogroup" aria-label={t("new_project.format")}>
+            {CANVAS_FORMATS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={!customSize && format === f.id}
+                disabled={busy}
+                onClick={() => {
+                  const step = resolutionsFor(format).findIndex(
+                    (r) => r.width === size.width && r.height === size.height,
+                  );
+                  setCustomSize(false);
+                  setFormat(f.id);
+                  setSize(resolutionsFor(f.id)[step < 0 ? DEFAULT_SIZE_INDEX : step]!);
+                }}
+              >
+                {t(`canvas.format.${f.id}`)}
+                <span>{f.w}:{f.h}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="new-project-row">
           <span>{t("new_project.resolution")}</span>
           <AppSelect
             value={resolutionValue}
@@ -671,7 +623,7 @@ export function NewProjectForm({
             disabled={busy}
             ariaLabel={t("new_project.resolution")}
             options={[
-              ...RESOLUTION_PRESETS.map((r) => ({
+              ...resolutionsFor(format).map((r) => ({
                 value: `${r.width}x${r.height}`,
                 label: resolutionLabel(r),
               })),
@@ -750,27 +702,4 @@ export function NewProjectForm({
         </footer>
     </AppDialog>
   );
-}
-
-function formatLastOpened(iso: string, t: TFunction): string {
-  const opened = new Date(iso);
-  if (isNaN(opened.getTime())) return iso;
-  const now = new Date();
-  const diffMs = now.getTime() - opened.getTime();
-  const minute = 60 * 1000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-  if (diffMs < minute) return t("startup.time_just_now");
-  if (diffMs < hour) {
-    return t("startup.time_minutes_ago", {
-      count: Math.floor(diffMs / minute),
-    });
-  }
-  if (diffMs < day) {
-    return t("startup.time_hours_ago", { count: Math.floor(diffMs / hour) });
-  }
-  if (diffMs < 7 * day) {
-    return t("startup.time_days_ago", { count: Math.floor(diffMs / day) });
-  }
-  return opened.toLocaleDateString();
 }

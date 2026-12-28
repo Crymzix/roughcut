@@ -36,16 +36,16 @@ test('a binary without a fuse wire reports none, and an unknown wire version is 
 
 test('the unpacked app is where electron-builder leaves it on each OS', () => {
   assert.deepEqual(packagedApp('linux', '/repo/release'), {
-    executable: '/repo/release/linux-unpacked/WeftCut',
-    fuseFile: '/repo/release/linux-unpacked/WeftCut',
+    executable: '/repo/release/linux-unpacked/Travel Studio',
+    fuseFile: '/repo/release/linux-unpacked/Travel Studio',
   })
   assert.deepEqual(packagedApp('win32', 'C:\\repo\\release'), {
-    executable: 'C:\\repo\\release\\win-unpacked\\WeftCut.exe',
-    fuseFile: 'C:\\repo\\release\\win-unpacked\\WeftCut.exe',
+    executable: 'C:\\repo\\release\\win-unpacked\\Travel Studio.exe',
+    fuseFile: 'C:\\repo\\release\\win-unpacked\\Travel Studio.exe',
   })
   const mac = packagedApp('darwin', '/repo/release')
-  assert.equal(mac.executable, '/repo/release/mac-arm64/WeftCut.app/Contents/MacOS/WeftCut')
-  assert.equal(mac.fuseFile, '/repo/release/mac-arm64/WeftCut.app/Contents/Frameworks/Electron Framework.framework/Electron Framework')
+  assert.equal(mac.executable, '/repo/release/mac-arm64/Travel Studio.app/Contents/MacOS/Travel Studio')
+  assert.equal(mac.fuseFile, '/repo/release/mac-arm64/Travel Studio.app/Contents/Frameworks/Electron Framework.framework/Electron Framework')
   assert.throws(() => packagedApp('freebsd', '/repo/release'), /Unsupported platform/)
 })
 

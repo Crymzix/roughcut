@@ -52,3 +52,28 @@ export function fpsLabel(f: FpsOption, t: TFunction): string {
 export function resolutionLabel(p: { width: number; height: number }): string {
   return `${p.width} × ${p.height}`;
 }
+
+/// Canvas shapes, named by where the video goes. `w`/`h` are the ratio.
+export const CANVAS_FORMATS = [
+  { id: "landscape", w: 16, h: 9 },
+  { id: "vertical", w: 9, h: 16 },
+  { id: "portrait", w: 4, h: 5 },
+  { id: "square", w: 1, h: 1 },
+] as const;
+export type CanvasFormatId = (typeof CANVAS_FORMATS)[number]["id"];
+
+/// The size ladder turned to a format: the ladder's height stays the short side.
+export function resolutionsFor(id: CanvasFormatId): ReadonlyArray<{ width: number; height: number }> {
+  switch (id) {
+    case "landscape": return RESOLUTION_PRESETS;
+    case "vertical": return RESOLUTION_PRESETS.map((r) => ({ width: r.height, height: r.width }));
+    case "square": return RESOLUTION_PRESETS.map((r) => ({ width: r.height, height: r.height }));
+    case "portrait": return RESOLUTION_PRESETS.map((r) => ({ width: r.height, height: 2 * Math.round((r.height * 5) / 8) }));
+  }
+}
+
+/// "9:16" for a known shape, the plain size for any other.
+export function canvasRatioLabel(width: number, height: number): string {
+  const match = CANVAS_FORMATS.find((f) => Math.abs(width / height - f.w / f.h) < 0.01);
+  return match ? `${match.w}:${match.h}` : resolutionLabel({ width, height });
+}

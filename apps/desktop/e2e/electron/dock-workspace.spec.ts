@@ -59,8 +59,9 @@ test("built-in Editing workspace docks every default Panel at NLE proportions", 
     });
     // `.weft-dock-panel` prefix required throughout: `[data-panel-kind]` alone
     // also matches each Panel's tab, so a bare selector double-counts.
-    await expect(page.locator(".weft-dock-panel[data-panel-kind]")).toHaveCount(8);
+    await expect(page.locator(".weft-dock-panel[data-panel-kind]")).toHaveCount(9);
     for (const kind of [
+      "agent",
       "media",
       "transitions",
       "preview",
@@ -97,7 +98,7 @@ test("built-in Editing workspace docks every default Panel at NLE proportions", 
           strip: rect('.weft-dock-panel[data-panel-kind="quick-actions"]'),
           media: rect('.weft-dock-panel[data-panel-kind="media"]'),
           preview: rect('.weft-dock-panel[data-panel-kind="preview"]'),
-          playhead: rect('.weft-dock-panel[data-panel-kind="playhead"]'),
+          assistant: rect('.weft-dock-panel[data-panel-kind="agent"]'),
           attribute: rect('.weft-dock-panel[data-panel-kind="attribute"]'),
           timeline: rect('.weft-dock-panel[data-panel-kind="timeline"]'),
         };
@@ -113,26 +114,21 @@ test("built-in Editing workspace docks every default Panel at NLE proportions", 
         const g = await geometryOf();
         return ratio(g.timeline.height, g.workspace.height);
       })
-      .toBeCloseTo(0.28, 1);
+      .toBeCloseTo(0.34, 1);
 
     const geometry = await geometryOf();
-    expect(ratio(geometry.timeline.height, geometry.workspace.height)).toBeCloseTo(0.28, 1);
+    expect(ratio(geometry.timeline.height, geometry.workspace.height)).toBeCloseTo(0.34, 1);
     expect(ratio(geometry.timeline.width, geometry.workspace.width)).toBeCloseTo(1, 1);
     expect(ratio(geometry.media.width, geometry.workspace.width)).toBeCloseTo(0.22, 1);
     expect(ratio(geometry.preview.width, geometry.workspace.width)).toBeCloseTo(0.53, 1);
     expect(ratio(geometry.attribute.width, geometry.workspace.width)).toBeCloseTo(0.25, 1);
-    /* The right column is split, not tabbed: the Playhead Panel sits ON TOP of
-     * the inspector, both filling the same 25% column. Asserted as relations
-     * between the two boxes rather than as height ratios — a Panel box excludes
-     * its 28px tab strip, so a share-of-workspace number here would be a
-     * threshold tuned around chrome instead of a claim about the split. */
-    expect(geometry.playhead.x).toBeCloseTo(geometry.attribute.x, 0);
-    expect(geometry.playhead.width).toBeCloseTo(geometry.attribute.width, 0);
-    expect(geometry.playhead.y + geometry.playhead.height).toBeLessThanOrEqual(
-      geometry.attribute.y,
+    // The inspector sits on top of the assistant, both filling the 25% column.
+    expect(geometry.assistant.x).toBeCloseTo(geometry.attribute.x, 0);
+    expect(geometry.assistant.width).toBeCloseTo(geometry.attribute.width, 0);
+    expect(geometry.attribute.y + geometry.attribute.height).toBeLessThanOrEqual(
+      geometry.assistant.y,
     );
-    // The inspector keeps the larger share of the column.
-    expect(geometry.playhead.height).toBeLessThan(geometry.attribute.height);
+    expect(geometry.assistant.height).toBeLessThan(geometry.attribute.height);
     // The Quick Actions strip is a fixed-width full-height edge bar: it sits
     // beside the body branch, so it spans the Timeline row as well as the
     // editor row.
@@ -156,6 +152,7 @@ test("built-in Editing workspace docks every default Panel at NLE proportions", 
       "Attribute",
       "Effect",
       "Playhead",
+      "AI Assistant",
     ]) {
       await expect(
         page.locator(".weft-dock-tab-label", { hasText: label }),
@@ -397,12 +394,11 @@ test("the Quick Actions bar's thickness resists the splitter beside it", async (
     await dragDockTab(page, dockTab(page, "attribute"), media, "left");
     await expect.poll(async () => (await sashBesideStrip()).disabled).toBe(true);
 
-    // Control: the split under Playhead. The drop made the editor row four
+    // Control: the split under Attribute. The drop made the editor row four
     // columns, whose minimum widths exceed the minimum window, so no sash in
-    // that row is sure to move. The Group under Playhead holds the larger
-    // share of its column, so hauling the split down shrinks the side with room.
+    // that row is sure to move.
     await haul(await sashBesideStrip(), { dx: 400 });
-    await hauledSashMoves("playhead", "bottom");
+    await hauledSashMoves("attribute", "bottom");
 
     const afterTabMove = await strip.boundingBox();
     if (!afterTabMove) throw new Error("strip has no layout box");
@@ -465,7 +461,7 @@ test("every panel tab offers right-click close, and the Quick Actions grip close
     await expect(gripItems).toHaveText(/Close Panel|关闭面板/);
     await gripItems.click();
     await expect(dockPanel(page, "quick-actions")).toHaveCount(0);
-    await expect(dockPanel(page)).toHaveCount(7);
+    await expect(dockPanel(page)).toHaveCount(8);
   } finally {
     await app.close();
   }
@@ -708,17 +704,18 @@ test("Effect card pointer reordering never disturbs the Dock Tree, and Panel tab
     // The card gesture never touched the Dock Tree. Preview sits solo, so its
     // tab strip (and label) is hidden; every other group's tab shows —
     // including Transitions, tabbed behind the Media Pool in the library group.
-    const defaultPanelSet = ["attribute", "effect", "media", "playhead", "preview", "quick-actions", "timeline", "transitions"];
+    const defaultPanelSet = ["agent", "attribute", "effect", "media", "playhead", "preview", "quick-actions", "timeline", "transitions"];
     expect(await panelKinds()).toEqual(defaultPanelSet);
     // Document order, which is the Dock Tree read left-to-right then
-    // top-to-bottom: Playhead precedes the inspector because it owns the top of
-    // the right column.
+    // top-to-bottom: the inspector tabs precede the AI Assistant, which owns the
+    // bottom of the right column.
     expect(await visibleTabLabels()).toEqual([
       "Media Pool",
       "Transitions",
-      "Playhead",
       "Attribute",
       "Effect",
+      "Playhead",
+      "AI Assistant",
       "Timeline",
     ]);
 
@@ -729,6 +726,7 @@ test("Effect card pointer reordering never disturbs the Dock Tree, and Panel tab
     // center drops on Windows.)
     await dockTab(page, "effect").dragTo(dockPanel(page, "preview"));
     await expect.poll(async () => (await visibleTabLabels()).sort()).toEqual([
+      "AI Assistant",
       "Attribute",
       "Effect",
       "Media Pool",
@@ -756,7 +754,7 @@ test("View menu creates a custom Workspace from the current arrangement and swit
       name: "workspace-ui",
       canvas: CANVAS,
     });
-    await expect(page.locator(".weft-dock-panel[data-panel-kind]")).toHaveCount(8);
+    await expect(page.locator(".weft-dock-panel[data-panel-kind]")).toHaveCount(9);
 
     const viewMenu = page.locator(".menu-trigger").nth(2);
     // Menu labels are localized (the e2e runtime may be en-US or zh-CN); match

@@ -271,7 +271,7 @@
   border-color: var(--destructive);
 }
 .app-input--mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 .app-input--center {
   text-align: center;
@@ -1020,7 +1020,7 @@
   flex: none;
   min-width: calc(44 * var(--ui-px));
   text-align: right;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--font-size-micro);
   color: var(--muted-foreground);
@@ -1082,7 +1082,7 @@
   border-radius: 3px;
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-micro);
   color: var(--foreground);
   line-height: 1.4;

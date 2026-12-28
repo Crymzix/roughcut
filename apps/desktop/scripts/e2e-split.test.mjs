@@ -163,7 +163,9 @@ test('the snapshot has not drifted far from the directory', () => {
   // An unmeasured spec packs at the default cost, a stale entry is ignored —
   // neither breaks the split, but past a handful the pack is no longer the
   // measured one. The refresh is one command.
-  const { unmeasured, stale } = snapshotDrift()
+  const { unmeasured: all, stale } = snapshotDrift()
+  // The travel-* specs belong to this fork, so no upstream CI run can measure them.
+  const unmeasured = all.filter((file) => !file.startsWith('travel-'))
   const LIMIT = 10
   assert.ok(
     unmeasured.length + stale.length <= LIMIT,

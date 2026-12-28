@@ -40,6 +40,21 @@ useReviewFocus.setState({ focus: null, hover: null })
 afterEach(() => { cleanup(); resetReviewForTests() })
 
 describe('AgentPanel', () => {
+  it('offers a connection in an empty editor panel, and waits for an agent that is connected', async () => {
+    seed([])
+    const view = render(<AgentPanel editor />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect an agent' }))
+    expect(screen.getByText('Connection configuration')).toBeTruthy()
+    view.unmount()
+
+    mocks.invoke.mockResolvedValue({ available: true, url: '', connections: [
+      { id: 'a', client: 'helper', version: '1', connected_at: '2026-01-01T00:00:00.000Z', last_activity_at: '2026-01-01T00:00:00.000Z', listening: false },
+    ] })
+    render(<AgentPanel editor />)
+    expect(await screen.findByText(/helper/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Connect an agent' })).toBeNull()
+  })
+
   it('shows readable objects, failures, and connection facts without navigation in agent mode', async () => {
     seed([activity({ state: 'error', error: 'The media file is unavailable' })])
     render(<AgentPanel />)

@@ -244,6 +244,7 @@ export function routeChannel(channel: string): Route {
     case 'keybindings_import':
     case 'keybindings_apply_preset': return { kind: 'keybindings' }
     case 'recents_list':
+    case 'recents_summaries':
     case 'recents_remove':
     case 'recents_get_reopen_on_launch':
     case 'recents_set_reopen_on_launch':

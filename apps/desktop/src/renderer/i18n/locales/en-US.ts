@@ -75,7 +75,7 @@ const enUS = {
     "decode_heading": "Standard engine preview decoding",
     "encode_heading": "FFmpeg export encoding",
     "decode_scope": "Preview testing covers H.264, HEVC and VP9 at 8-bit. Linux preview copies frames through system memory. Export decoding currently uses software.",
-    "memory_scope": "Device memory includes all applications. It is measured separately from WeftCut resource use.",
+    "memory_scope": "Device memory includes all applications. It is measured separately from {{brand}} resource use.",
     "sampled_at": "Last tested: {{time}}",
     "stale": "Showing the last hardware reading; current information is unavailable.",
     "probe_details": "Technical details",
@@ -300,9 +300,10 @@ const enUS = {
     conversion_note:'Only the chosen range is retained; outside it the result holds. Editable curves use sparse keys and keep constant axes static. Frame baking retains regularly spaced keys and adds more when needed. Error is measured at frames, quarter-frames and key boundaries, not guaranteed continuously. Instantaneous position jumps are refused.',
   },
   app: {
-    title: "WeftCut",
+    autosave_on: "Autosave on",
+    title: "{{brand}}",
     core_error: "core error: {{error}}",
-    window_title: "WeftCut — {{name}}",
+    window_title: "{{brand}} — {{name}}",
   },
   splash: {
     starting: "Starting system checks…",
@@ -397,28 +398,33 @@ const enUS = {
     family_bounce: "Bounce",
   },
   startup: {
-    subtitle: "Pick a project to open, or create a new one.",
+    subtitle: "Turn your travel footage into videos you can keep editing.",
     new_project: "New project",
     open_project: "Open project…",
     unpacking: "Unpacking {{file}}",
     opening: "Opening…",
-    recent_heading: "Recent",
+    formats_heading: "Start with a format",
+    recent_heading: "Projects",
+    recent_search: "Search projects",
+    recent_no_match: "No project matches “{{query}}”.",
+    recent_missing: "Folder not found",
+    recent_clips_one: "{{count}} media file",
+    recent_clips_other: "{{count}} media files",
     recent_loading: "Loading…",
-    recent_empty: "No recent projects yet.",
+    recent_empty: "No projects yet",
+    recent_empty_hint: "Choose a format above. Your footage stays on this computer, and the original files never change.",
     recent_remove_hint: "Remove from list",
-    recent_show_all: "Show all ({{count}})",
-    recent_show_less: "Show less",
     recent_open_failed: "Couldn't open project: {{detail}}",
     recents_load_failed: "Couldn't load the recent projects list: {{detail}}",
     not_project_folder:
-      "That isn't a WeftCut project: its folder holds no project.wcpr. Pick another, or start a new project.",
+      "That isn't a {{brand}} project: its folder holds no project.wcpr. Pick another, or start a new project.",
     project_folder_missing:
       "That project folder no longer exists — it may have been moved, renamed, or deleted. It was removed from the recent list.",
     // States the mismatch and stops. "Update WeftCut" is a guess that happens to
     // be wrong for the file this fires on most often — a project left behind by
     // a different build of this same repo.
     project_schema_too_new:
-      "That project was written by a different build of WeftCut (project format v{{found}}); this build reads v{{supported}}.",
+      "That project was written by a different build of {{brand}} (project format v{{found}}); this build reads v{{supported}}.",
     project_schema_unreadable:
       "That project file declares no project format version this build recognizes, so it can't be opened.",
     project_file_unreadable:
@@ -437,6 +443,13 @@ const enUS = {
   // Both surfaces author the same two values off the same lists
   // (`startup/canvasPresets.ts`), so the wording lives in one place too.
   canvas: {
+    format: { landscape: "Landscape", vertical: "Vertical", portrait: "Portrait", square: "Square" },
+    format_use: {
+      landscape: "YouTube, vlogs",
+      vertical: "Reels, TikTok, Shorts",
+      portrait: "Instagram feed",
+      square: "Square feed posts",
+    },
     // Parenthetical after a rate — what a newcomer needs in order to pick 25
     // over 30, at the one moment the choice is still freely reversible.
     fps_note: {
@@ -450,6 +463,7 @@ const enUS = {
     size_too_many_pixels: "Total canvas area cannot exceed 8K (7680 × 4320).",
   },
   new_project: {
+    format: "Format",
     title: "New project",
     name: "Project name",
     name_placeholder: "e.g. My documentary",
@@ -517,7 +531,7 @@ const enUS = {
     current: 'You are up to date.',
     downloading: 'Downloading {{version}}… {{percent}}%',
     error: 'Could not check for or download the update. Try again, or download it from the releases page.',
-    error_location: 'WeftCut cannot update itself where it is now. Move it to the Applications folder and open it from there, or download {{version}} from the releases page.',
+    error_location: '{{brand}} cannot update itself where it is now. Move it to the Applications folder and open it from there, or download {{version}} from the releases page.',
     releases: 'View Releases',
     skip: 'Skip this version',
     indicator_available: '{{version}} is available',
@@ -526,10 +540,10 @@ const enUS = {
   },
   diagnostics: {
     title: 'Report an Issue',
-    unclean_exit_title: 'WeftCut did not close normally last time',
-    unclean_exit_body: "WeftCut detected that the last session did not close normally. If you didn't end it yourself, please report it.",
-    process_failure_title: 'A WeftCut process failed last time',
-    process_failure_body: 'WeftCut detected that a process crashed or failed in the last session. Reporting it helps us fix it.',
+    unclean_exit_title: '{{brand}} did not close normally last time',
+    unclean_exit_body: "{{brand}} detected that the last session did not close normally. If you didn't end it yourself, please report it.",
+    process_failure_title: 'A {{brand}} process failed last time',
+    process_failure_body: '{{brand}} detected that a process crashed or failed in the last session. Reporting it helps us fix it.',
     description: 'Export a diagnostic ZIP, review its contents, then attach it to a GitHub issue. Opening GitHub prepares a draft; you choose when to submit it.',
     privacy: 'Includes app and system versions, CPU / memory / GPU information, recent resource samples and redacted logs. No project files or media are included. Error text may still contain private information. GitHub issues and attachments are public; nothing is uploaded automatically.',
     export: 'Export Diagnostic Bundle…',
@@ -554,12 +568,12 @@ const enUS = {
     release_notes_close: "Got it",
     release_notes_full: "Full Release Notes",
     release_notes_language: "These notes are in English.",
-    about: "About WeftCut",
+    about: "About {{brand}}",
     version: "Version {{version}}",
     author_name: "UncleChair",
     author_role: "Directed & Coded by",
     author_github: "GitHub",
-    license_mit: "License: WeftCut is <mit>MIT</mit>-licensed.",
+    license_mit: "{{brand}} is a modified build based on WeftCut, which is <mit>MIT</mit>-licensed.",
     third_party:
       "Third-party components have their own licenses: <notices>THIRD-PARTY-NOTICES.md</notices>.",
     copy_version: "Copy Version Info",
@@ -775,7 +789,7 @@ const enUS = {
       "role-mixer": "Role Mixer",
       effect: "Effect",
       playhead: "Playhead",
-      agent: "Agent",
+      agent: "AI Assistant",
       history: "History",
       // Plural, because the Panel is a list of them and the tab names what it
       // holds. Never "Scene detection" — the detector's name is not what a
@@ -976,6 +990,7 @@ const enUS = {
     describe_sweep_running: "A shot-by-shot description pass is already running",
   },
   actions: {
+    header_export: "Export",
     add_color_layer: "Color clip",
     add_text_layer: "Text",
     select_tool: "Selection tool",
@@ -1224,7 +1239,7 @@ const enUS = {
     missing: "Missing",
     missing_hint: "Source file not found: {{path}}",
     changed: "Changed",
-    changed_hint: "{{path}} was changed outside WeftCut and no longer holds this media. Import the original file again to restore it.",
+    changed_hint: "{{path}} was changed outside {{brand}} and no longer holds this media. Import the original file again to restore it.",
     proxy_pending: "Preparing…",
     proxy_pending_hint: "Preview is being prepared…",
     optimizing: "Optimizing in background",
@@ -1562,6 +1577,10 @@ const enUS = {
   "loading": "Loading activity…",
   "no_errors": "No failed operations.",
   "empty": "Agent activity will appear here when a client starts working.",
+  "intro_title": "Edit with an AI agent",
+  "intro_body": "Connect Claude Code, Codex or another MCP client. It edits this same timeline, so you can adjust, lock or undo every change.",
+  "intro_action": "Connect an agent",
+  "intro_waiting": "{{client}} is connected. Ask it to edit this project.",
   "operation_count": "{{count}} activities",
   "disconnected": "Connection closed",
   "session_ended": "Session ended",
@@ -2169,7 +2188,7 @@ const enUS = {
     reveal_mac: "Reveal in Finder",
     reveal_linux: "Show in folder",
     reveal_hint: "Open the folder containing the exported file.",
-    render_play_title: "WeftCut — Render & Play",
+    render_play_title: "{{brand}} — Render & Play",
     notify_done_title: "Export finished",
     notify_done_body: "Saved to {{path}}",
     notify_failed_title: "Export failed",
@@ -2342,7 +2361,7 @@ const enUS = {
     keyring_unavailable: {
       title: "Cloud API keys can't be stored",
       action: "Open API key settings",
-      body: "No system keychain or keyring is available, so cloud API keys can't be saved or read. Allow WeftCut access to it, or on Linux install one (such as GNOME Keyring or KWallet), then restart WeftCut and try again.",
+      body: "No system keychain or keyring is available, so cloud API keys can't be saved or read. Allow {{brand}} access to it, or on Linux install one (such as GNOME Keyring or KWallet), then restart {{brand}} and try again.",
     },
     native_decode_unavailable: {
       title: "Native decode engine unavailable",
@@ -2352,12 +2371,12 @@ const enUS = {
     agent_skill_unavailable: {
       title: "Agent Skill missing",
       action: "Open agent settings",
-      body: "The Skill that teaches a connected agent how to drive WeftCut did not install, so there is nothing to hand to your agent. Reinstall the app to restore it.",
+      body: "The Skill that teaches a connected agent how to drive {{brand}} did not install, so there is nothing to hand to your agent. Reinstall the app to restore it.",
     },
     agent_skill_stale: {
       title: "Agent Skill not up to date",
       action: "Open agent settings",
-      body: "WeftCut could not refresh its agent Skill, so the copy on offer is one an earlier version left behind. An agent using it may call tools this version no longer has.",
+      body: "{{brand}} could not refresh its agent Skill, so the copy on offer is one an earlier version left behind. An agent using it may call tools this version no longer has.",
     },
     motif_drafts_left: {
       title: "{{count}} Motif drafts not shown",
@@ -2379,7 +2398,7 @@ const enUS = {
   },
   connect: {
     blurb:
-      "Connect an external agent to WeftCut's local MCP server so it can read and edit your project directly.",
+      "Connect an external agent to {{brand}}'s local MCP server so it can read and edit your project directly.",
     starting: "MCP server starting…",
     copy: "Copy config",
     copied: "Copied!",
@@ -2387,26 +2406,26 @@ const enUS = {
     prompt_copied: "Prompt copied!",
     prompt_heading: "Let your agent set itself up",
     prompt_blurb:
-      "For agents that support MCP: paste the prompt into the chat and it configures the MCP connection and copies the Skill. Paste it again after each WeftCut upgrade: the agent's copy does not update itself.",
+      "For agents that support MCP: paste the prompt into the chat and it configures the MCP connection and copies the Skill. Paste it again after each {{brand}} upgrade: the agent's copy does not update itself.",
     manual_heading: "Prove you're human",
-    skill_path_heading: "WeftCut's Skill copy",
+    skill_path_heading: "{{brand}}'s Skill copy",
     skill_copy_note:
-      "Agents read their own copy of this folder, which does not update itself: replace it after each WeftCut upgrade.",
+      "Agents read their own copy of this folder, which does not update itself: replace it after each {{brand}} upgrade.",
     skill_path_unavailable:
       "No Skill folder to open — see “Let your agent set itself up” above.",
     skill_stale:
-      "Showing the copy an earlier launch left behind, which may be older than this version of WeftCut.",
+      "Showing the copy an earlier launch left behind, which may be older than this version of {{brand}}.",
     skill_retry: "Try again",
     skill_retrying: "Installing…",
     skill_fault: {
       not_built:
         "This development build has no Skill staged yet. Run “npm run build:skills” and restart.",
       bundle_missing:
-        "No Skill shipped with this installation of WeftCut. Reinstall the app to restore it.",
+        "No Skill shipped with this installation of {{brand}}. Reinstall the app to restore it.",
       incomplete:
-        "The Skill that shipped with WeftCut is incomplete. Reinstall the app to restore it.",
+        "The Skill that shipped with {{brand}} is incomplete. Reinstall the app to restore it.",
       copy_failed:
-        "WeftCut could not write the Skill into its user-data folder. Check free disk space and the folder's permissions, then restart.",
+        "{{brand}} could not write the Skill into its user-data folder. Check free disk space and the folder's permissions, then restart.",
     },
     copy_path: "Copy path",
     browse: "Browse…",
@@ -2415,7 +2434,7 @@ const enUS = {
     // platform can — see main/openPath.ts).
     open_location: "Open file location",
     agent_prompt: [
-      "Configure the WeftCut MCP server for me. Make the configuration change directly; do not just describe the steps.",
+      "Configure the {{brand}} MCP server for me. Make the configuration change directly; do not just describe the steps.",
       "",
       "Connection details:",
       "- Server name: weftcut",
@@ -2432,7 +2451,7 @@ const enUS = {
       "- Report which file you changed and whether the configuration is valid.",
     ].join("\n"),
     agent_prompt_stdio: [
-      "Configure the WeftCut MCP server for me. Make the configuration change directly; do not just describe the steps.",
+      "Configure the {{brand}} MCP server for me. Make the configuration change directly; do not just describe the steps.",
       "",
       "Connection details:",
       "- Server name: weftcut",
@@ -2452,11 +2471,11 @@ const enUS = {
     // applies. It stands on its own so the message still reads when there is no
     // staged Skill folder to hand over and this half is left out.
     agent_prompt_skill: [
-      "Then install the WeftCut Skill — the usage guidance that ships with the app.",
+      "Then install the {{brand}} Skill — the usage guidance that ships with the app.",
       "",
       '- Copy the folder "{{folder}}" into your own skills directory, keeping the folder name weftcut. For Claude Code that is ~/.claude/skills/weftcut.',
-      "- Delete any copy already there first; it belongs to another version of WeftCut.",
-      "- Read the Skill once it is in place, and follow it whenever you work on a WeftCut project.",
+      "- Delete any copy already there first; it belongs to another version of {{brand}}.",
+      "- Read the Skill once it is in place, and follow it whenever you work on a {{brand}} project.",
       "- Report where you installed it.",
     ].join("\n"),
     reveal: "Reveal token",
@@ -2470,7 +2489,7 @@ const enUS = {
       "MCP requests must carry the token, and the server binds to local use only. The token is stored in mcp_auth.json — if it leaks, use Refresh token to rotate it.",
     snippets_heading: "Client config snippets",
     stdio_note:
-      "This configuration stays valid long-term: app restarts, port changes and token changes require no edits. Agents can also connect while WeftCut is closed, and launch it directly.",
+      "This configuration stays valid long-term: app restarts, port changes and token changes require no edits. Agents can also connect while {{brand}} is closed, and launch it directly.",
     http_heading: "HTTP direct (advanced)",
     http_note:
       "Connects directly to the running app. The connection drops once the app closes, and the configuration becomes invalid when the port or token changes. Unless your client does not support stdio, use the configuration above.",
@@ -2487,7 +2506,7 @@ const enUS = {
     hint_facts:
       "Connection details — refer to your client's own docs to fill in each value.",
     claude_extension_hint:
-      "Open this file in Claude Desktop and install it. WeftCut writes it for this computer.",
+      "Open this file in Claude Desktop and install it. {{brand}} writes it for this computer.",
     claude_extension_file: "Claude Desktop extension",
     open_in_claude: "Open in Claude Desktop",
     claude_extension_pasted:
@@ -2495,7 +2514,7 @@ const enUS = {
     http_extension:
       "{{host}} connects through the extension above, which runs the binary.",
     dsh_plugin_hint:
-      "Add this folder in DeepSeek Harness 0.2.2-rc.5 or later: Plugins → Add plugin. WeftCut keeps it up to date. Once the plugin shows on the Plugins page, remove any weftcut entry you pasted into a cordis.patch.yml before.",
+      "Add this folder in DeepSeek Harness 0.2.2-rc.5 or later: Plugins → Add plugin. {{brand}} keeps it up to date. Once the plugin shows on the Plugins page, remove any weftcut entry you pasted into a cordis.patch.yml before.",
     http_plugin:
       "{{host}} connects through the plugin above, which runs the binary.",
   },
@@ -2516,7 +2535,7 @@ const enUS = {
       '4k-wide': '4K · Relaxed',
     },
     default_text_font: "Default text font",
-    default_text_font_hint: "The default font when using text. Install fonts through your operating system, then restart WeftCut to update the list.",
+    default_text_font_hint: "The default font when using text. Install fonts through your operating system, then restart {{brand}} to update the list.",
     heading: "Settings",
     cat_general: "General",
     cat_project: "Project",
@@ -2532,7 +2551,7 @@ const enUS = {
     preferences_heading: "Basics",
     reopen_on_launch: "Auto-open last project",
     reopen_on_launch_hint:
-      "When enabled, WeftCut skips the start screen and auto-opens the last used project.",
+      "When enabled, {{brand}} skips the start screen and auto-opens the last used project.",
     canvas_heading: "Canvas",
     canvas_blurb:
       "This project's editing and preview size, and its timeline frame rate.",
@@ -2680,7 +2699,7 @@ const enUS = {
       "This clip's format isn't supported by the Lite engine, and the Standard engine isn't installed.",
     data_location_heading: "Data location",
     data_location_blurb:
-      "Where WeftCut keeps its large managed files. Your Motifs, partial caches, and downloaded assets will be stored here.",
+      "Where {{brand}} keeps its large managed files. Your Motifs, partial caches, and downloaded assets will be stored here.",
     data_location_current_label: "Current folder",
     data_location_fallback:
       "Fallback — the folder you chose was unavailable, so the default is in use.",
@@ -2692,15 +2711,15 @@ const enUS = {
     data_location_phase_done: "Finishing…",
     data_location_progress_count: "{{copied}} / {{total}} files",
     data_location_success_copy:
-      "Your data was copied to {{path}}. Restart WeftCut to start using the new location.",
+      "Your data was copied to {{path}}. Restart {{brand}} to start using the new location.",
     data_location_success_adopt:
-      "WeftCut will use the existing data folder at {{path}}. Restart to apply.",
+      "{{brand}} will use the existing data folder at {{path}}. Restart to apply.",
     data_location_restart: "Restart to apply",
     data_location_error:
       "Couldn't change the data folder: {{message}} Your data was left unchanged.",
     data_location_cleanup_title: "Delete old data copy?",
     data_location_cleanup_body:
-      "WeftCut is now running on the new location. The previous copy at {{path}} is no longer used — delete it to free up space, or keep it as a backup.",
+      "{{brand}} is now running on the new location. The previous copy at {{path}} is no longer used — delete it to free up space, or keep it as a backup.",
     data_location_cleanup_keep: "Keep",
     data_location_cleanup_delete: "Delete old copy",
     data_location_cleanup_deleting: "Deleting…",
@@ -3236,8 +3255,8 @@ const enUS = {
   // Open project (startup/openProject.ts): one picker for a project file or a
   // pack, on the start screen and in the File menu.
   open_project: {
-    title: "Open WeftCut project",
-    filter: "WeftCut project or pack",
+    title: "Open {{brand}} project",
+    filter: "{{brand}} project or pack",
     legacy_filter: "WeftCut 0.8 project ({{file}})",
     failed_title: "Couldn't open the project",
     // A file opened from the desktop while the editor is busy.
@@ -3253,14 +3272,14 @@ const enUS = {
     cancel: "Cancel",
     pack: "Pack…",
     save_title: "Pack project",
-    filter: "WeftCut pack",
+    filter: "{{brand}} pack",
     bytes: "{{done}} of {{total}}",
     done_title: "Project packed",
     failed_title: "Pack failed",
     parent_title: "Choose where to put “{{folder}}”",
     busy: "A pack or unpack is already running.",
     no_project: "No project is open.",
-    not_a_pack: "That file isn't a WeftCut pack: {{detail}}",
+    not_a_pack: "That file isn't a {{brand}} pack: {{detail}}",
     folder_not_empty: "That folder already holds a non-empty “{{folder}}”. Pick another folder.",
     no_space: "Not enough free space: the project needs {{needed}}, the drive has {{available}}.",
     pack_failed: "Couldn't pack the project: {{detail}}",
@@ -3309,7 +3328,7 @@ const enUS = {
     changed: "The project's Motifs changed. This is what its folder holds now.",
     ask_agent: "Ask an agent to check first",
     ask_agent_copied: "Copied. Paste it to your agent; it only reads the files and runs nothing.",
-    agent_prompt: "Before I trust the WeftCut project “{{project}}”, check its Motifs for me. Read the resource project://session: motifs.untrusted lists them ({{ids}}). Read each one with the read_motif tool. Only read: do not run, preview, export or edit anything, and do not add, place or change any Motif. Then tell me what each Motif does, anything in its code that looks risky (network access, obfuscated or minified code, WebAssembly, Workers), and whether you recommend trusting the project.",
+    agent_prompt: "Before I trust the {{brand}} project “{{project}}”, check its Motifs for me. Read the resource project://session: motifs.untrusted lists them ({{ids}}). Read each one with the read_motif tool. Only read: do not run, preview, export or edit anything, and do not add, place or change any Motif. Then tell me what each Motif does, anything in its code that looks risky (network access, obfuscated or minified code, WebAssembly, Workers), and whether you recommend trusting the project.",
     panel_untrusted_one: "{{count}} not trusted",
     panel_untrusted_other: "{{count}} not trusted",
     panel_action: "Trust this project…",
@@ -3399,7 +3418,7 @@ const enUS = {
     announce: "Save failed: {{reason}}",
     last_saved: "Last saved at {{time}}",
     never_saved: "Not saved since the project was opened",
-    card_body: "Recent edits are not on disk yet. WeftCut keeps trying to save them.",
+    card_body: "Recent edits are not on disk yet. {{brand}} keeps trying to save them.",
     folder: "Project folder: {{dir}}",
     retry: "Retry now",
     retrying: "Saving…",
@@ -3409,7 +3428,7 @@ const enUS = {
     open_folder_failed: "Could not open the folder: {{detail}}",
     reason: {
       disk_full: "The disk is full.",
-      no_permission: "WeftCut is not allowed to write to the project folder.",
+      no_permission: "{{brand}} is not allowed to write to the project folder.",
       in_use: "Another program is using the project file.",
       folder_missing: "The project folder is missing.",
       read_only: "The project folder is on a read-only drive.",
@@ -3453,7 +3472,7 @@ const enUS = {
     save_recovered: "Project saved again",
     // A trusted project's Motifs whose files changed while the app was closed
     // (main/state/ts-actor-host.ts). `ids` arrives joined by main.
-    motifs_changed_while_closed: "Motifs changed while WeftCut was closed: {{ids}}. This project is trusted, so they run.",
+    motifs_changed_while_closed: "Motifs changed while {{brand}} was closed: {{ids}}. This project is trusted, so they run.",
     level_filter: "Severity filter",
     level_all: "All",
     level_info: "Info+",
@@ -3858,14 +3877,14 @@ const enUS = {
     quality_low: "Low",
     quality_medium: "Medium",
     quality_high: "High",
-    minimize: "Minimize WeftCut when a display recording starts",
+    minimize: "Minimize {{brand}} when a display recording starts",
     minimize_hint: "Stopping with the shortcut brings the window back.",
     float_control: "Show a floating stop button while recording",
     float_control_hint: "It stays on top of other applications and out of the recording.",
     stop_shortcut_note: "Requested stop shortcut for the next recording is {{keys}}. Change it under Keyboard.",
-    stop_unavailable: "Use the Stop button in WeftCut. No system shortcut is confirmed.",
+    stop_unavailable: "Use the Stop button in {{brand}}. No system shortcut is confirmed.",
     failure_permission:
-      "Screen recording is not allowed. Allow WeftCut in the system's screen recording privacy settings, then restart WeftCut.",
+      "Screen recording is not allowed. Allow {{brand}} in the system's screen recording privacy settings, then restart {{brand}}.",
     failure_capture: "The displays and windows could not be read.",
   },
   voiceover: {

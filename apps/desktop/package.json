@@ -1,6 +1,6 @@
 {
   "name": "@weftcut/desktop",
-  "productName": "WeftCut",
+  "productName": "Travel Studio",
   "version": "0.9.3",
   "description": "WeftCut video editor desktop app",
   "homepage": "https://github.com/WeftCut/WeftCut",
@@ -55,6 +55,8 @@
   "dependencies": {
     "@base-ui/react": "^1.8.0",
     "@floating-ui/react-dom": "^2.1.9",
+    "@fontsource-variable/geist": "6.0.1",
+    "@fontsource-variable/geist-mono": "6.0.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@pixi/react": "^8.0.5",
     "@tailwindcss/vite": "^4.3.5",

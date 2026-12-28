@@ -1147,6 +1147,7 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
     <div className="app">
       <div className="app-top-chrome">
         <AppMenuBar
+          projectName={summary?.name ?? null}
           coreError={coreError}
           onOpenSearch={() => setPaletteOpen(true)}
           workspaceController={workspaceController}

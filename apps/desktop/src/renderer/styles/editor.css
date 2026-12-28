@@ -1657,7 +1657,7 @@
   padding: calc(4 * var(--ui-px)) calc(6 * var(--ui-px));
   color: var(--muted-foreground);
   font-size: var(--font-size-body);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   user-select: text;
@@ -2036,7 +2036,7 @@
   border-color: var(--selection-border);
 }
 
-/* Insertion line. Drawn in --selection (#3b82f6, the one true accent), NOT
+/* Insertion line. Drawn in --selection (#8b5cf6, the one true accent), NOT
    --accent — which in this theme is a near-background SURFACE grey and left
    the indicator invisible on the dark panel. */
 .prop-effect-row--drop-before {
@@ -2436,16 +2436,16 @@
 }
 
 .segment-status-pending {
-  background: rgba(96, 165, 250, 0.42);
+  background: rgba(139, 92, 246, 0.42);
 }
 
 .segment-status-running {
   background: repeating-linear-gradient(
     -45deg,
-    rgba(96, 165, 250, 0.6) 0,
-    rgba(96, 165, 250, 0.6) 4px,
-    rgba(96, 165, 250, 0.35) 4px,
-    rgba(96, 165, 250, 0.35) 8px
+    rgba(139, 92, 246, 0.6) 0,
+    rgba(139, 92, 246, 0.6) 4px,
+    rgba(139, 92, 246, 0.35) 4px,
+    rgba(139, 92, 246, 0.35) 8px
   );
   animation: segmentStatusStripe 1s linear infinite;
 }
@@ -2653,7 +2653,7 @@
    hide the part that names the Motif. Selectable, so it can be copied by hand. */
 .prop-motif-source-path {
   padding-top: calc(4 * var(--ui-px));
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--font-size-caption);
   color: var(--muted-foreground);
   overflow-wrap: anywhere;

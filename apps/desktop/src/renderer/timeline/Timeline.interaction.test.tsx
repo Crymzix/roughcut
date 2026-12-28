@@ -2682,8 +2682,8 @@ describe("Timeline seek/selection coupling", () => {
     const laneStates = () =>
       lanes.map((lane) => ({
         focused:
-          lane.classList.contains("outline-blue-300/80") ||
-          lane.classList.contains("bg-blue-500/10"),
+          lane.classList.contains("outline-brand-300/80") ||
+          lane.classList.contains("bg-brand-500/10"),
         ghostCount: lane.querySelectorAll('[data-testid="media-drop-ghost"]')
           .length,
       }));

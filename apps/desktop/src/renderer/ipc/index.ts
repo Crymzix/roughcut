@@ -91,9 +91,9 @@ export const modelsInstallComponents = (id: string): Promise<void> => invoke("mo
 export const modelsRemoveCustom = (id: string): Promise<void> => invoke("models_remove_custom", { id });
 import type { MotifManifest } from "../render/motifs/catalog";
 import type { DecodeRoute } from "../render/decodeRoute";
-import type { RecentEntry } from "../../shared/recents";
+import type { RecentEntry, RecentSummary } from "../../shared/recents";
 import type { ProjectOpenOutcome } from "../../shared/project-events";
-export type { RecentEntry } from "../../shared/recents";
+export type { RecentEntry, RecentSummary } from "../../shared/recents";
 import type { ReviewActivityView, ReviewActionArgs, ReviewActionResult, ReviewSeenArgs, ReviewView, ReviewViewArgs, ReviewViewUnchanged } from "../../shared/review";
 export { REVIEW_CHANGED_EVENT } from "../../shared/review";
 import { SAVE_STATUS_CHANNEL, type SaveStatus } from "../../shared/save-status";
@@ -937,6 +937,10 @@ export async function projectNewWorkspace(args: {
 
 export async function recentsList(): Promise<RecentEntry[]> {
   return invoke<RecentEntry[]>("recents_list");
+}
+
+export async function recentsSummaries(): Promise<RecentSummary[]> {
+  return invoke<RecentSummary[]>("recents_summaries");
 }
 
 export async function recentsRemove(path: string): Promise<void> {

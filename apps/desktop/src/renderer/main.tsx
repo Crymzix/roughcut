@@ -36,6 +36,8 @@ type StartupProgress,
 } from "./startup/initializeRenderer";
 // Tailwind entry first; styles.css stays unlayered so its legacy rules win
 // over Tailwind's layered output wherever both match (see app.css header).
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/geist-mono/wght.css";
 import "./app.css";
 import "./styles.css";
 

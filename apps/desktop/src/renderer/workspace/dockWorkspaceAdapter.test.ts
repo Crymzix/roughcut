@@ -375,7 +375,7 @@ function fakeDockview(width = 1_000, height = 800) {
 }
 
 describe("DockWorkspaceAdapter", () => {
-  it("builds the built-in 72/28 Editing layout once with Panel constraints", () => {
+  it("builds the built-in 66/34 Editing layout once with Panel constraints", () => {
     const dock = fakeDockview(1_000, 800);
     const adapter = new DockWorkspaceAdapter(dock.api);
 
@@ -385,9 +385,10 @@ describe("DockWorkspaceAdapter", () => {
       "media",
       "transitions",
       "preview",
-      "playhead",
       "attribute",
       "effect",
+      "playhead",
+      "agent",
       "timeline",
       "quick-actions",
     ]);
@@ -408,14 +409,17 @@ describe("DockWorkspaceAdapter", () => {
       ...panelMinimum("preview"),
       position: { referencePanel: "media", direction: "right" },
     });
-    // Playhead anchors the right column — it is the one inserted beside
-    // Preview and the one carrying the column's width.
-    expect(byId.get("playhead")).toMatchObject({
+    // Attribute anchors the right column, and the assistant splits off below.
+    expect(byId.get("attribute")).toMatchObject({
       initialWidth: columnWidth,
       position: { referencePanel: "preview", direction: "right" },
     });
-    expect(byId.get("attribute")).toMatchObject({
-      position: { referencePanel: "playhead", direction: "below" },
+    expect(byId.get("playhead")).toMatchObject({
+      inactive: true,
+      position: { referencePanel: "attribute", direction: "within" },
+    });
+    expect(byId.get("agent")).toMatchObject({
+      position: { referencePanel: "attribute", direction: "below" },
     });
     expect(byId.get("quick-actions")).toMatchObject({
       initialWidth: strip,
@@ -428,7 +432,7 @@ describe("DockWorkspaceAdapter", () => {
       position: { referencePanel: "attribute", direction: "within" },
     });
     expect(byId.get("timeline")).toMatchObject({
-      initialHeight: 224,
+      initialHeight: 272,
       ...panelMinimum("timeline"),
       position: { direction: "below" },
     });
@@ -439,13 +443,13 @@ describe("DockWorkspaceAdapter", () => {
       width: mediaWidth,
     });
     expect(dock.panels.get("timeline")?.api.setSize).toHaveBeenCalledWith({
-      height: 224,
+      height: 272,
     });
     // One call, both axes: width sizes the right column (orthogonal, bubbles
-    // up a level), height splits Playhead against the inspector inside it.
-    expect(dock.panels.get("playhead")?.api.setSize).toHaveBeenCalledWith({
+    // up a level), height splits the inspector against the assistant inside it.
+    expect(dock.panels.get("attribute")?.api.setSize).toHaveBeenCalledWith({
       width: columnWidth,
-      height: 230,
+      height: 296,
     });
 
     for (const panel of dock.added) {
@@ -795,6 +799,7 @@ describe("DockWorkspaceAdapter", () => {
     adapter.closePanel("attribute");
     adapter.closePanel("effect");
     adapter.closePanel("playhead");
+    adapter.closePanel("agent");
 
     adapter.openPanel("caption");
 

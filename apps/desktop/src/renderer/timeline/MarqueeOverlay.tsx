@@ -9,7 +9,7 @@ import { useMarqueeBox, useMarqueeKind } from "./marqueeStore";
 /// before it has taken anything. Yellow is the keyframe domain accent
 /// (`--keyframe`), matching the diamonds the box is sweeping.
 const TINT = {
-  clip: "border-blue-300/85 bg-blue-400/15",
+  clip: "border-brand-300/85 bg-brand-400/15",
   keyframe: "border-yellow-300/85 bg-yellow-400/15",
 } as const;
 

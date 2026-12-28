@@ -75,6 +75,8 @@ import { registerRecording } from './recording.js'
 import type { SecondaryWinOpts } from './windowConfig.js'
 import { taskbarProgressArgs } from './taskbarProgress.js'
 import { shouldClearApplicationMenu } from './inputPolicy.js'
+import { summarizeRecents } from './recentSummaries.js'
+import { BRAND } from '../shared/brand.js'
 import { windowsAppIdentity } from './appIdentity.js'
 import { installWindowsNotifications } from './windowsNotifications.js'
 import { buildApplicationMenuTemplate, sanitizeMenuProjection } from './appMenu.js'
@@ -549,8 +551,8 @@ async function warnIfElevatedWindows(win: BrowserWindow): Promise<void> {
     title: zh ? '正在以管理员身份运行' : 'Running as administrator',
     message: zh ? '拖放导入已被禁用' : 'Drag-and-drop import is disabled',
     detail: zh
-      ? 'Windows 会阻止把文件从资源管理器拖放到以管理员身份运行的应用。要启用拖放,请以普通方式(不要"以管理员身份运行")重新启动 WeftCut。你仍可使用"导入媒体…"按钮导入。'
-      : 'Windows blocks dragging files from File Explorer into an app that runs as administrator. To enable drag-and-drop, relaunch WeftCut normally (not "Run as administrator"). You can still import with the "Import media…" button.',
+      ? `Windows 会阻止把文件从资源管理器拖放到以管理员身份运行的应用。要启用拖放,请以普通方式(不要"以管理员身份运行")重新启动 ${BRAND.name}。你仍可使用"导入媒体…"按钮导入。`
+      : `Windows blocks dragging files from File Explorer into an app that runs as administrator. To enable drag-and-drop, relaunch ${BRAND.name} normally (not "Run as administrator"). You can still import with the "Import media…" button.`,
   })
 }
 
@@ -760,7 +762,7 @@ void app.whenReady().then(async () => {
         defaultId: 0,
         cancelId: 1,
         title: zh ? '数据文件夹不可用' : 'Data folder unavailable',
-        message: zh ? 'WeftCut 无法访问已配置的数据文件夹' : "WeftCut can't reach its data folder",
+        message: zh ? `${BRAND.name} 无法访问已配置的数据文件夹` : `${BRAND.name} can't reach its data folder`,
         detail: zh
           ? `路径:\n${unavailableRoot}\n\n该磁盘可能未挂载、被删除或权限被撤销。请重新选择一个位置,或退出。`
           : `Path:\n${unavailableRoot}\n\nThe drive may be unmounted, deleted, or its permission revoked. Choose a new location, or quit.`,
@@ -1383,6 +1385,10 @@ void app.whenReady().then(async () => {
     exportSettings,
     keybindings,
     recents,
+    summarizeRecents: entries => summarizeRecents({
+      readText: file => fs.promises.readFile(file, 'utf8'),
+      list: dir => fs.promises.readdir(dir),
+    }, entries),
     workspace,
   })
   const videoDeps = {
@@ -1715,7 +1721,7 @@ void app.whenReady().then(async () => {
     clear: () => fs.rmSync(resumePath, { force: true }),
   })
   const resumeAfterUpdate = updateResume.take()
-  const updates = createUpdates(app.isPackaged ? electronUpdater.autoUpdater : null, {
+  const updates = createUpdates(app.isPackaged && BRAND.updates ? electronUpdater.autoUpdater : null, {
     installOnQuit: () => appSettings.get().auto_install_updates_on_quit !== false,
     skippedVersion: () => appSettings.get().skipped_update_version,
     prepareRestart: async version => {

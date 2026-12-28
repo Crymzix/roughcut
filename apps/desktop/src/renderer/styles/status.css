@@ -8,7 +8,7 @@
 
 .progress-fill {
   height: 100%;
-  background: var(--color-blue-400);
+  background: var(--color-brand-400);
   transition: width 100ms linear;
 }
 
@@ -117,8 +117,8 @@
 }
 
 .status-bar-source.source-user {
-  background: rgba(59, 130, 246, 0.12);
-  color: var(--color-blue-300);
+  background: rgba(139, 92, 246, 0.12);
+  color: var(--color-brand-300);
 }
 
 .status-bar-source.source-agent {
@@ -182,7 +182,7 @@
 }
 
 .status-bar-indicator[data-level="info"] .status-bar-indicator-mark {
-  background: var(--color-blue-400);
+  background: var(--color-brand-400);
 }
 
 .status-bar-indicator[data-level="warn"] .status-bar-indicator-mark {
@@ -362,7 +362,7 @@
 
 .status-bell-dot.level-info,
 .attention-row.level-info .attention-dot {
-  background: var(--color-blue-300);
+  background: var(--color-brand-300);
 }
 
 .status-bell-dot.level-warn,
@@ -450,7 +450,7 @@
   border: none;
   border-radius: var(--radius-control);
   background: none;
-  color: var(--color-blue-300);
+  color: var(--color-brand-300);
   font-size: var(--font-size-caption);
   white-space: nowrap;
   cursor: pointer;

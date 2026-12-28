@@ -415,9 +415,9 @@ export function DropStrip({
           : refused
             ? "bg-red-500/25 outline outline-1 outline-dashed -outline-offset-1 outline-red-400/80"
             : lit
-              ? "bg-blue-500/25 outline outline-1 outline-dashed -outline-offset-1 outline-blue-300/80"
+              ? "bg-brand-500/25 outline outline-1 outline-dashed -outline-offset-1 outline-brand-300/80"
               : armed
-                ? "bg-blue-400/10"
+                ? "bg-brand-400/10"
                 : ""
       }`}
       style={{ height: DROP_STRIP_HEIGHT_PX }}
@@ -432,7 +432,7 @@ export function DropStrip({
           data-start-us={visibleDropPreview.plan.tStartUs}
           data-end-us={visibleDropPreview.plan.tEndUs}
           className={`pointer-events-none absolute inset-y-0 z-[5] rounded-sm border ${
-            refused ? "border-red-300 bg-red-500/55" : "border-blue-200 bg-blue-500/45"
+            refused ? "border-red-300 bg-red-500/55" : "border-brand-200 bg-brand-500/45"
           }`}
           style={{
             left: ghostLeftPx,
@@ -477,7 +477,7 @@ export function DropStrip({
         <div
           data-testid="timeline-drop-strip-hint"
           className={`pointer-events-none absolute inset-y-0 z-[6] whitespace-nowrap rounded-sm px-1.5 text-[length:var(--font-size-fine)] font-semibold ${
-            refused ? "bg-red-950/85 text-red-50" : "bg-blue-950/85 text-blue-50"
+            refused ? "bg-red-950/85 text-red-50" : "bg-brand-950/85 text-brand-50"
           }`}
           style={{ left: hintLeftPx, lineHeight: `${DROP_STRIP_HEIGHT_PX}px` }}
         >

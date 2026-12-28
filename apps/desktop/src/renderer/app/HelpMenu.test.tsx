@@ -94,7 +94,7 @@ describe("HelpMenu", () => {
     render(<HelpMenu />);
 
     fireEvent.click(screen.getByRole("button", { name: /Help/ }));
-    fireEvent.click(await screen.findByText("About WeftCut"));
+    fireEvent.click(await screen.findByText("About Travel Studio"));
 
     expect(versions).toHaveBeenCalledOnce();
     expect(await screen.findByText("Version 1.2.3")).toBeTruthy();
@@ -105,7 +105,7 @@ describe("HelpMenu", () => {
     render(<HelpMenu />);
 
     fireEvent.click(screen.getByRole("button", { name: /Help/ }));
-    fireEvent.click(await screen.findByText("About WeftCut"));
+    fireEvent.click(await screen.findByText("About Travel Studio"));
 
     expect(await screen.findByText("UncleChair")).toBeTruthy();
     expect(screen.getByText("Directed & Coded by")).toBeTruthy();

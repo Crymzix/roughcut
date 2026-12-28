@@ -140,8 +140,8 @@ const THUMB_STYLE: React.CSSProperties = {
 /// The reverse-lookup match — the one thumbnail painted as selected.
 const THUMB_SELECTED_STYLE: React.CSSProperties = {
   ...THUMB_STYLE,
-  border: "1px solid var(--selection-border, #3b82f6)",
-  background: "var(--selection-bg, rgba(59,130,246,0.16))",
+  border: "1px solid var(--selection-border, #8b5cf6)",
+  background: "var(--selection-bg, rgba(139,92,246,0.16))",
 };
 
 const ROW_LABEL_STYLE: React.CSSProperties = {

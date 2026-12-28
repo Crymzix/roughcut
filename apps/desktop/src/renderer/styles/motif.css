@@ -270,7 +270,7 @@
 .motif-card-status { flex: none; font-size: var(--font-size-micro); padding: calc(1 * var(--ui-px)) calc(6 * var(--ui-px)); border-radius: var(--radius-card); }
 .motif-card-status.status-installed { background: #2a6; color: #fff; }
 .motif-card-status.status-builtin { background: #444; color: #ccc; }
-.motif-card-status.status-update_available { background: #2563eb; color: #fff; }
+.motif-card-status.status-update_available { background: var(--primary); color: #fff; }
 .motif-card-status.status-modified { background: #b8860b; color: #fff; }
 .motif-card-status.status-project_only,
 .motif-card-status.status-in_sync { background: #444; color: #ccc; }
@@ -379,7 +379,7 @@
    so it reads in mono. Timing/track labels are translated UI copy and keep
    the app font. */
 .motif-picker-field--code > span {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 
 /* Use the standard .app-select skin (matches selects app-wide and pairs with

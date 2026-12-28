@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -43,7 +44,7 @@ func TestAppLookupOrder(t *testing.T) {
 	record := filepath.Join(userData, "cli", launchRecordName)
 	install := filepath.FromSlash("/opt/WeftCut")
 	packaged := filepath.Join(install, "resources", "cli", "weftcut")
-	sibling := filepath.Join(install, "WeftCut")
+	sibling := filepath.Join(install, product.ProductName)
 	read := func(files map[string]string) func(string) ([]byte, error) {
 		return func(path string) ([]byte, error) {
 			if content, ok := files[path]; ok {
@@ -80,12 +81,12 @@ func TestAppLookupOrder(t *testing.T) {
 func TestSiblingApp(t *testing.T) {
 	install := filepath.FromSlash("/opt/WeftCut")
 	// Linux and Windows: the executable one level above `resources`.
-	h := machine("linux", nil, filepath.Join(install, "resources", "cli", "weftcut"), []string{filepath.Join(install, "weftcut")}, nil)
-	if got, ok := siblingApp(h); !ok || got.exec != filepath.Join(install, "weftcut") || got.bundle != "" {
+	h := machine("linux", nil, filepath.Join(install, "resources", "cli", "weftcut"), []string{filepath.Join(install, strings.ToLower(product.ProductName))}, nil)
+	if got, ok := siblingApp(h); !ok || got.exec != filepath.Join(install, strings.ToLower(product.ProductName)) || got.bundle != "" {
 		t.Errorf("linux: %+v %v", got, ok)
 	}
-	h = machine("windows", nil, filepath.Join(install, "resources", "cli", "weftcut.exe"), []string{filepath.Join(install, "WeftCut.exe")}, nil)
-	if got, ok := siblingApp(h); !ok || got.exec != filepath.Join(install, "WeftCut.exe") {
+	h = machine("windows", nil, filepath.Join(install, "resources", "cli", "weftcut.exe"), []string{filepath.Join(install, product.ProductName+".exe")}, nil)
+	if got, ok := siblingApp(h); !ok || got.exec != filepath.Join(install, product.ProductName+".exe") {
 		t.Errorf("windows: %+v %v", got, ok)
 	}
 	// macOS: the enclosing bundle, never its executable.
@@ -98,9 +99,9 @@ func TestSiblingApp(t *testing.T) {
 	// (macOS) no bundle around it.
 	for _, h := range []host{
 		machine("linux", nil, filepath.Join(install, "resources", "cli", "weftcut"), nil, nil),
-		machine("linux", nil, filepath.Join(install, "resources", "bin", "weftcut"), []string{filepath.Join(install, "weftcut")}, nil),
-		machine("linux", nil, filepath.Join(install, "cli", "weftcut"), []string{filepath.Join(install, "weftcut")}, nil),
-		machine("darwin", nil, filepath.Join(install, "Resources", "cli", "weftcut"), []string{filepath.Join(install, "WeftCut")}, nil),
+		machine("linux", nil, filepath.Join(install, "resources", "bin", "weftcut"), []string{filepath.Join(install, strings.ToLower(product.ProductName))}, nil),
+		machine("linux", nil, filepath.Join(install, "cli", "weftcut"), []string{filepath.Join(install, strings.ToLower(product.ProductName))}, nil),
+		machine("darwin", nil, filepath.Join(install, "Resources", "cli", "weftcut"), []string{filepath.Join(install, product.ProductName)}, nil),
 		machine("linux", nil, "", nil, nil),
 	} {
 		if got, ok := siblingApp(h); ok {

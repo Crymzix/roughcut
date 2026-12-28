@@ -46,7 +46,7 @@ test('agent panel separates views, work sessions and connection lifetime', async
     await page.locator('.agent-exit-button').click()
     expect((await snapshot()).session?.id).toBe(first.id)
     expect((await snapshot()).lock_reason).toBe('Interview rough cut')
-    await menu(/^Agent$/)
+    await menu(/^AI Assistant$/)
     await expect(dockPanel(page, 'agent')).toHaveCount(1)
     await call('begin_agent_session', { reason: 'Retry begin' })
     // Witness: the repeat's finished row in the docked panel. Main publishes it

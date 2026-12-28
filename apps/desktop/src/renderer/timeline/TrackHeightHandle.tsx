@@ -31,7 +31,7 @@ export function TrackHeightHandle({
     <div
       data-testid={testId}
       data-height-handle
-      className={`absolute inset-x-0 h-1.5 cursor-ns-resize transition-colors duration-75 group-has-[[data-height-handle]:hover]/track-row:bg-blue-400/35 ${className} ${isResizing ? "bg-blue-400/35" : "bg-transparent"}`}
+      className={`absolute inset-x-0 h-1.5 cursor-ns-resize transition-colors duration-75 group-has-[[data-height-handle]:hover]/track-row:bg-brand-400/35 ${className} ${isResizing ? "bg-brand-400/35" : "bg-transparent"}`}
       title={t("timeline.resize_track_hint", {
         defaultValue: "Drag to resize this track",
       })}

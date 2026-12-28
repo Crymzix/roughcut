@@ -14,7 +14,7 @@ const buttonVariants = cva(
       variant: {
         // Primary CTA (导出 / 创建 / 添加): blue base, darken on hover.
         default:
-          "border-primary bg-primary text-white hover:border-blue-700 hover:bg-blue-700",
+          "border-primary bg-primary text-white hover:border-brand-700 hover:bg-brand-700",
         // The workhorse neutral action button.
         secondary:
           "border-border bg-secondary text-foreground hover:bg-accent",

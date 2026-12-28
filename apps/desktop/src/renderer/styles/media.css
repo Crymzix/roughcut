@@ -21,7 +21,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(37, 99, 235, 0.12);
+  background: rgba(139, 92, 246, 0.12);
   border: 2px dashed var(--primary);
   color: var(--foreground);
   font-size: var(--font-size-label);
@@ -85,12 +85,14 @@ html:not(.platform-mac) .media-pool-inner:not(.media-pool-inner--empty) {
   padding: calc(8 * var(--ui-px)) calc(16 * var(--ui-px)) 0;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: calc(8 * var(--ui-px));
 }
 
 .media-pool-search .app-input-wrap {
-  /* The search field claims the free width; the layout switch stays fixed. */
-  flex: 1;
+  /* The search field claims the free width; the layout switch stays fixed. In
+   * a narrow pool the switch wraps below, so the field stays readable. */
+  flex: 1 1 calc(112 * var(--ui-px));
   min-width: 0;
 }
 
@@ -369,7 +371,7 @@ html:not(.platform-mac) .media-pool-inner:not(.media-pool-inner--empty) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(147, 197, 253, 0.72);
+  border: 1px solid rgba(139, 92, 246, 0.72);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   box-shadow: var(--shadow-popover);
@@ -507,8 +509,8 @@ html:not(.platform-mac) .media-pool-inner:not(.media-pool-inner--empty) {
   bottom: calc(5 * var(--ui-px));
   left: calc(5 * var(--ui-px));
   right: auto;
-  background: color-mix(in srgb, var(--color-blue-400) 85%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-blue-400) 90%, transparent);
+  background: color-mix(in srgb, var(--color-brand-400) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-400) 90%, transparent);
   color: #0a0c10;
   border-radius: var(--radius-control);
   padding: calc(2 * var(--ui-px)) calc(8 * var(--ui-px));
@@ -521,7 +523,7 @@ html:not(.platform-mac) .media-pool-inner:not(.media-pool-inner--empty) {
 }
 
 .media-import-cancel:hover {
-  background: var(--color-blue-400);
+  background: var(--color-brand-400);
 }
 
 .media-copy-failed {

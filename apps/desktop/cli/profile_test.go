@@ -27,7 +27,7 @@ func TestUserDataLookupOrder(t *testing.T) {
 	profile := filepath.FromSlash("/profiles/one")
 	inProfile := filepath.Join(profile, "cli", "weftcut")
 	auth := filepath.Join(profile, authFileName)
-	byDefault := filepath.Join(home, ".config", "WeftCut")
+	byDefault := filepath.Join(home, ".config", product.ProductName)
 
 	// 1. The override wins over a binary that sits in a profile.
 	h := machine("linux", map[string]string{"HOME": home, userDataEnv: "/custom"}, inProfile, []string{auth}, nil)
@@ -60,11 +60,11 @@ func TestDefaultUserDataDirPerPlatform(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{"linux", map[string]string{"HOME": home}, filepath.Join(home, ".config", "WeftCut")},
-		{"linux", map[string]string{"HOME": home, "XDG_CONFIG_HOME": "/xdg"}, filepath.Join("/xdg", "WeftCut")},
-		{"darwin", map[string]string{"HOME": home}, filepath.Join(home, "Library", "Application Support", "WeftCut")},
-		{"windows", map[string]string{"USERPROFILE": home}, filepath.Join(home, "AppData", "Roaming", "WeftCut")},
-		{"windows", map[string]string{"USERPROFILE": home, "APPDATA": "/roaming"}, filepath.Join("/roaming", "WeftCut")},
+		{"linux", map[string]string{"HOME": home}, filepath.Join(home, ".config", product.ProductName)},
+		{"linux", map[string]string{"HOME": home, "XDG_CONFIG_HOME": "/xdg"}, filepath.Join("/xdg", product.ProductName)},
+		{"darwin", map[string]string{"HOME": home}, filepath.Join(home, "Library", "Application Support", product.ProductName)},
+		{"windows", map[string]string{"USERPROFILE": home}, filepath.Join(home, "AppData", "Roaming", product.ProductName)},
+		{"windows", map[string]string{"USERPROFILE": home, "APPDATA": "/roaming"}, filepath.Join("/roaming", product.ProductName)},
 	}
 	for _, c := range cases {
 		if got := defaultUserDataDir(machine(c.goos, c.env, "", nil, nil)); got != c.want {

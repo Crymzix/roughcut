@@ -457,7 +457,7 @@ export function TrackLane({
       : visibleDropPreview?.plan.validity === "locked"
         ? "bg-amber-500/10 outline outline-1 outline-dashed -outline-offset-1 outline-amber-400/80"
         : visibleDropPreview !== null
-          ? "bg-blue-500/10 outline outline-1 outline-dashed -outline-offset-1 outline-blue-300/80"
+          ? "bg-brand-500/10 outline outline-1 outline-dashed -outline-offset-1 outline-brand-300/80"
           : "";
 
   const ghostSlot = visibleDropPreview
@@ -516,7 +516,7 @@ export function TrackLane({
             : isCrossTrackTarget
               ? "bg-secondary outline outline-1 outline-dashed -outline-offset-1 outline-primary"
               : isRevealed
-                ? "outline outline-1 outline-dashed -outline-offset-1 outline-blue-400/55 bg-blue-400/5"
+                ? "outline outline-1 outline-dashed -outline-offset-1 outline-brand-400/55 bg-brand-400/5"
                 : "",
       ].join(" ")}
       style={{ height }}
@@ -563,7 +563,7 @@ export function TrackLane({
               ? "border-red-300 bg-red-500/55"
               : visibleDropPreview.plan.validity === "locked"
                 ? "border-amber-300 bg-amber-500/55"
-                : "border-blue-200 bg-blue-500/45"
+                : "border-brand-200 bg-brand-500/45"
           }`}
           style={{
             left: (visibleDropPreview.plan.tStartUs / 1_000_000) * pxPerSec,

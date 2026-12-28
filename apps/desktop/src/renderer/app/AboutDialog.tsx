@@ -11,6 +11,7 @@ import {
 import { AppDialog } from "../components/AppDialog";
 import { AppIcon } from "@/components/AppIcon";
 import { Button } from "@/components/ui/button";
+import { BRAND } from "../../shared/brand";
 import type { AppVersions } from "../../shared/ipc";
 import {
   AUTHOR_URL,
@@ -57,8 +58,8 @@ export function AboutDialog({ versions, onClose }: AboutDialogProps) {
 
   const copyVersionInfo = () => {
     const info = versions
-      ? `WeftCut ${versions.app} | Electron ${versions.electron} | Chrome ${versions.chrome} | ${versions.platform} ${versions.arch}`
-      : "WeftCut";
+      ? `${BRAND.name} (${BRAND.basedOn} ${versions.app}) | Electron ${versions.electron} | Chrome ${versions.chrome} | ${versions.platform} ${versions.arch}`
+      : BRAND.name;
     void navigator.clipboard
       .writeText(info)
       .then(() => setCopied(true))

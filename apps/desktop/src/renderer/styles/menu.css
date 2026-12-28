@@ -124,7 +124,7 @@
   flex: 0 0 calc(16 * var(--ui-px));
   display: inline-flex;
   align-items: center;
-  color: var(--color-blue-300);
+  color: var(--color-brand-300);
 }
 
 .app-menu-item-label {

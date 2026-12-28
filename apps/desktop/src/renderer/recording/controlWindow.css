@@ -20,7 +20,7 @@ button { flex: none; display: flex; align-items: center; justify-content: center
 #pause { margin-right: calc(-6 * var(--ui-px)); }
 button:hover:not(:disabled) { background: #3f3f46; }
 button:disabled { opacity: 0.5; cursor: default; }
-button:focus-visible { outline: 2px solid #60a5fa; outline-offset: -2px; }
+button:focus-visible { outline: 2px solid #a78bfa; outline-offset: -2px; }
 /* Pause: two bars. Resume: a triangle. Stop: a square. */
 #pause .mark { width: calc(8 * var(--ui-px)); height: calc(10 * var(--ui-px));
   background: linear-gradient(90deg, currentColor 0 37.5%, transparent 37.5% 62.5%, currentColor 62.5% 100%); }

@@ -325,9 +325,9 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
     // the imperative first-boot tree and the declarative reset baseline agree.
     const stripWidth = stripThickness();
     const bodyWidth = Math.max(1, width - stripWidth);
-    const editorHeight = Math.round(height * 0.72);
+    const editorHeight = Math.round(height * 0.66);
     const columnWidth = Math.round(bodyWidth * 0.25);
-    const playheadHeight = Math.round(editorHeight * 0.4);
+    const inspectorHeight = Math.round(editorHeight * 0.56);
 
     const media = this.addPanel("media", {
       initialWidth: Math.round(bodyWidth * 0.22),
@@ -340,25 +340,27 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
       position: { referencePanel: "media", direction: "right" },
       initialWidth: Math.round(bodyWidth * 0.53),
     });
-    // The right column is a vertical split, not a tab stack: the Playhead
-    // Panel takes the top on its own so the stack under the playhead — how
-    // A/B-Roll is read — is on screen from the first launch, and the
-    // inspector's tabs sit below it. `playhead` therefore anchors the column,
-    // and Attribute splits off it downward.
-    const playhead = this.addPanel("playhead", {
+    // The right column is a vertical split: the inspector's tabs over the AI
+    // assistant, so a clip's properties and the agent's work stay in view
+    // together. `attribute` anchors the column.
+    const inspector = this.addPanel("attribute", {
       position: { referencePanel: "preview", direction: "right" },
       initialWidth: columnWidth,
-    });
-    this.addPanel("attribute", {
-      position: { referencePanel: "playhead", direction: "below" },
     });
     this.addPanel("effect", {
       position: { referencePanel: "attribute", direction: "within" },
       inactive: true,
     });
+    this.addPanel("playhead", {
+      position: { referencePanel: "attribute", direction: "within" },
+      inactive: true,
+    });
+    this.addPanel("agent", {
+      position: { referencePanel: "attribute", direction: "below" },
+    });
     const timeline = this.addPanel("timeline", {
       position: { direction: "below" },
-      initialHeight: Math.round(height * 0.28),
+      initialHeight: Math.round(height * 0.34),
     });
     // Inserted LAST and root-relative so it ends up beside the whole grid —
     // the editor row and the Timeline row both — giving one full-height edge
@@ -374,14 +376,14 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
     // complete tree exists; Preview naturally receives the 53% remainder.
     strip?.api.setSize({ width: stripWidth });
     media?.api.setSize({ width: Math.round(bodyWidth * 0.22) });
-    timeline?.api.setSize({ height: Math.round(height * 0.28) });
-    // Last, and both axes in one call: the Playhead group sits one level deeper
+    timeline?.api.setSize({ height: Math.round(height * 0.34) });
+    // Last, and both axes in one call: the inspector group sits one level deeper
     // than the other columns, so `width` is its ORTHOGONAL size and bubbles up
     // to size the whole right column, while `height` splits that column against
-    // the inspector. The Timeline clamp has to land first — `playheadHeight` is
+    // the assistant. The Timeline clamp has to land first — `inspectorHeight` is
     // a share of the editor row, which only reaches its final height once the
     // Timeline row has taken its own.
-    playhead?.api.setSize({ width: columnWidth, height: playheadHeight });
+    inspector?.api.setSize({ width: columnWidth, height: inspectorHeight });
     this.captureOpenPlacements();
     this.emitChange();
     return true;
