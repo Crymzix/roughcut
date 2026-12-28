@@ -85,6 +85,7 @@ export type ChatItem =
   | { kind: 'edit'; id: string; title: string; checkpoint_id: string; changes: EditChanges }
   | { kind: 'stories'; id: string; stories: StoryView[] }
   | { kind: 'review'; id: string; issues: ReviewIssue[] }
+  | { kind: 'looked'; id: string; count: number; host: string }
   | { kind: 'plan'; id: string; title: string; concept: string; state: PlanState; duration_us: number; scenes: PlanSceneView[]; music: { label: string; bpm: number | null; on_beat: boolean } | null }
 
 export interface EditChanges { added: number; removed: number; changed: number }
@@ -103,6 +104,9 @@ export interface AssistantSettings {
 
 export type AssistantProblem = 'no_local_model' | 'no_key' | 'no_model' | 'no_price' | 'bad_url' | 'needs_consent' | null
 
+/** `ask`: the user has not decided. */
+export type PicturePermission = 'allowed' | 'declined' | 'ask'
+
 export interface AssistantState {
   project_id: string | null
   items: ChatItem[]
@@ -114,6 +118,8 @@ export interface AssistantState {
   problem: AssistantProblem
   /** Where a request goes. A loopback host stays on this computer. */
   destination: { host: string; local: boolean } | null
+  /** Null while the service is not ready, and for the model on this computer, which reads text only. */
+  pictures: PicturePermission | null
   /** The model on this computer that can run the assistant, or null. */
   local_model: string | null
   spent_month_usd: number

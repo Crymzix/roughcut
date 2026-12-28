@@ -2,7 +2,7 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -52,10 +52,16 @@ async function standIn() {
   const seen: Array<{ messages: Message[]; key: string | undefined; raw: string }> = []
   let hold: Promise<void> | null = null
   const decide = (messages: Message[]): { text?: string; tool?: [string, unknown] } => {
-    const user = messages.findLastIndex(m => m.role === 'user')
+    const user = messages.findLastIndex(m => m.role === 'user' && typeof m.content === 'string')
     const ask = messages[user]!.content!
     const answers = messages.slice(user + 1).filter(m => m.role === 'tool').map(m => m.content!)
     if (answers.at(-1)?.startsWith('Error')) return { text: `I could not do that. ${answers.at(-1)}` }
+    if (ask.includes('Look at')) {
+      if (answers.length === 0) return { tool: ['search_footage', { query: '', usable_only: false, hide_similar: false, limit: 40 }] }
+      if (answers.length === 1) return { tool: ['look_at_footage', { moments: (JSON.parse(answers[0]!) as { moments: Moment[] }).moments.map(m => m.id) }] }
+      if (answers.length === 2) return { tool: ['look_at_video', {}] }
+      return { text: 'I looked at your shots and at the video.' }
+    }
     if (ask.includes('ideas')) {
       if (answers.length === 0) return { tool: ['describe_footage', {}] }
       if (answers.length === 1) return { tool: ['search_footage', { query: '', usable_only: false, hide_similar: false, limit: 40 }] }
@@ -316,6 +322,97 @@ test('the assistant plans a reel, the user edits it, and the assistant improves 
     await expect.poll(async () => (await state()).project_id).toBe(project)
     expect((await state()).items, 'the chat stays with its project').toEqual(chat)
     expect(await clips(page)).toHaveLength(5)
+  } finally {
+    await app.close()
+    await model.close()
+  }
+})
+
+/** A phone photo: its Exif part holds a private text, and a tag that turns the picture to landscape. */
+function privatePhoto(): string {
+  const file = path.join(tmpDir('travel-assistant-photo-'), 'IMG_0009.jpg')
+  execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'gradients=s=1200x1600:c0=red:c1=blue:seed=3', '-frames:v', '1', file], { timeout: 30_000 })
+  const tiff = Buffer.concat([Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\x02\x01\x0e\0\x02\0\0\0\x10\0\0\0\x26\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0', 'latin1'), Buffer.from('SECRET-POSITION\0', 'latin1')])
+  const head = Buffer.from([0xff, 0xe1, 0, 0])
+  head.writeUInt16BE(tiff.length + 2, 2)
+  const jpeg = readFileSync(file)
+  writeFileSync(file, Buffer.concat([jpeg.subarray(0, 2), head, tiff, jpeg.subarray(2)]))
+  return file
+}
+
+test('the assistant sees small pictures only while the user allows it', async () => {
+  test.setTimeout(120_000)
+  const model = await standIn()
+  const { app, page } = await launchApp({ userDataDir: tmpDir('travel-pictures-profile-') })
+  const jpegs = (raw: string) => [...raw.matchAll(/data:image\/jpeg;base64,([^"]+)/g)].map(m => Buffer.from(m[1]!, 'base64'))
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
+    await newProject(page, { parentFolder: tmpDir('travel-pictures-projects-'), name: 'Pictures', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    const photo = privatePhoto()
+    expect(readFileSync(photo).includes('SECRET-POSITION')).toBe(true)
+    for (const file of [...footage().slice(0, 2), photo]) await invokeCmd(page, 'import_media', { path: file })
+    await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).total).toBe(3)
+    await invokeCmd(page, 'library_analyze')
+    await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).analyzed, { timeout: 60_000 }).toBe(3)
+    const settings = { provider: 'custom', model: 'stand-in', url: model.url, input_price: null, output_price: null, message_limit_usd: 1, month_limit_usd: 10 }
+    await invokeCmd(page, 'assistant_configure', { settings: { ...settings, provider: 'anthropic', model: 'claude-opus-5-6', url: '' } })
+    await invokeCmd(page, 'assistant_save_key', { provider: 'anthropic', key: 'not-a-real-key' })
+    await invokeCmd(page, 'assistant_consent', { host: 'api.anthropic.com' })
+    await page.reload()
+    const panel = page.locator('.assistant')
+    const card = panel.getByRole('region', { name: 'Let the assistant see your shots?' })
+    await expect(card.getByText(/to api\.anthropic\.com, at most 12/)).toBeVisible()
+    await expect(page.locator('.splash-screen')).toHaveCount(0, { timeout: 15_000 })
+    await shoot(page, 'assistant-pictures-consent')
+
+    await panel.getByRole('button', { name: 'Assistant settings' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Assistant settings' })
+    await dialog.getByRole('combobox').first().click()
+    await page.getByRole('option', { name: 'Other compatible service' }).click()
+    await dialog.getByRole('textbox', { name: 'Address' }).fill(model.url)
+    await dialog.getByRole('textbox', { name: 'Model' }).fill('stand-in')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const input = panel.getByRole('textbox')
+    await input.fill('Make a reel')
+    await input.press('Enter')
+    await panel.getByRole('button', { name: 'Add to timeline' }).click()
+    await expect.poll(async () => (await everyLayer(page)).length).toBeGreaterThan(2)
+
+    await input.fill('Look at my shots')
+    await input.press('Enter')
+    await expect(panel.getByText(/I could not do that.*did not allow pictures/)).toBeVisible()
+    expect(model.seen.flatMap(s => jpegs(s.raw)), 'no permission, no picture').toEqual([])
+
+    await card.getByRole('button', { name: 'Allow pictures' }).click()
+    await expect(card).toHaveCount(0)
+    await input.fill('Look at my shots again')
+    await input.press('Enter')
+    await expect(panel.getByText('I looked at your shots and at the video.')).toBeVisible({ timeout: 60_000 })
+    await expect(panel.getByText(/^3 pictures for 127/)).toHaveCount(2)
+    await shoot(page, 'assistant-pictures')
+    const seen = jpegs(model.seen.at(-1)!.raw)
+    expect(seen).toHaveLength(6)
+    const sizes = seen.map((jpeg, i) => {
+      const file = path.join(tmpDir('travel-pictures-out-'), `${i}.jpg`)
+      writeFileSync(file, jpeg)
+      if (process.env.TRAVEL_SHOTS_DIR) writeFileSync(path.join(process.env.TRAVEL_SHOTS_DIR, `sent-${i}.jpg`), jpeg)
+      expect(jpeg.includes('SECRET-POSITION'), 'no metadata of the photo').toBe(false)
+      expect(jpeg.includes('Exif')).toBe(false)
+      return execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim()
+    })
+    for (const size of sizes) expect(Math.max(...size.split(',').map(Number)), size).toBeLessThanOrEqual(768)
+    expect(sizes.slice(0, 3).sort(), 'the photo is not on its side').toEqual(['640,360', '640,360', '768,576'])
+    expect(sizes.slice(3), 'the video has the shape of the canvas').toEqual(['432,768', '432,768', '432,768'])
+
+    await panel.getByRole('button', { name: 'Assistant settings' }).click()
+    await dialog.getByRole('switch', { name: 'Let the assistant see pictures' }).click()
+    await expect(dialog.getByRole('switch', { name: 'Let the assistant see pictures' })).not.toBeChecked()
+    await shoot(page, 'assistant-pictures-settings')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await input.fill('Hello')
+    await input.press('Enter')
+    await expect(panel.getByText('Hello.', { exact: true })).toBeVisible()
+    expect(jpegs(model.seen.at(-1)!.raw), 'old pictures are gone from the chat').toEqual([])
   } finally {
     await app.close()
     await model.close()

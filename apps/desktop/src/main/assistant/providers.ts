@@ -7,7 +7,9 @@ export type Effort = 'low' | 'medium' | 'high'
 export const EFFORT: Record<AiProfile, Effort> = { local: 'medium', balanced: 'medium', maximum: 'high', fast: 'low' }
 
 export interface ToolCall { id: string; name: string; input: unknown }
-export interface ToolAnswer { id: string; name: string; content: string; is_error: boolean }
+/** A still picture for the model. A stored chat has no `jpeg`; the app adds it to a request, as base64. */
+export interface Picture { id: string; label: string; width: number; height: number; jpeg?: string }
+export interface ToolAnswer { id: string; name: string; content: string; is_error: boolean; pictures?: Picture[] }
 export type Turn =
   | { kind: 'user'; text: string }
   | { kind: 'assistant'; provider: ProviderId; model: string; text: string; calls: ToolCall[]; raw: unknown }
@@ -91,6 +93,12 @@ export function neverStarted(e: unknown): boolean {
   return false
 }
 
+/** Anthropic counts blocks of 28 pixels. The others have their own rules, so this is a high guess for them. */
+export function pictureTokens(provider: ProviderId, { width, height }: Pick<Picture, 'width' | 'height'>): number {
+  const blocks = Math.ceil(width / 28) * Math.ceil(height / 28)
+  return provider === 'anthropic' ? blocks : Math.max(1_200, blocks * 2)
+}
+
 export const highTokenGuess = (text: string): number => Math.ceil(Buffer.byteLength(text) / 2)
 
 export function problemOf(s: AssistantSettings, hasKey: boolean, consented: readonly string[], profile: AiProfile, localModel: string | null): AssistantProblem {
@@ -111,9 +119,11 @@ export function anthropicProvider(apiKey: string, baseURL: string): AIProvider {
       const messages = history.map((t): Anthropic.Beta.BetaMessageParam => {
         if (t.kind === 'user') return { role: 'user', content: t.text }
         if (t.kind === 'results') {
-          return { role: 'user', content: t.results.map(r => ({ type: 'tool_result' as const, tool_use_id: r.id, content: r.content, is_error: r.is_error })) }
+          return { role: 'user', content: t.results.map(r => ({ type: 'tool_result' as const, tool_use_id: r.id, is_error: r.is_error,
+            content: r.pictures ? [{ type: 'text' as const, text: r.content }, ...r.pictures.flatMap(p => [{ type: 'text' as const, text: p.label },
+              { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: p.jpeg! } }])] : r.content })) }
         }
-        if (t.provider === 'anthropic') return { role: 'assistant', content: t.raw as Anthropic.Beta.BetaContentBlockParam[] }
+        if (t.provider === 'anthropic' && t.raw) return { role: 'assistant', content: t.raw as Anthropic.Beta.BetaContentBlockParam[] }
         return { role: 'assistant', content: [
           ...(t.text ? [{ type: 'text' as const, text: t.text }] : []),
           ...t.calls.map(c => ({ type: 'tool_use' as const, id: c.id, name: c.name, input: c.input })),
@@ -175,8 +185,12 @@ export function compatibleProvider(id: ProviderId, apiKey: string | null, to: De
       const messages: unknown[] = [{ role: 'system', content: system }]
       for (const t of history) {
         if (t.kind === 'user') messages.push({ role: 'user', content: t.text })
-        else if (t.kind === 'results') for (const r of t.results) messages.push({ role: 'tool', tool_call_id: r.id, content: r.is_error ? `Error: ${r.content}` : r.content })
-        else {
+        else if (t.kind === 'results') {
+          for (const r of t.results) messages.push({ role: 'tool', tool_call_id: r.id, content: r.is_error ? `Error: ${r.content}` : r.content })
+          const pictures = t.results.flatMap(r => r.pictures ?? [])
+          // In this protocol a tool answer holds text only.
+          if (pictures.length) messages.push({ role: 'user', content: pictures.flatMap(p => [{ type: 'text', text: p.label }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${p.jpeg}` } }]) })
+        } else {
           const calls = t.provider === id ? t.raw as CompatibleCall[] : t.calls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input) } }))
           messages.push({ role: 'assistant', content: t.text || null, ...(calls.length ? { tool_calls: calls } : {}) })
         }

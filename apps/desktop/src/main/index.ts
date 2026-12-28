@@ -1424,7 +1424,8 @@ void app.whenReady().then(async () => {
   })
   try {
     const { openAssistant } = await import('./assistant/host.js')
-    assistant = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer })
+    assistant = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer,
+      frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) })
   } catch (error) { console.warn('[assistant] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
@@ -2074,6 +2075,7 @@ void app.whenReady().then(async () => {
         case 'assistant_decide': return assistant.decide(args.id, args.action)
         case 'assistant_configure': return assistant.configure(args.settings)
         case 'assistant_save_key': return assistant.saveKey(args.provider, args.key)
+        case 'assistant_pictures': return assistant.allowPictures(args.host, args.allow)
         case 'assistant_consent': return assistant.consent(args.host)
       }
     }

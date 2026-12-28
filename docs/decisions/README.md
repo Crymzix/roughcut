@@ -34,3 +34,6 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Run one large model at a time | Two of them together can fill 16 GB of memory. |
 | Recommend Claude Opus 5.6 for the assistant, and keep the local model as a private choice | The local model fails exact edits. A test with real edit jobs puts the earlier Opus version in the first group, at half the price of its rivals there. |
 | Correct a plan in code, and do not refuse it | A small model broke the rules of its prompt, and sent the same plan again after each refusal. |
+| Ask for pictures apart from text, for each service | A person can be recognized in a picture. A user who agreed to send text did not agree to that. |
+| Make each picture again from its pixels | A phone photo can hold its position and other private data. |
+| Delete the stored pictures when the permission ends | Each request sends the full chat, so old pictures would leave the computer again. |

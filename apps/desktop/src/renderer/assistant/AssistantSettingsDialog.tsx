@@ -5,8 +5,9 @@ import { AppDialog } from "../components/AppDialog";
 import { AppInput } from "../components/AppInput";
 import { AppNumberField } from "../components/AppNumberField";
 import { AppSelect } from "../components/AppSelect";
+import { AppSwitch } from "../components/AppSwitch";
 import { Button } from "../components/ui/button";
-import { assistantConfigure, assistantSaveKey } from "../ipc";
+import { assistantConfigure, assistantPictures, assistantSaveKey } from "../ipc";
 
 const DOLLARS: Intl.NumberFormatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false };
 
@@ -25,6 +26,7 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
   const { provider } = draft;
   const anthropic = provider === "anthropic";
   const local = provider === "local";
+  const to = provider === state.settings.provider && draft.url === state.settings.url ? state.destination : null;
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -42,6 +44,10 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
       if (key.trim()) await assistantSaveKey(provider, key.trim());
       onSaved(await assistantConfigure(draft));
       onClose();
+    });
+  const allowPictures = (allow: boolean) =>
+    attempt(async () => {
+      if (to) onSaved(await assistantPictures(to.host, allow));
     });
   const removeKey = () =>
     attempt(async () => {
@@ -103,6 +109,14 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
             />
             {hasKey[provider] && <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => void removeKey()}>{t("assistant.key_remove")}</Button>}
           </Field>
+        )}
+        {state.pictures && to && (
+          <>
+            <Field label={t("assistant.pictures")}>
+              <AppSwitch checked={state.pictures === "allowed"} disabled={busy} ariaLabel={t("assistant.pictures")} onCheckedChange={(allow) => void allowPictures(allow)} />
+            </Field>
+            <p>{t(to.local ? "assistant.pictures_body_local" : "assistant.pictures_body", { host: to.host })}</p>
+          </>
         )}
         {!anthropic && provider !== "ollama" && !local && (
           <>

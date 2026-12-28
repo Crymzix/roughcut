@@ -21,6 +21,7 @@ import { seekToClamped } from "../state/navigation";
 import { formatMediaDuration } from "../frames";
 import {
   assistantConsent,
+  assistantPictures,
   assistantDecide,
   assistantNewChat,
   assistantReview,
@@ -92,7 +93,7 @@ export function AssistantChat() {
 
   if (!state) return <div className="assistant">{error && <p role="alert" className="assistant-notice">{error}</p>}</div>;
 
-  const { busy, problem, destination, items } = state;
+  const { busy, problem, destination, items, pictures } = state;
   const ready = !busy && !problem && projectId !== null && text.trim().length > 0;
   const send = () => {
     if (!ready) return;
@@ -160,6 +161,16 @@ export function AssistantChat() {
               </>
             )}
           </div>
+        )}
+        {pictures === "ask" && destination && !busy && (
+          <section className="assistant-card assistant-setup" aria-label={t("assistant.pictures_title")}>
+            <h3>{t("assistant.pictures_title")}</h3>
+            <p>{t(destination.local ? "assistant.pictures_body_local" : "assistant.pictures_body", { host: destination.host })}</p>
+            <div className="assistant-plan-actions">
+              <Button variant="default" onClick={() => void run(() => assistantPictures(destination.host, true))}>{t("assistant.pictures_allow")}</Button>
+              <Button variant="outline" onClick={() => void run(() => assistantPictures(destination.host, false))}>{t("assistant.pictures_decline")}</Button>
+            </div>
+          </section>
         )}
         {error && <p role="alert" className="assistant-notice is-error">{error}</p>}
       </div>
@@ -295,6 +306,8 @@ function Item({ item, busy, onDecide, onError, onMake }: {
           ))}
         </section>
       );
+    case "looked":
+      return <p className="assistant-notice">{t("assistant.looked", { count: item.count, host: item.host })}</p>;
     case "review":
       return (
         <section className="assistant-card" aria-label={t("assistant.review_label")}>

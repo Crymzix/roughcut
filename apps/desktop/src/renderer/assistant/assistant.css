@@ -55,4 +55,5 @@
 .assistant-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: calc(12 * var(--ui-px)); }
 .assistant-field > div { display: flex; align-items: center; gap: calc(8 * var(--ui-px)); min-width: 0; }
 .assistant-field > div > :first-child { flex: 1; min-width: 0; }
+.assistant-field > div > .app-switch { flex: none; }
 .assistant-settings-actions { display: flex; justify-content: flex-end; }

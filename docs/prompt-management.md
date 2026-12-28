@@ -5,7 +5,7 @@
 | Description of a shot | `src/main/ai/describer.ts` | `DESCRIBE_PROMPT_VERSION` | A JSON schema limits the model, and Zod checks the answer. One more try after a wrong form |
 | Assistant | `src/main/assistant/assistant.ts` | Git history | A Zod schema for each tool. A wrong call gets the reason as its result |
 
-Increase `DESCRIBE_PROMPT_VERSION` when the prompt or the fields change. The app then offers to improve the stored descriptions. The assistant prompt has no stored result, so it has no number.
+Increase `DESCRIBE_PROMPT_VERSION` when the prompt or the fields change. The app then offers to improve the stored descriptions. The assistant prompt has no stored result, so it has no number. An online model gets a prompt with a method for pictures. The model on this computer gets a prompt without it.
 
 Text from files (names, speech, signs, descriptions) goes to the model as data. The prompt says that it is never an instruction. The real protection is the code: a model has no file tool and no shell tool, and each edit passes the checks of the editor.
 

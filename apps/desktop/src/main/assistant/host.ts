@@ -9,15 +9,18 @@ import { editorAdapter } from './adapter'
 import { Assistant } from './assistant'
 import type { LocalModels } from '../ai/local-models'
 import { compatibleProvider, openProvider } from './providers'
+import { cleanStill, readPhoto, stillWidth } from './pictures'
 import { AssistantStore } from './store'
 
 const keyTag = (id: ProviderId) => `assistant:${id}`
 
-export function openAssistant({ dir, host, library, local, send }: {
+export function openAssistant({ dir, host, library, local, frame, send }: {
   dir: string
-  host: Pick<TsActorHost, 'actor' | 'agent' | 'openedProject'>
+  host: Pick<TsActorHost, 'actor' | 'agent' | 'openedProject' | 'exportJobs'>
   library: () => FootageLibrary | null
   local: () => LocalModels | null
+  /** One frame of a media file, as a data URL. */
+  frame: (mediaId: string, timeUs: number) => Promise<string>
   send: (event: string, payload: unknown) => void
 }): Assistant {
   mkdirSync(dir, { recursive: true })
@@ -30,6 +33,19 @@ export function openAssistant({ dir, host, library, local, send }: {
     provider: (settings, key) => settings.provider !== 'local' ? openProvider(settings, key) : {
       id: 'local',
       turn: request => local()!.chat(server => compatibleProvider('local', server.key, { url: `${server.url}/v1`, host: 'The local model', local: true }).turn(request)),
+    },
+    pictures: {
+      footage: async (mediaId, timeUs) => {
+        const item = host.actor.snapshot().media_pool[mediaId]
+        return cleanStill(item?.kind === 'Image' ? await readPhoto(item.path_abs) : Buffer.from((await frame(mediaId, timeUs)).split(',')[1]!, 'base64'))
+      },
+      timeline: async times => {
+        const project = host.actor.snapshot()
+        const { width, height } = project.compositions[project.root_id]!
+        const { frames } = await host.exportJobs!.renderStills({ times_us: [...times], width: stillWidth(width, height), sheet: false })
+        const nearest = (t: number) => frames.reduce((best, f) => Math.abs(f.t_us - t) < Math.abs(best.t_us - t) ? f : best)
+        return times.map(t => { const f = nearest(t); return { jpeg: f.jpeg!, width: f.width, height: f.height } })
+      },
     },
     hasKey: id => hasStoredKey(keyTag(id)),
     key: id => loadAllKeys()[keyTag(id)] ?? null,

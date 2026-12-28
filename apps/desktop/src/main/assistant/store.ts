@@ -1,14 +1,14 @@
 import { AI_PROFILES, type AiProfile } from '../../shared/ai'
 import type { DatabaseSync as Database } from 'node:sqlite'
-import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PlanSceneView, type PlanState, type ReviewIssue, type StoryView } from '../../shared/assistant'
+import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PicturePermission, type PlanSceneView, type PlanState, type ReviewIssue, type StoryView } from '../../shared/assistant'
 import type { ClipOrder, Provenance } from './adapter'
-import type { Turn } from './providers'
+import type { Picture, Turn } from './providers'
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
 
 export type PlanMusic = { label: string; bpm: number | null; on_beat: boolean }
 
-/** One row of a chat. The model reads only the first four kinds; it never reads an edited row, so the order and text stay fixed. */
+/** One row of a chat. The model reads only the first four kinds; the order and text stay fixed, because a service can refuse a changed chat. Only `forgetPictures` changes rows. */
 export type ChatRow =
   | { kind: 'user'; text: string; shown: string }
   | Exclude<Turn, { kind: 'user' }>
@@ -18,6 +18,7 @@ export type ChatRow =
   | { kind: 'plan'; plan_id: string; music: PlanMusic | null }
   | { kind: 'stories'; stories: StoryView[] }
   | { kind: 'review'; issues: ReviewIssue[] }
+  | { kind: 'looked'; count: number; host: string }
 
 export const DEFAULT_SETTINGS: AssistantSettings = {
   provider: 'anthropic', model: 'claude-opus-5-6', url: '', input_price: null, output_price: null, message_limit_usd: 1, month_limit_usd: 10,
@@ -44,6 +45,7 @@ export class AssistantStore implements Provenance {
     const { user_version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
     if (user_version > 1) { this.db.close(); throw new Error('The assistant data was made by a newer version of this app.') }
     if (user_version === 0) this.db.exec(`BEGIN; ${SCHEMA} PRAGMA user_version = 1; COMMIT`)
+    this.db.exec('CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, project TEXT NOT NULL, jpeg BLOB NOT NULL) WITHOUT ROWID')
   }
 
   close(): void { this.db.close() }
@@ -54,9 +56,33 @@ export class AssistantStore implements Provenance {
       .map(r => ({ id: String(r.id), row: JSON.parse(r.body) as ChatRow }))
   }
   clear(project: string): void {
+    this.db.prepare('DELETE FROM pictures WHERE project = ?').run(project)
     this.db.prepare('DELETE FROM rows WHERE project = ?').run(project)
     this.db.prepare('DELETE FROM plans WHERE project = ?').run(project)
     this.setFact(`chat-start:${project}`, new Date().toISOString())
+  }
+
+  addPicture(project: string, id: string, jpeg: Uint8Array): void { this.db.prepare('INSERT INTO pictures (id, project, jpeg) VALUES (?, ?, ?)').run(id, project, jpeg) }
+  /** The chat with the pictures that belong to it, ready for a request. */
+  withPictures(history: Turn[]): Turn[] {
+    const read = this.db.prepare('SELECT jpeg FROM pictures WHERE id = ?')
+    const full = (p: Picture): Picture => ({ ...p, jpeg: Buffer.from((read.get(p.id) as { jpeg: Uint8Array }).jpeg).toString('base64') })
+    return history.map(t => t.kind !== 'results' ? t : { ...t, results: t.results.map(r => r.pictures ? { ...r, pictures: r.pictures.map(full) } : r) })
+  }
+  /** Take the pictures out of a chat. The thoughts of the Anthropic models belong to the exact chat, so they go too. */
+  forgetPictures(project: string): void {
+    const rows = this.rows(project)
+    if (!rows.some(({ row }) => row.kind === 'results' && row.results.some(r => r.pictures))) return
+    const write = this.db.prepare('UPDATE rows SET body = ? WHERE id = ?')
+    this.db.exec('BEGIN')
+    try {
+      for (const { id, row } of rows) {
+        if (row.kind === 'assistant' && row.provider === 'anthropic') write.run(JSON.stringify({ ...row, raw: null }), Number(id))
+        if (row.kind === 'results') write.run(JSON.stringify({ ...row, results: row.results.map(({ pictures, ...r }) => pictures ? { ...r, content: `${r.content}\nThe user turned pictures off, so they are not here now.` } : r) }), Number(id))
+      }
+      this.db.prepare('DELETE FROM pictures WHERE project = ?').run(project)
+      this.db.exec('COMMIT')
+    } catch (e) { this.db.exec('ROLLBACK'); throw e }
   }
 
   addPlan(project: string, id: string, plan: CreativePlan, scenes: PlanSceneView[]): void {
@@ -104,7 +130,10 @@ export class AssistantStore implements Provenance {
   setSettings(s: AssistantSettings): void { this.setFact('settings', s) }
   /** The second consent text also names the speech and the descriptions of the footage. */
   consents(): string[] { return this.fact<string[]>('consents-2') ?? [] }
-  consent(host: string): void { this.setFact('consents-2', [...new Set([...this.consents(), host])]) }
+  /** The text of this consent says that no picture leaves, so an earlier permission for pictures ends. */
+  consent(host: string): void { this.setFact('consents-2', [...new Set([...this.consents(), host])]); this.setPictures(host, 'ask') }
+  pictures(host: string): PicturePermission { return this.fact<Record<string, PicturePermission>>('pictures')?.[host] ?? 'ask' }
+  setPictures(host: string, permission: PicturePermission): void { this.setFact('pictures', { ...this.fact<object>('pictures'), [host]: permission }) }
   profile(): AiProfile { return AI_PROFILES.find(p => p === this.fact('profile')) ?? 'local' }
   setProfile(profile: AiProfile): void { this.setFact('profile', profile) }
 

@@ -849,6 +849,7 @@ export const assistantConfigure = (settings: AssistantSettings): Promise<Assista
   invoke<AssistantState>("assistant_configure", { settings });
 export const assistantSaveKey = (provider: ProviderId, key: string): Promise<AssistantState> =>
   invoke<AssistantState>("assistant_save_key", { provider, key });
+export const assistantPictures = (host: string, allow: boolean): Promise<AssistantState> => invoke<AssistantState>("assistant_pictures", { host, allow });
 export const assistantConsent = (host: string): Promise<AssistantState> => invoke<AssistantState>("assistant_consent", { host });
 
 export const aiOverview = (): Promise<AiOverview> => invoke<AiOverview>("ai_overview");

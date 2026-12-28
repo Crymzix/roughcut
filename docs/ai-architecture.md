@@ -8,7 +8,7 @@ Two kinds of agent can edit a project. Both go through the single writer in the 
 ## The built-in assistant
 
 1. The user sends a message in one of four modes. **Ask** only reads. **Plan** shows a plan. **Edit** shows a plan for a new video, and changes an existing one directly. **Autopilot** also puts a plan on the timeline without a question.
-2. The model has seven tools. It reads with `read_timeline`, `describe_footage`, `search_footage` and `review_video`. It answers with `suggest_stories`, `propose_plan` and `edit_timeline`. It has no file tool and no shell tool.
+2. The model has nine tools. It reads with `read_timeline`, `describe_footage`, `search_footage` and `review_video`. With permission, an online model also sees pictures through `look_at_footage` and `look_at_video`. It answers with `suggest_stories`, `propose_plan` and `edit_timeline`. It has no file tool and no shell tool.
 3. Zod validates each tool input. Deterministic code converts a plan or an edit to commands, and the model never calculates frame positions.
 4. The adapter tries the commands on a private copy of the project (`rehearse`). An error in one command refuses all of them, and the model gets the reason.
 5. The app makes a checkpoint, then adopts the result as one undo step (`adopt`). If the user changed the project in the meantime, the app refuses the edit.
@@ -45,7 +45,15 @@ The app has a limit for one message (US$1) and for one month (US$10). Before eac
 
 ## What leaves the computer
 
-The app asks once for each service address before it sends anything. It sends the chat, file names, picture labels, descriptions of shots, the words that people say in the clips, text that is visible in pictures, face counts, clip times and the names of music files. It does not send video, pictures, sound or file paths. **The assistant therefore does not see the pictures.** It reads the descriptions that a model on this computer made.
+The app asks once for each service address before it sends anything. It sends the chat, file names, picture labels, descriptions of shots, the words that people say in the clips, text that is visible in pictures, face counts, clip times and the names of music files. It does not send video files, sound or file paths. When an error names a path, the model gets a general sentence, and the log of the app keeps the cause.
+
+**Pictures need a second permission**, for each service address, and it is off by default. Without it, the assistant reads only the descriptions that a model on this computer made.
+
+- `look_at_footage` shows chosen moments, and `look_at_video` shows the middle of each clip on the timeline, with its titles. One call gives at most 12 pictures, and the longest side is at most 768 pixels.
+- The app makes each picture again from its pixels, so a photo sends no position and no other metadata.
+- The chat shows a line for each group of pictures. Their size counts before the request, so the limits for the cost include them.
+- When the user turns the permission off, or selects a service that does not have it, the app deletes the stored pictures of the chat before the next message. The service can still hold the earlier ones.
+- A new permission for text resets the permission for pictures. The model of the app on this computer has no picture tools.
 
 The default profile is **Local only**. Then no online service can get anything, and the assistant uses the model on this computer. Consent to a service changes the profile to **Balanced**. See [model-management.md](model-management.md).
 
