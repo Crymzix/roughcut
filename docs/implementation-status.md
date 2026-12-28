@@ -47,7 +47,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 **Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known. The unit tests in `motif/watcher.test.ts` fail on some runs, also on upstream source. The unit test "keeps the card menu open on a stationary scroll" in `MotifPicker.test.tsx` failed 1 to 2 of 8 times. This project did not change that test or the menu.
 
-**On request only, with real local models:** `roughcut-eval.spec.ts` passes. `roughcut-reel.spec.ts` still fails: it wants a new first shot, and the app found no better one of the same length. See [model-benchmarks.md](model-benchmarks.md).
+**On request only, with real local models:** `roughcut-eval.spec.ts` passes. `roughcut-reel.spec.ts` passes too, before the change to looks and titles. It has not run again after that change. See [model-benchmarks.md](model-benchmarks.md).
 
 **Not run:** the `@serial` end-to-end project, the full Rust tests, a signed build, Windows, Linux.
 
