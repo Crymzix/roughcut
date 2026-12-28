@@ -21,11 +21,11 @@ const status = (over: Partial<LibraryStatus>): LibraryStatus => ({
 });
 const moment: LibraryMoment = {
   media_id: "beach", label: "beach.mov", kind: "Video", src_start_us: 8_000_000, src_end_us: 12_000_000, src_keyframe_us: 10_000_000,
-  tags: ["ocean"], text: [], faces: 0, quality: 0.5, flags: [], score: 1, matched: [],
+  tags: ["ocean"], text: [], faces: 0, quality: 0.5, flags: [], score: 1, matched: [], similar_to: null,
 };
 
 beforeEach(() => {
-  vi.mocked(ipc.librarySearch).mockResolvedValue({ total: 1, moments: [moment] });
+  vi.mocked(ipc.librarySearch).mockResolvedValue({ hidden_similar: 0, total: 1, moments: [moment] });
   useProjectStore.setState({
     summary: { root_id: "root", media: [], compositions: { root: { tracks: [{ id: "a-roll", layers: [{ t_end_us: 5_000_000 }] }] } } } as never,
   });

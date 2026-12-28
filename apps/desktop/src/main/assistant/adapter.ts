@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { layerEditLock } from '../../shared/layerLocks'
-import type { CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
+import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
 import type { ActorHandle } from '../state/actor'
 import type { Composition, Layer, MediaItem, Project, Track } from '../state/model'
 import { frameGrid, snapOnGrid } from '../state/snap'
@@ -9,12 +9,23 @@ import { frameGrid, snapOnGrid } from '../state/snap'
 export class EditRefused extends Error {}
 
 export interface Moment { media_id: string; label: string; src_start_us: number; src_end_us: number }
-export type MomentLookup = (id: string) => Moment | undefined
+export interface Music { media_id: string; label: string; length_us: number; beats_us: readonly number[] }
+export interface Sources {
+  moment(id: string): Moment | undefined
+  /** By the short or the full media id. */
+  music(id: string): Music | undefined
+}
+
+/** `moved`: the clips that the user had moved before that edit. */
+export interface ClipOrder { clips: string[]; moved: string[] }
 
 export interface Provenance {
   /** True when the assistant made this layer and it still has the content that the assistant gave it. */
   isMine(layerId: string, fingerprint: string): boolean
   remember(layers: Array<{ id: string; fingerprint: string }>): void
+  /** The clip orders that the assistant left behind, newest first. */
+  orders(project: string): ClipOrder[]
+  rememberOrder(project: string, order: ClipOrder): void
 }
 
 export interface Scope { allowProtected: boolean }
@@ -23,6 +34,7 @@ export interface TimelineView {
   width: number; height: number; length_s: number
   clips: ClipView[]
   texts: Array<{ id: string; text: string; start_s: number; length_s: number; protected: boolean }>
+  music: { file: string; start_s: number; length_s: number } | null
   other_layers: number
 }
 export interface EditOutcome { checkpoint_id: string; changes: EditChanges }
@@ -32,20 +44,24 @@ export interface EditorAdapter {
   getProject(): Project
   getTimeline(): TimelineView
   getSelection(layerIds: readonly string[]): string[]
-  previewPlan(plan: CreativePlan, moments: MomentLookup): PlanSceneView[]
-  validateCommands(commands: readonly EditCommand[], moments: MomentLookup, scope: Scope): void
-  executeCommands(title: string, commands: readonly EditCommand[], moments: MomentLookup, scope: Scope): EditOutcome
-  applyPlan(plan: CreativePlan, moments: MomentLookup): EditOutcome
+  previewPlan(plan: CreativePlan, sources: Sources): PlanSceneView[]
+  validateCommands(commands: readonly EditCommand[], sources: Sources, scope: Scope): void
+  executeCommands(title: string, commands: readonly EditCommand[], sources: Sources, scope: Scope): EditOutcome
+  applyPlan(plan: CreativePlan, sources: Sources): EditOutcome
 }
 
 /** Ids are UUIDv7: the start is a time, so clips made together share it. The end is random. */
 export const shortId = (id: string): string => id.slice(-12)
 const TEXT_WIDTH = 0.84
+const SHORTEST_SHOT_US = 400_000
+const MUSIC_FADE_US = 1_000_000
+const QUIET_DB = -14
 const LAYERS_AT_ONCE = 50
 const secondsOf = (us: number) => Math.round(us / 10_000) / 100
 const microseconds = (s: number) => Math.round(s * 1_000_000)
 
 const rootOf = (p: Project): Composition => p.compositions[p.root_id]!
+const isMusic = (l: Layer) => l.params.kind === 'Audio' && l.params.role === 'music'
 const isVisual = (l: Layer) => l.params.kind === 'VideoClip' || l.params.kind === 'ImageOverlay'
 const visuals = (t: Track) => t.layers.filter(isVisual).sort((a, b) => a.t_start_us - b.t_start_us)
 const everyLayer = (c: Composition) => c.tracks.flatMap(track => track.layers.map(layer => ({ layer, track })))
@@ -59,6 +75,24 @@ function storyTrack(c: Composition): Track | undefined {
 export function fingerprint(l: Layer): string {
   const body = JSON.stringify([l.label, l.enabled, l.params, l.effects, l.t_end_us - l.t_start_us])
   return createHash('sha256').update(body).digest('hex').slice(0, 32)
+}
+
+const clipOrder = (c: Composition) => everyLayer(c).map(x => x.layer).filter(isVisual).sort((a, b) => a.t_start_us - b.t_start_us).map(l => l.id)
+
+/** The clips that changed their place among the others since `before`. When two clips change places, both count. */
+export function outOfOrder(before: readonly string[], now: readonly string[]): Set<string> {
+  const rank = new Map(before.map((id, i) => [id, i]))
+  const seq = now.filter(id => rank.has(id))
+  const at = seq.map(id => rank.get(id)!)
+  const ending = at.map(() => 1)
+  const starting = at.map(() => 1)
+  for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) if (at[j]! < at[i]!) ending[i] = Math.max(ending[i]!, ending[j]! + 1)
+  for (let i = at.length - 1; i >= 0; i--) for (let j = i + 1; j < at.length; j++) if (at[j]! > at[i]!) starting[i] = Math.max(starting[i]!, starting[j]! + 1)
+  const longest = Math.max(0, ...ending)
+  const fits = at.map((_, i) => ending[i]! + starting[i]! - 1 === longest)
+  const choices = new Map<number, number>()
+  fits.forEach((ok, i) => { if (ok) choices.set(ending[i]!, (choices.get(ending[i]!) ?? 0) + 1) })
+  return new Set(seq.filter((_, i) => !fits[i] || choices.get(ending[i]!)! > 1))
 }
 
 const fileOf = (item: MediaItem | undefined) => item?.label ?? item?.path_abs.split(/[\\/]/).at(-1) ?? ''
@@ -130,7 +164,87 @@ class Rehearsal {
   }
 
   private openRoom(at: number, length: number): void {
-    if (everyLayer(this.root()).some(({ layer }) => layer.t_start_us >= at)) this.call('shift_layers', { t_from_us: at, delta_us: length })
+    if (!everyLayer(this.root()).some(({ layer }) => layer.t_start_us >= at)) return
+    const beds = this.musicBeds().filter(l => l.t_start_us === at).map(l => l.id)
+    this.call('shift_layers', { t_from_us: at, delta_us: length })
+    for (const id of beds) this.call('move_layers', { layer_ids: [id], t_start_us: at })
+  }
+
+  /** The music that the assistant laid and the user did not change. */
+  private musicBeds(): Layer[] {
+    return everyLayer(this.root()).filter(({ layer, track }) => isMusic(layer) && !layerEditLock(layer, track) && (this.made.has(layer.id) || this.mine(layer))).map(x => x.layer)
+  }
+
+  private storyClips(): Layer[] {
+    const track = storyTrack(this.root())
+    return track ? visuals(track) : []
+  }
+
+  private patchSound(id: string, patch: Record<string, unknown>): void { this.call('update_layer_params', { layer_id: id, patch: { kind: 'Audio', ...patch } }) }
+
+  setMusic(music: Music, sound: (typeof CLIP_SOUNDS)[number], at: number): void {
+    this.removeMusic()
+    const end = Math.max(at, ...this.storyClips().map(l => l.t_end_us))
+    const stop = this.grid(Math.min(end, at + music.length_us))
+    if (stop <= at) throw new EditRefused('There is no clip for the music to accompany.')
+    const { layers } = this.call<{ layers: Array<{ layer_id: string }> }>('add_layers', { layers: [{ track_id: this.newTrack(), t_start_us: at, t_end_us: stop,
+      content: { kind: 'audio', media_id: music.media_id, src_in_us: 0, role: 'music' } }] })
+    const id = layers[0]!.layer_id
+    this.made.add(id)
+    this.patchSound(id, { fade_out_us: Math.min(MUSIC_FADE_US, Math.floor((stop - at) / 2)), gain_db: sound === 'keep' ? QUIET_DB : 0 })
+    for (const clip of this.storyClips()) {
+      if (clip.t_end_us <= at || clip.t_start_us >= stop) continue
+      for (const partner of this.soundOf(clip)) this.patchSound(partner.id, { mute: sound === 'mute', gain_db: sound === 'quiet' ? QUIET_DB : 0 })
+    }
+  }
+
+  /** The sound layers of a clip that the assistant may change. */
+  private soundOf(clip: Layer): Layer[] {
+    const ids = new Set(this.partners(clip))
+    return everyLayer(this.root()).filter(({ layer, track }) => ids.has(layer.id) && layer.params.kind === 'Audio' && !layerEditLock(layer, track)
+      && (this.scope.allowProtected || this.made.has(layer.id) || this.mine(layer))).map(x => x.layer)
+  }
+
+  private removeMusic(): void {
+    const old = everyLayer(this.root()).map(x => x.layer).filter(isMusic)
+    for (const l of old) this.claim(l)
+    if (old.length) this.call('delete_layers', { layer_ids: old.map(l => l.id) })
+  }
+
+  /** A new clip under the music gets the sound level of the clips around it. */
+  private matchSound(ids: readonly string[]): void {
+    if (!everyLayer(this.root()).some(({ layer }) => isMusic(layer))) return
+    const clips = this.storyClips()
+    const model = clips.filter(c => !ids.includes(c.id)).flatMap(c => this.soundOf(c))[0]?.params
+    if (model?.kind !== 'Audio' || model.gain_db.mode !== 'Static') return
+    for (const clip of clips.filter(c => ids.includes(c.id))) for (const s of this.soundOf(clip)) this.patchSound(s.id, { mute: model.mute, gain_db: model.gain_db.value })
+  }
+
+  /** Make the music end with the last clip, as far as the sound file goes. */
+  fitMusic(): void {
+    const end = Math.max(0, ...this.storyClips().map(l => l.t_end_us))
+    for (const bed of this.musicBeds()) {
+      const p = bed.params
+      if (p.kind !== 'Audio' || end <= bed.t_start_us) continue
+      const length = this.project().media_pool[p.media]?.metadata.duration_us ?? 0
+      const stop = this.grid(Math.min(end, bed.t_start_us + length - p.src_in_us))
+      if (stop !== bed.t_end_us) this.call('trim_layer', { layer_id: bed.id, edge: 'out', t_edge_us: stop })
+    }
+  }
+
+  private cutToBeat(sources: Sources): void {
+    const bed = everyLayer(this.root()).map(x => x.layer).find(isMusic)
+    if (bed?.params.kind !== 'Audio') throw new EditRefused('There is no music on the timeline. Use set_music first.')
+    const { media, src_in_us } = bed.params
+    const beats = needMusic(media, sources).beats_us.map(b => b - src_in_us + bed.t_start_us)
+    if (!beats.length) throw new EditRefused('This sound file has no clear beat.')
+    for (const { id } of this.storyClips()) {
+      const { layer, track } = everyLayer(this.root()).find(x => x.layer.id === id)!
+      if (layerEditLock(layer, track) || !(this.scope.allowProtected || this.made.has(id) || this.mine(layer))) continue
+      const beat = beats.findLast(b => b <= layer.t_end_us && b - layer.t_start_us >= SHORTEST_SHOT_US)
+      const cut = beat === undefined ? 0 : layer.t_end_us - this.grid(beat)
+      if (cut > 0) this.trim({ op: 'trim', clip: id, from_start_s: 0, from_end_s: cut / 1e6 })
+    }
   }
 
   private place(shots: Array<{ moment: Moment; src_in_us: number; start: number; end: number }>, trackId: string): string[] {
@@ -144,7 +258,10 @@ class Rehearsal {
       const placed = this.call<{ layers: Array<{ layer_id: string }> }>('add_layers', { layers })
       ids.push(...placed.layers.map(l => l.layer_id))
     }
-    ids.forEach(id => this.made.add(id))
+    for (const id of ids) this.made.add(id)
+    const root = this.root()
+    for (const l of root.links) if (l.members.some(m => ids.includes(m))) for (const m of l.members) this.made.add(m)
+    this.matchSound(ids)
     return ids
   }
 
@@ -176,19 +293,20 @@ class Rehearsal {
     this.addTexts(spans.flatMap(s => s.text ? [{ text: s.text, start: s.start, end: s.end }] : []))
   }
 
-  append(shots: Parameters<Rehearsal['lay']>[0]): void {
+  append(shots: Parameters<Rehearsal['lay']>[0]): number {
     const track = storyTrack(this.root()) ?? this.root().tracks.find(t => !t.locked && t.layers.length === 0)
     const end = Math.max(0, ...everyLayer(this.root()).map(({ layer }) => layer.t_end_us))
     this.lay(shots, end, track && !track.locked ? track.id : this.newTrack())
+    return end
   }
 
-  run(command: EditCommand, moments: MomentLookup): void {
+  run(command: EditCommand, sources: Sources): void {
     switch (command.op) {
       case 'remove': return this.remove(this.find(command.clip, 'clip'))
-      case 'replace': return this.replace(command, moments)
+      case 'replace': return this.replace(command, sources)
       case 'insert': {
         const at = this.landing(command.after)
-        const moment = needMoment(command.moment, moments)
+        const moment = needMoment(command.moment, sources)
         const shot = shotRange(moment, microseconds(command.duration_s), command.from)
         const length = this.grid(at + shot.duration_us) - at
         const track = storyTrack(this.root())
@@ -221,7 +339,11 @@ class Rehearsal {
         const text = this.find(command.text_id, 'text')
         this.claim(text)
         this.call('delete_layers', { layer_ids: [text.id] })
+        return
       }
+      case 'set_music': return this.setMusic(needMusic(command.music, sources), command.clip_sound, this.storyClips()[0]?.t_start_us ?? 0)
+      case 'remove_music': return this.removeMusic()
+      case 'cut_to_beat': return this.cutToBeat(sources)
     }
   }
 
@@ -231,10 +353,10 @@ class Rehearsal {
     this.call('delete_layers', { layer_ids: [clip.id, ...this.partners(clip), ...texts.map(l => l.id)], ripple: true })
   }
 
-  private replace(c: Extract<EditCommand, { op: 'replace' }>, moments: MomentLookup): void {
+  private replace(c: Extract<EditCommand, { op: 'replace' }>, sources: Sources): void {
     const clip = this.find(c.clip, 'clip')
     this.claim(clip)
-    const moment = needMoment(c.moment, moments)
+    const moment = needMoment(c.moment, sources)
     const start = clip.t_start_us
     const before = clip.t_end_us - start
     const shot = shotRange(moment, c.duration_s === undefined ? before : microseconds(c.duration_s), c.from)
@@ -286,30 +408,72 @@ class Rehearsal {
   }
 }
 
-function needMoment(id: string, moments: MomentLookup): Moment {
-  const moment = moments(id)
+function needMoment(id: string, sources: Sources): Moment {
+  const moment = sources.moment(id)
   if (!moment) throw new EditRefused(`No moment has the id "${id}". Use an id from search_footage.`)
   return moment
 }
 
-const planShots = (plan: CreativePlan, moments: MomentLookup) => plan.scenes.flatMap(scene => scene.shots.map(shot => {
-  const moment = needMoment(shot.moment, moments)
-  return { moment, ...shotRange(moment, microseconds(shot.duration_s), shot.from), text: shot.text }
-}))
+function needMusic(id: string, sources: Sources): Music {
+  const music = sources.music(id)
+  if (!music) throw new EditRefused(`No sound file has the id "${id}". Use an id from describe_footage.`)
+  return music
+}
+
+/** The beat nearest to `wanted` that leaves a shot of a usable length. */
+function onBeat(beats: readonly number[], start: number, wanted: number, room: number): number {
+  let best = wanted
+  let distance = Infinity
+  for (const beat of beats) {
+    const d = Math.abs(beat - wanted)
+    if (beat - start >= SHORTEST_SHOT_US && beat - start <= room && d < distance) { best = beat; distance = d }
+  }
+  return best
+}
+
+/** The shots of a plan in order, with each cut on a beat when the plan asks for that. */
+function planShots(plan: CreativePlan, sources: Sources) {
+  const beats = plan.music?.cut_to_beat ? needMusic(plan.music.music, sources).beats_us : []
+  let t = 0
+  return plan.scenes.flatMap(scene => scene.shots).map(shot => {
+    const moment = needMoment(shot.moment, sources)
+    const wanted = shotRange(moment, microseconds(shot.duration_s), shot.from)
+    const room = moment.src_end_us > moment.src_start_us ? moment.src_end_us - moment.src_start_us : Infinity
+    const end = onBeat(beats, t, t + wanted.duration_us, room)
+    const range = shotRange(moment, end - t, shot.from)
+    t += range.duration_us
+    return { moment, ...range, text: shot.text, why: shot.why }
+  })
+}
 
 export function editorAdapter(deps: { actor: () => ActorHandle; client: string; provenance: Provenance }): EditorAdapter {
-  const mine = (l: Layer) => deps.provenance.isMine(l.id, fingerprint(l))
+  /** The clips that the user moved. An undo can bring back an older order, so the order with the best fit counts. */
+  const movedClips = (p: Project): Set<string> => {
+    const now = clipOrder(rootOf(p))
+    let best: { late: Set<string>; moved: string[] } | null = null
+    for (const { clips, moved } of deps.provenance.orders(p.project_id)) {
+      const late = outOfOrder(clips, now)
+      if (!best || late.size < best.late.size) best = { late, moved }
+    }
+    return new Set(best ? [...best.late, ...best.moved] : [])
+  }
+  const ownership = (p: Project) => {
+    const moved = movedClips(p)
+    return (l: Layer) => !moved.has(l.id) && deps.provenance.isMine(l.id, fingerprint(l))
+  }
 
   const rehearse = (work: (r: Rehearsal) => void, scope: Scope) => {
     const actor = deps.actor()
     const base = actor.snapshot()
+    const mine = ownership(base)
     const rehearsal = new Rehearsal(actor.rehearse(), mine, scope)
     work(rehearsal)
-    return { actor, base, rehearsal }
+    return { actor, base, rehearsal, mine }
   }
 
   const commit = (title: string, work: (r: Rehearsal) => void, scope: Scope): EditOutcome => {
-    const { actor, base, rehearsal } = rehearse(work, scope)
+    const { actor, base, rehearsal, mine } = rehearse(work, scope)
+    rehearsal.fitMusic()
     const next = rehearsal.project()
     const layersOf = (p: Project) => new Map(everyLayer(rootOf(p)).map(({ layer }) => [layer.id, layer]))
     const before = layersOf(base)
@@ -324,13 +488,14 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
     const committed = layersOf(actor.snapshot())
     deps.provenance.remember([...added, ...changed.filter(id => wasMine.has(id))]
       .flatMap(id => committed.has(id) ? [{ id, fingerprint: fingerprint(committed.get(id)!) }] : []))
+    deps.provenance.rememberOrder(base.project_id, { clips: clipOrder(rootOf(actor.snapshot())), moved: [...movedClips(base)].filter(id => committed.has(id)) })
     const seen = (ids: string[], from: Map<string, Layer>) => ids.filter(id => from.get(id)!.params.kind !== 'Audio').length
     return { checkpoint_id, changes: { added: seen(added, after), removed: seen(removed, before), changed: seen(changed, after) } }
   }
 
-  const runAll = (commands: readonly EditCommand[], moments: MomentLookup) => (r: Rehearsal) => {
+  const runAll = (commands: readonly EditCommand[], sources: Sources) => (r: Rehearsal) => {
     commands.forEach((command, i) => {
-      try { r.run(command, moments) } catch (e) {
+      try { r.run(command, sources) } catch (e) {
         if (e instanceof EditRefused) throw new EditRefused(`Command ${i + 1} (${command.op}): ${e.message} No command was applied.`)
         throw e
       }
@@ -342,10 +507,12 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
     getTimeline() {
       const project = deps.actor().snapshot()
       const root = rootOf(project)
+      const mine = ownership(project)
       const track = storyTrack(root)
       const layers = everyLayer(root)
       const texts = layers.filter(({ layer }) => layer.params.kind === 'Text').sort((a, b) => a.layer.t_start_us - b.layer.t_start_us)
       const clips = track ? visuals(track) : []
+      const bed = layers.find(({ layer }) => isMusic(layer))?.layer
       const other = layers.filter(({ layer }) => layer.params.kind !== 'Text' && layer.params.kind !== 'Audio').length - clips.length
       return {
         width: root.width, height: root.height,
@@ -357,6 +524,7 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
         }),
         texts: texts.map(({ layer }) => ({ id: shortId(layer.id), text: (layer.params as { content: string }).content,
           start_s: secondsOf(layer.t_start_us), length_s: secondsOf(layer.t_end_us - layer.t_start_us), protected: !mine(layer) })),
+        music: bed?.params.kind === 'Audio' ? { file: fileOf(project.media_pool[bed.params.media]), start_s: secondsOf(bed.t_start_us), length_s: secondsOf(bed.t_end_us - bed.t_start_us) } : null,
         other_layers: other,
       }
     },
@@ -364,16 +532,19 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
       const wanted = new Set(layerIds)
       return everyLayer(rootOf(deps.actor().snapshot())).filter(({ layer }) => wanted.has(layer.id) && layer.params.kind !== 'Audio').map(({ layer }) => shortId(layer.id))
     },
-    previewPlan: (plan, moments) => plan.scenes.map(scene => ({
-      purpose: scene.purpose,
-      shots: scene.shots.map(shot => {
-        const moment = needMoment(shot.moment, moments)
-        const range = shotRange(moment, microseconds(shot.duration_s), shot.from)
-        return { media_id: moment.media_id, label: moment.label, src_start_us: range.src_in_us, duration_us: range.duration_us, text: shot.text ?? null, why: shot.why }
-      }),
-    })),
-    validateCommands: (commands, moments, scope) => { rehearse(runAll(commands, moments), scope) },
-    executeCommands: (title, commands, moments, scope) => commit(title, runAll(commands, moments), scope),
-    applyPlan: (plan, moments) => commit(plan.title, r => r.append(planShots(plan, moments)), { allowProtected: false }),
+    previewPlan(plan, sources) {
+      const shots = planShots(plan, sources)
+      return plan.scenes.map(scene => ({
+        purpose: scene.purpose,
+        shots: shots.splice(0, scene.shots.length).map(({ moment, src_in_us, duration_us, text, why }) => (
+          { media_id: moment.media_id, label: moment.label, src_start_us: src_in_us, duration_us, text: text ?? null, why })),
+      }))
+    },
+    validateCommands: (commands, sources, scope) => { rehearse(runAll(commands, sources), scope) },
+    executeCommands: (title, commands, sources, scope) => commit(title, runAll(commands, sources), scope),
+    applyPlan: (plan, sources) => commit(plan.title, r => {
+      const at = r.append(planShots(plan, sources))
+      if (plan.music) r.setMusic(needMusic(plan.music.music, sources), plan.music.clip_sound, at)
+    }, { allowProtected: false }),
   }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, promises as fs, rmSync } from 'node:fs'
 import path from 'node:path'
 import type { MediaItem } from '../state/model'
+import { decodeMono } from './beats'
 import { FootageLibrary, type LibraryDeps, type Span } from './library'
 import { LibraryStore } from './store'
 import { visionHelper } from './vision'
@@ -46,6 +47,7 @@ export function openLibrary({ dir, scratch, visionBinary, backend, ...rest }: Li
       const { shots } = JSON.parse(backend.reduceShotReport(scan, sensitivity, min_shot_us, 0, end)) as { shots: Array<{ t_start_us: number; t_end_us: number }> }
       return shots.map(s => ({ start_us: s.t_start_us, end_us: s.t_end_us }))
     },
+    sound: item => decodeMono(item.path_abs),
     stats: async (item, spans) => JSON.parse(await backend.attachShotStats(JSON.stringify(item),
       JSON.stringify(spans.map(s => ({ t_start_us: s.start_us, t_end_us: s.end_us }))))) as Awaited<ReturnType<LibraryDeps['stats']>>,
     frames: async (item, timesUs) => {

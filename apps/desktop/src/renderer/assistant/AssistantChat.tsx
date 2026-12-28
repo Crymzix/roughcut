@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpIcon, SettingsIcon, SparklesIcon, SquareIcon, SquarePenIcon, Undo2Icon } from "lucide-react";
+import { ArrowUpIcon, CircleCheckIcon, ListChecksIcon, MusicIcon, SettingsIcon, SparklesIcon, SquareIcon, SquarePenIcon, Undo2Icon } from "lucide-react";
 import {
   ASSISTANT_CHANGED_EVENT,
   ASSISTANT_DRAFT_EVENT,
@@ -8,6 +8,8 @@ import {
   type AssistantMode,
   type AssistantState,
   type ChatItem,
+  type ReviewIssue,
+  type StoryView,
 } from "../../shared/assistant";
 import { listen } from "@/bridge/events";
 import { AppIcon } from "@/components/AppIcon";
@@ -15,11 +17,13 @@ import { Button } from "@/components/ui/button";
 import { useAgentActivity } from "../agent/activityStore";
 import { AppSelect } from "../components/AppSelect";
 import { AppSwitch } from "../components/AppSwitch";
+import { seekToClamped } from "../state/navigation";
 import { formatMediaDuration } from "../frames";
 import {
   assistantConsent,
   assistantDecide,
   assistantNewChat,
+  assistantReview,
   assistantSend,
   assistantState,
   assistantStop,
@@ -46,6 +50,7 @@ export function AssistantChat() {
   const [settings, setSettings] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const atEnd = useRef(true);
 
   useEffect(() => {
@@ -121,7 +126,13 @@ export function AssistantChat() {
           </div>
         )}
         {items.map((item) => (
-          <Item key={item.id} item={item} busy={busy} onDecide={(action) => void run(() => assistantDecide(item.id, action))} onError={setError} />
+          <Item key={item.id} item={item} busy={busy} onDecide={(action) => void run(() => assistantDecide(item.id, action))} onError={setError} onMake={(story) => {
+            useComposer.setState((s) => ({
+              text: t("assistant.story_request", { title: story.title, seconds: Math.round(story.length_s), idea: story.idea, hook: story.hook }),
+              mode: s.mode === "ask" ? "edit" : s.mode,
+            }));
+            input.current?.focus();
+          }} />
         ))}
         {busy && draft && <p className="assistant-reply">{draft}</p>}
         {busy && (!draft || state.step) && (
@@ -159,6 +170,7 @@ export function AssistantChat() {
         }}
       >
         <textarea
+          ref={input}
           rows={3}
           value={text}
           maxLength={8000}
@@ -207,6 +219,9 @@ export function AssistantChat() {
             ? t("assistant.spent_local")
             : t("assistant.spent", { chat: dollars(state.spent_chat_usd), month: dollars(state.spent_month_usd), limit: dollars(state.settings.month_limit_usd) })}
         </small>
+        <button type="button" aria-label={t("assistant.check")} title={t("assistant.check_hint")} disabled={busy || projectId === null} onClick={() => { atEnd.current = true; void run(assistantReview); }}>
+          <AppIcon icon={ListChecksIcon} size="body" aria-hidden />
+        </button>
         <button type="button" aria-label={t("assistant.new_chat")} title={t("assistant.new_chat")} disabled={busy || items.length === 0} onClick={() => void run(assistantNewChat)}>
           <AppIcon icon={SquarePenIcon} size="body" aria-hidden />
         </button>
@@ -219,11 +234,18 @@ export function AssistantChat() {
   );
 }
 
-function Item({ item, busy, onDecide, onError }: {
+function byFault(issues: readonly ReviewIssue[], nameOf: (issue: ReviewIssue) => string): Map<string, ReviewIssue[]> {
+  const groups = new Map<string, ReviewIssue[]>();
+  for (const issue of issues) groups.set(nameOf(issue), [...(groups.get(nameOf(issue)) ?? []), issue]);
+  return groups;
+}
+
+function Item({ item, busy, onDecide, onError, onMake }: {
   item: ChatItem;
   busy: boolean;
   onDecide: (action: "apply" | "decline") => void;
   onError: (message: string) => void;
+  onMake: (story: StoryView) => void;
 }) {
   const { t } = useTranslation();
   const canRestore = useAgentActivity((s) => item.kind === "edit" && (s.snapshot?.checkpoints.some((c) => c.id === item.checkpoint_id) ?? false));
@@ -252,6 +274,51 @@ function Item({ item, busy, onDecide, onError }: {
         </div>
       );
     }
+    case "stories":
+      return (
+        <section className="assistant-stories" aria-label={t("assistant.stories_label")}>
+          {item.stories.map((story, i) => (
+            <article key={i} className="assistant-card">
+              <div className="assistant-story-stills">
+                {story.stills.map((still, j) => <span key={j}><Still moment={still} /></span>)}
+              </div>
+              <h3>{story.title}</h3>
+              <p>{story.idea}</p>
+              <p className="assistant-story-hook">{story.hook}</p>
+              <div className="assistant-plan-actions">
+                <Button variant="outline" disabled={busy} onClick={() => onMake(story)}>{t("assistant.story_make")}</Button>
+                <small>{t("assistant.story_length", { length: formatMediaDuration(story.length_s * 1e6) })}</small>
+              </div>
+            </article>
+          ))}
+        </section>
+      );
+    case "review":
+      return (
+        <section className="assistant-card" aria-label={t("assistant.review_label")}>
+          {item.issues.length === 0 ? (
+            <p className="assistant-review-good"><AppIcon icon={CircleCheckIcon} size="body" aria-hidden />{t("assistant.review_good")}</p>
+          ) : (
+            <>
+              <h3>{t("assistant.review_title")}</h3>
+              <ul className="assistant-review">
+                {[...byFault(item.issues, (issue) => t(`assistant.review_${issue.code}`, { value: issue.value }))].map(([fault, issues]) => (
+                  <li key={fault}>
+                    <span>{fault}</span>
+                    <span className="assistant-review-times">
+                      {issues.map((issue, i) => (
+                        <button key={i} type="button" aria-label={t("assistant.review_go", { time: formatMediaDuration(issue.at_us) })} onClick={() => seekToClamped(issue.at_us)}>
+                          {formatMediaDuration(issue.at_us)}
+                        </button>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      );
     case "plan": {
       const shots = item.scenes.reduce((n, s) => n + s.shots.length, 0);
       return (
@@ -259,6 +326,12 @@ function Item({ item, busy, onDecide, onError }: {
           <h3>{item.title}</h3>
           <small>{t("assistant.plan_summary", { count: shots, duration: formatMediaDuration(item.duration_us) })}</small>
           <p>{item.concept}</p>
+          {item.music && (
+            <p className="assistant-plan-music">
+              <AppIcon icon={MusicIcon} size="body" aria-hidden />
+              {t(item.music.on_beat ? "assistant.plan_music_beat" : "assistant.plan_music", { name: item.music.label })}
+            </p>
+          )}
           {item.scenes.map((scene, i) => (
             <div key={i} className="assistant-scene">
               <h4>{scene.purpose}</h4>

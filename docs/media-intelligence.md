@@ -17,6 +17,7 @@ Each video becomes **segments**: one for each shot, and a shot longer than 8 sec
 | Text in the picture, for example a sign | Apple Vision |
 | Number of faces, not who they are | Apple Vision |
 | Picture score, -1 to 1 | Apple Vision, macOS 15 or later |
+| Fingerprint of the picture, 768 small numbers | Apple Vision, macOS 14 or later |
 
 The helper is `apps/desktop/vision/main.swift`. The build compiles it to `out/vision/travel-vision`. Without it (Windows, Linux), search uses file names and measurements only, and the panel says so.
 
@@ -32,9 +33,17 @@ Each query word matches a label, a word in the picture, or the file name, with w
 
 **Hide poor shots** removes black pictures, pictures such as documents and receipts, and scores below -0.3. It keeps shots with the freeze flag, because a still tripod shot also gets that flag.
 
+**Hide similar shots** shows only the best of the shots that look almost the same. The limit for the fingerprint distance is 0.45. On macOS sample photos, a crop, a zoom or a different exposure of one view gave 0.16 to 0.40, and different views gave 0.50 or more. Travel footage can need another limit.
+
+## Music
+
+The app finds the beats of a sound file when a plan or an edit needs them (`beats.ts`), and stores them by file hash. It looks at the first 10 minutes. It reports no beat when the rhythm is weak, and then cuts stay where the plan put them. For fast music it can use each second beat.
+
 ## Limits
 
 - Labels come from a fixed list of 1,303 English nouns. The list has no `temple`, `market`, `monk` or `tuk-tuk`. A name of a place works only if it is in the file name or on a sign.
 - One frame stands for each segment. An object that is visible only at another time is not found.
 - Speech is not in the search. The upstream transcripts and descriptions stay separate.
-- There are no collections, no duplicate detection, and no story suggestions.
+- Two plain pictures, for example two empty skies, can count as similar.
+- There are no collections.
+- The beat detection has tests with generated music only.

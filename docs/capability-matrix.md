@@ -20,11 +20,13 @@
 | Project dashboard with formats and posters | This project | Verified | None |
 | Editor layout, header, assistant panel | This project | Verified | None |
 | Built-in AI assistant: plan, reel, edit, stop | This project | Verified with a local stand-in model only | Test with a real model |
-| Protection of manual edits from the assistant | This project | Verified for trims | Protect a clip that the user only moved |
+| Protection of manual edits from the assistant | This project | Verified for trims in the app, and for moves by unit tests | None |
 | Spending limits | This project | Verified by unit tests | Compare with a real bill |
 | Media database across projects | This project | Verified, macOS | Speech |
 | Search by picture content, text and near words | This project | Verified, macOS | Test with real travel footage |
-| Collections and duplicate detection | This project | **Missing** | Phase 2 remainder |
-| Story suggestions | This project | Text answers in the chat only | Phase 4 |
-| Beat detection | This project | **Missing** | Phase 4 |
+| Similar-shot detection | This project | Verified, macOS | Check the limit on real footage |
+| Collections | This project | **Missing** | Phase 2 remainder |
+| Story suggestions | This project | Verified with a local stand-in model only | Test with a real model |
+| Quality review | This project | Verified | Tune the limits on real videos |
+| Beat detection and cuts on the beat | This project | Verified with generated music, also in the exported file | Test with real songs |
 | Durable job queue | This project | Verified for analysis, with a forced stop | Use it for later AI jobs |

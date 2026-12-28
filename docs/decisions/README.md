@@ -21,3 +21,7 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Key the analysis by file content, not by project | Two projects with the same footage pay for one analysis. |
 | Start the analysis only when the user or an agent asks | It uses the processor for a long time. |
 | Increase the agent tool text budget by 1,000 bytes | The two footage tools give a capability that no other tool has. |
+| Find beats in our own code, not with a library | The method is small and known. The usual libraries are Python or have a license that is a problem for an app. |
+| Measure faults with fixed rules, not with a model | The check is free, private and repeatable, and the assistant gets the same result as the user. |
+| Protect a moved clip by its place in the order | Assistant edits shift later clips in time, so a time change alone does not show that the user moved a clip. |
+| "Make this" fills the message box and does not send | The user reads and changes the request before it costs money. |

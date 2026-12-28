@@ -1,12 +1,15 @@
 import { LIBRARY_SEARCH_LIMIT, type LibraryMoment, type LibraryQuery, type LibrarySearchResult } from '../../shared/library'
 import type { MediaItem } from '../state/model'
 import type { LibraryStore, StoredSegment } from './store'
+import { alike, vectorOf } from './similar'
 import type { Vision } from './vision'
 
 const STOP_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'clip', 'clips', 'find', 'for', 'from', 'in', 'me', 'my', 'of', 'on', 'or', 'shot', 'shots', 'show', 'some', 'the', 'to', 'video', 'videos', 'with'])
 const LOWEST_USABLE_SCORE = -0.3
 /** Word distances above this are unrelated: `sea` to `ocean` is 0.93, `sunset` to `sky` is 0.99. */
 const RELATED_DISTANCE = 0.935
+/** Each result is compared with the ones before it, so a request for all moments must not compare all pairs. */
+const MOST_COMPARED = 400
 
 export const queryTerms = (text: string): string[] =>
   [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].filter(word => !STOP_WORDS.has(word)).slice(0, 12)
@@ -33,7 +36,7 @@ export async function searchLibrary(
     near: new Map((related[term] ?? []).filter(r => r.distance <= RELATED_DISTANCE).map(r => [r.label, r.distance])),
   }))
 
-  const moments: LibraryMoment[] = []
+  const moments: Array<LibraryMoment & { vector: Int8Array | null }> = []
   for (const s of found) {
     const item = items.get(s.hash)!
     const { width = 0, height = 0 } = item.metadata.video ?? {}
@@ -64,9 +67,20 @@ export async function searchLibrary(
       media_id: item.id, label, kind: item.kind === 'Image' ? 'Image' : 'Video',
       src_start_us: s.start_us, src_end_us: s.end_us, src_keyframe_us: s.keyframe_us,
       tags: s.tags.map(t => t.name), text: s.text, faces: s.faces, quality: s.quality, flags: s.flags,
-      score: hits * 10 + relevance + (s.quality ?? 0) * 0.3, matched: [...matched],
+      score: hits * 10 + relevance + (s.quality ?? 0) * 0.3, matched: [...matched], similar_to: null, vector: vectorOf(s.print),
     })
   }
   moments.sort((a, b) => b.score - a.score)
-  return { total: moments.length, moments: moments.slice(0, limit) }
+  const shown: LibraryMoment[] = []
+  const leaders: typeof moments = []
+  let hidden = 0
+  for (const { vector, ...moment } of moments) {
+    if (shown.length >= limit) break
+    const leader = vector && leaders.length < MOST_COMPARED ? leaders.find(l => alike(l.vector, vector)) : undefined
+    if (leader && query.hide_similar) { hidden++; continue }
+    if (leader) moment.similar_to = `${leader.media_id}:${leader.src_start_us}`
+    else leaders.push({ ...moment, vector })
+    shown.push(moment)
+  }
+  return { total: moments.length - hidden, hidden_similar: hidden, moments: shown }
 }

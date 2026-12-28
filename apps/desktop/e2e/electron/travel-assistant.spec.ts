@@ -1,7 +1,7 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -27,6 +27,22 @@ function footage(): string[] {
   })
 }
 
+const BPM = 100
+const FIRST_KICK_S = 0.3
+function song(): string {
+  const file = path.join(tmpDir('travel-assistant-song-'), 'island-drums.wav')
+  const beat = `mod(t-${FIRST_KICK_S}+${60 / BPM},${60 / BPM})`
+  execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='0.7*exp(-${beat}*18)*sin(2*PI*70*${beat})+0.05*sin(2*PI*220*t)':d=30:s=44100`, file], { timeout: 30_000 })
+  return file
+}
+
+async function shoot(page: Page, name: string) {
+  const dir = process.env.TRAVEL_SHOTS_DIR
+  if (!dir) return
+  mkdirSync(dir, { recursive: true })
+  await page.screenshot({ path: path.join(dir, `${name}.png`) })
+}
+
 interface Message { role: string; content: string | null; tool_calls?: unknown[] }
 interface Moment { id: string; file: string }
 interface Clip { id: string; file: string; protected: boolean }
@@ -40,8 +56,23 @@ async function standIn() {
     const ask = messages[user]!.content!
     const answers = messages.slice(user + 1).filter(m => m.role === 'tool').map(m => m.content!)
     if (answers.at(-1)?.startsWith('Error')) return { text: `I could not do that. ${answers.at(-1)}` }
+    if (ask.includes('ideas')) {
+      if (answers.length === 0) return { tool: ['describe_footage', {}] }
+      if (answers.length === 1) return { tool: ['search_footage', { query: '', usable_only: false, hide_similar: false, limit: 40 }] }
+      const { moments } = JSON.parse(answers[1]!) as { moments: Moment[] }
+      const story = (title: string, from: number) => ({ title, hook: 'The first color fills the screen.', idea: `${title}, told in five fast shots.`, length_s: 9, moments: moments.slice(from, from + 4).map(m => m.id) })
+      return { tool: ['suggest_stories', { stories: [story('One day of color', 0), story('From sea to street', 2)] }] }
+    }
+    if (ask.includes('Make the video')) {
+      if (answers.length === 0) return { tool: ['describe_footage', {}] }
+      if (answers.length === 1) return { tool: ['search_footage', { query: '', usable_only: false, hide_similar: false, limit: 40 }] }
+      const { music } = JSON.parse(answers[0]!) as { music: Array<{ id: string }> }
+      const { moments } = JSON.parse(answers[1]!) as { moments: Moment[] }
+      const shots = [...new Set(moments.map(m => m.file))].slice(0, 5).map(file => ({ moment: moments.find(m => m.file === file)!.id, duration_s: 1.7, from: 'start', why: 'A new color on each beat.' }))
+      return { tool: ['propose_plan', { title: 'One day of color', concept: 'Five colors on the drums.', scenes: [{ purpose: 'The day', shots }], music: { music: music[0]!.id, clip_sound: 'quiet', cut_to_beat: true } }] }
+    }
     if (ask.includes('reel')) {
-      if (answers.length === 0) return { text: 'I look for your best moments.', tool: ['search_footage', { query: '', usable_only: false, limit: 40 }] }
+      if (answers.length === 0) return { text: 'I look for your best moments.', tool: ['search_footage', { query: '', usable_only: false, hide_similar: false, limit: 40 }] }
       const { moments } = JSON.parse(answers[0]!) as { moments: Moment[] }
       const files = [...new Set(moments.map(m => m.file))].sort().slice(0, 5)
       const shots = files.map((file, i) => ({ moment: moments.find(m => m.file === file)!.id, duration_s: 2, from: 'start', why: `Shot ${i + 1} keeps the colors in motion.`, ...(i === 0 ? { text: 'Six days in Phuket' } : {}) }))
@@ -80,22 +111,104 @@ async function standIn() {
   }
 }
 
-interface Layer { id: string; t_start_us: number; t_end_us: number; params: { kind: string; media_id?: string; src_in_us?: number; src_out_us?: number } }
+interface Layer { id: string; t_start_us: number; t_end_us: number; params: { kind: string; role?: string; media_id?: string; src_in_us?: number; src_out_us?: number } }
 const clips = async (page: Page) => (await rootSummary<{ tracks: Array<{ layers: Layer[] }> }>(page)).tracks.flatMap(t => t.layers)
   .filter(l => l.params.kind === 'VideoClip').sort((a, b) => a.t_start_us - b.t_start_us)
 const spans = async (page: Page) => (await clips(page)).map(l => [l.t_start_us / 1e6, l.t_end_us / 1e6])
+
+const everyLayer = async (page: Page) => (await rootSummary<{ tracks: Array<{ layers: Layer[] }> }>(page)).tracks.flatMap(t => t.layers)
+
+async function exportVideo(page: Page): Promise<string> {
+  const output = path.join(tmpDir('travel-assistant-out-'), 'video.mp4')
+  const info = await page.evaluate(() => window.api.mcp.getInfo()) as McpInfoView
+  const client = new Client({ name: 'travel-assistant', version: '1' }, { capabilities: {} })
+  await client.connect(new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${info.bearer_token}` } } }))
+  const call = async <T>(name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })).structuredContent as T
+  const { job_id } = await call<{ job_id: string }>('start_export', { request_id: 'video', output_path: output, preset_id: 'builtin:match', settings: { fps: 30 } })
+  await expect.poll(async () => (await call<{ job: { state: string } }>('get_export_status', { job_id })).job.state, { timeout: 90_000 }).toBe('completed')
+  await client.close()
+  return output
+}
+
+/** Where the picture of a finished file changes, in seconds. */
+function cutsOf(file: string): number[] {
+  const { stderr } = spawnSync(process.env.FFMPEG || 'ffmpeg', ['-i', file, '-an', '-vf', "select='gt(scene,0.08)',showinfo", '-f', 'null', '-'], { encoding: 'utf8', timeout: 60_000 })
+  return [...stderr.matchAll(/pts_time:([\d.]+)/g)].map(m => Number(m[1]))
+}
+
+test('a story idea becomes a video that cuts on the beat of real music, and the check needs no service', async () => {
+  test.setTimeout(180_000)
+  const model = await standIn()
+  const { app, page } = await launchApp({ userDataDir: tmpDir('travel-story-profile-') })
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
+    await newProject(page, { parentFolder: tmpDir('travel-story-projects-'), name: 'Story', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    for (const file of [...footage(), song()]) await invokeCmd(page, 'import_media', { path: file })
+    await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).total).toBe(6)
+    await invokeCmd(page, 'library_analyze')
+    await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).analyzed, { timeout: 60_000 }).toBe(6)
+
+    const panel = page.locator('.assistant')
+    const result = panel.getByRole('region', { name: 'Check result' })
+    await panel.getByRole('button', { name: 'Check video' }).click()
+    await expect(result.getByText('The timeline has no picture.'), 'the check needs no key').toBeVisible()
+
+    await panel.getByRole('button', { name: 'Assistant settings' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Assistant settings' })
+    await dialog.getByRole('combobox').first().click()
+    await page.getByRole('option', { name: 'Other compatible service' }).click()
+    await dialog.getByRole('textbox', { name: 'Address' }).fill(model.url)
+    await dialog.getByRole('textbox', { name: 'Model' }).fill('stand-in')
+    await dialog.locator('input[type=password]').fill(KEY)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+
+    const input = panel.getByRole('textbox')
+    await input.fill('Give me ideas')
+    await input.press('Enter')
+    const stories = panel.getByRole('region', { name: 'Story ideas' })
+    await expect(stories.getByRole('article')).toHaveCount(2)
+    await expect(stories.locator('img')).toHaveCount(8)
+    await shoot(page, 'assistant-stories')
+    await stories.getByRole('article').first().getByRole('button', { name: 'Make this' }).click()
+    await expect(input, 'the user reads the request before it goes out').toHaveValue(/One day of color/)
+    await input.press('Enter')
+    const plan = panel.getByRole('region', { name: 'Plan' })
+    await expect(plan.getByText('Music: island-drums.wav, cuts on the beat')).toBeVisible()
+    await shoot(page, 'assistant-music-plan')
+    await plan.getByRole('button', { name: 'Add to timeline' }).click()
+    await expect.poll(async () => (await clips(page)).length).toBe(5)
+
+    const cuts = (await clips(page)).slice(1).map(l => l.t_start_us / 1e6)
+    const offBeat = (t: number) => { const b = (t - FIRST_KICK_S) / (60 / BPM); return Math.abs(b - Math.round(b)) * (60 / BPM) }
+    for (const cut of cuts) expect(offBeat(cut), `cut at ${cut} s`).toBeLessThan(0.07)
+    const end = (await clips(page)).at(-1)!.t_end_us
+    const bed = (await everyLayer(page)).find(l => l.params.role === 'music')!
+    expect([bed.t_start_us, bed.t_end_us]).toEqual([0, end])
+
+    const requests = model.seen.length
+    await panel.getByRole('button', { name: 'Check video' }).click()
+    await expect(result).toHaveCount(2)
+    await expect(result.last()).toContainText("Enlarged 2.7 times")
+    expect(model.seen, 'the check sends nothing').toHaveLength(requests)
+    await expect(page.locator('.media-optimizing-dot')).toHaveCount(0, { timeout: 30_000 })
+    await shoot(page, 'assistant-check')
+
+    const output = await exportVideo(page)
+    const found = cutsOf(output)
+    for (const cut of cuts) expect(Math.min(...found.map(f => Math.abs(f - cut))), `the file changes picture at ${cut} s`).toBeLessThan(0.05)
+    const { streams } = JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration', '-of', 'json', output], { encoding: 'utf8' })) as { streams: Array<{ codec_type: string; duration: string }> }
+    expect(Number(streams.find(s => s.codec_type === 'audio')!.duration)).toBeCloseTo(end / 1e6, 0)
+  } finally {
+    await app.close()
+    await model.close()
+  }
+})
 
 test('the assistant plans a reel, the user edits it, and the assistant improves it with the manual edit kept', async () => {
   test.setTimeout(180_000)
   const model = await standIn()
   const sources = footage()
   const userDataDir = tmpDir('travel-assistant-profile-')
-  const shoot = async (page: Page, name: string) => {
-    const dir = process.env.TRAVEL_SHOTS_DIR
-    if (!dir) return
-    mkdirSync(dir, { recursive: true })
-    await page.screenshot({ path: path.join(dir, `${name}.png`) })
-  }
   let app: ElectronApplication, page: Page
   ;({ app, page } = await launchApp({ userDataDir }))
   const state = () => invokeCmd<AssistantState>(page, 'assistant_state')
@@ -162,14 +275,7 @@ test('the assistant plans a reel, the user edits it, and the assistant improves 
     await page.locator(`.timeline-layer[data-layer-id="${title.id}"]`).click()
     await shoot(page, 'assistant-edited')
 
-    const output = path.join(tmpDir('travel-assistant-out-'), 'reel.mp4')
-    const info = await page.evaluate(() => window.api.mcp.getInfo()) as McpInfoView
-    const client = new Client({ name: 'travel-assistant', version: '1' }, { capabilities: {} })
-    await client.connect(new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${info.bearer_token}` } } }))
-    const call = async <T>(name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })).structuredContent as T
-    const { job_id } = await call<{ job_id: string }>('start_export', { request_id: 'reel', output_path: output, preset_id: 'builtin:match', settings: { fps: 30 } })
-    await expect.poll(async () => (await call<{ job: { state: string } }>('get_export_status', { job_id })).job.state, { timeout: 90_000 }).toBe('completed')
-    await client.close()
+    const output = await exportVideo(page)
     const { streams } = JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,duration', '-of', 'json', output], { encoding: 'utf8' })) as { streams: Array<{ codec_type: string; width?: number; height?: number; duration: string }> }
     const video = streams.find(x => x.codec_type === 'video')!
     expect(video).toMatchObject({ width: 1080, height: 1920 })

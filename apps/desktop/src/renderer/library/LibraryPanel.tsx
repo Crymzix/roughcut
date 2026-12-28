@@ -51,6 +51,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
   const [text, setText] = useState("");
   const [orientation, setOrientation] = useState<LibraryOrientation>("any");
   const [usableOnly, setUsableOnly] = useState(true);
+  const [hideSimilar, setHideSimilar] = useState(false);
   const [result, setResult] = useState<LibrarySearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const adding = useRef(false);
@@ -74,7 +75,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
     }
     let live = true;
     const timer = setTimeout(() => {
-      librarySearch({ text, orientation, usable_only: usableOnly }).then(
+      librarySearch({ text, orientation, usable_only: usableOnly, hide_similar: hideSimilar }).then(
         (found) => {
           if (!live) return;
           setResult(found);
@@ -87,7 +88,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
       live = false;
       clearTimeout(timer);
     };
-  }, [text, orientation, usableOnly, analyzed, mediaKey]);
+  }, [text, orientation, usableOnly, hideSimilar, analyzed, mediaKey]);
 
   const add = useCallback(
     async (moment: LibraryMoment) => {
@@ -146,6 +147,12 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
               <input type="checkbox" checked={usableOnly} onChange={(e) => setUsableOnly(e.target.checked)} />
               {t("library.usable_only")}
             </label>
+            {status.labels_available && (
+              <label title={t("library.hide_similar_hint")}>
+                <input type="checkbox" checked={hideSimilar} onChange={(e) => setHideSimilar(e.target.checked)} />
+                {t("library.hide_similar")}
+              </label>
+            )}
           </div>
         </div>
       )}
@@ -199,6 +206,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
               : result.total > result.moments.length
                 ? t("library.results_shown", { shown: result.moments.length, count: result.total })
                 : t("library.results", { count: result.total })}
+            {result.hidden_similar > 0 && ` · ${t("library.similar_hidden", { count: result.hidden_similar })}`}
           </p>
           <ul className="library-results">
             {result.moments.map((m) => (

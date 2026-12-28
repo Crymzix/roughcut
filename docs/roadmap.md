@@ -4,10 +4,10 @@
 |---|---|---|
 | 0 | Validate the foundation | Complete |
 | 1 | Product identity and editor experience | Complete, with the limits in [implementation-status.md](implementation-status.md) |
-| 2 | Media intelligence: SQLite store, durable jobs, segment analysis, hybrid search | Core complete. Open: speech in search, collections, duplicates. See [media-intelligence.md](media-intelligence.md) |
+| 2 | Media intelligence: SQLite store, durable jobs, segment analysis, hybrid search | Core complete. Open: speech in search, collections. See [media-intelligence.md](media-intelligence.md) |
 | 3 | AI editing foundation: typed plans, `EditorAdapter`, providers, built-in assistant | Core complete. Open: a test with a real model, and pictures for the model. See [ai-architecture.md](ai-architecture.md) |
-| 4 | Autonomous creation: story choice, reel and vlog generation, quality review | Next. The assistant already makes a plan and a reel from one message |
-| 5 | Advanced editing: beat sync, reframe, color match, versions | Planned |
+| 4 | Autonomous creation: story choice, reel and vlog generation, quality review | Built: story cards, plans with music, quality review. Open: a test with a real model and real footage |
+| 5 | Advanced editing: beat sync, reframe, color match, versions | Beat sync works. The rest is next |
 | 6 | Production readiness: signed package, recovery, performance | Planned |
 
 ## First end-to-end milestone

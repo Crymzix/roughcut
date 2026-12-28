@@ -24,9 +24,9 @@ const media = (hash: string, label: string, size: [number, number] = [1920, 1080
 const picture = (over: Partial<Picture> = {}): Picture => ({ labels: [], text: [], faces: 0, score: 0.5, utility: false, ...over })
 const segment = (over: Partial<Segment> = {}): Segment => ({
   start_us: 0, end_us: 1, keyframe_us: 0, brightness: null, motion: null, sharpness: null,
-  flags: [], tags: [], text: [], faces: 0, quality: 0.5, utility: false, ...over,
+  flags: [], tags: [], text: [], faces: 0, quality: 0.5, utility: false, print: null, ...over,
 })
-const ask = (text: string, over: Partial<LibraryQuery> = {}): LibraryQuery => ({ text, orientation: 'any', usable_only: true, ...over })
+const ask = (text: string, over: Partial<LibraryQuery> = {}): LibraryQuery => ({ text, orientation: 'any', usable_only: true, hide_similar: false, ...over })
 
 function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over: Partial<LibraryDeps> = {}) {
   const pool = Object.fromEntries(items.map(i => [i.id, i]))
@@ -38,6 +38,7 @@ function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over:
   const deps: LibraryDeps = {
     store: open(), vision, pool: () => pool, busy: () => false, send: vi.fn(),
     shots: vi.fn(async () => [{ start_us: 0, end_us: 4_000_000 }]),
+    sound: vi.fn(async () => new Float32Array(0)),
     stats: async (_item, spans) => spans.map(() => ({ brightness: 0.5, motion: 0.1, sharpness: 0.02, flags: [] })),
     frames: async item => ({ files: [item.label!], dispose: async () => {} }),
     idleMs: 1, ...over,
@@ -204,6 +205,18 @@ describe('search', () => {
       expect((await library.search(ask(''))).total).toBe(shown)
       library.close()
     }
+  })
+
+  it('groups shots with almost the same picture, and can hide all but the best', async () => {
+    const print = (first: number) => Buffer.from(Int8Array.from([first, 90, 90, 90])).toString('base64')
+    const { library } = setup([media(BEACH, 'take1.mov'), media(MARKET, 'take2.mov'), media('c'.repeat(64), 'market.mov')], {
+      'take1.mov': picture({ score: 0.4, print: print(60) }), 'take2.mov': picture({ score: 0.6, print: print(70) }), 'market.mov': picture({ score: 0.2, print: Buffer.from(Int8Array.from([-90, -90, 90, -90])).toString('base64') }),
+    })
+    library.analyze()
+    await settled(library)
+    expect((await library.search(ask(''))).moments.map(m => [m.label, m.similar_to])).toEqual([['take2.mov', null], ['take1.mov', 'take2.mov:0'], ['market.mov', null]])
+    expect(await library.search(ask('', { hide_similar: true }))).toMatchObject({ total: 2, hidden_similar: 1, moments: [{ label: 'take2.mov' }, { label: 'market.mov' }] })
+    library.close()
   })
 
   it('treats query syntax as plain words', async () => {

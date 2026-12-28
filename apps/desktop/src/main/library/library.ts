@@ -1,7 +1,8 @@
 import { LIBRARY_CHANGED_EVENT, type LibraryQuery, type LibrarySearchResult, type LibraryStatus } from '../../shared/library'
 import type { MediaItem } from '../state/model'
+import { findBeats, NO_BEATS, type Beats } from './beats'
 import { searchLibrary } from './search'
-import type { LibraryStore, Segment } from './store'
+import type { LibraryStore, Segment, StoredSegment } from './store'
 import type { Vision } from './vision'
 
 const LONGEST_SEGMENT_US = 8_000_000
@@ -19,6 +20,8 @@ export interface LibraryDeps {
   stats: (item: MediaItem, spans: readonly Span[]) => Promise<SpanStats[]>
   /** Write the frame at each time into a picture file. The caller calls `dispose`. */
   frames: (item: MediaItem, timesUs: readonly number[]) => Promise<{ files: string[]; dispose: () => Promise<void> }>
+  /** The sound as mono samples at `BEAT_RATE`. */
+  sound: (item: MediaItem) => Promise<Float32Array>
   /** True while something more important, such as an export, uses the computer. */
   busy: () => boolean
   send: (event: string, payload: unknown) => void
@@ -80,6 +83,28 @@ export class FootageLibrary {
 
   search(query: LibraryQuery, limit?: number): Promise<LibrarySearchResult> {
     return searchLibrary(this.deps.store, this.deps.vision, this.items(), query, limit)
+  }
+
+  /** The analyzed parts of one file, by media id. */
+  segments(mediaId: string): StoredSegment[] {
+    const hash = this.deps.pool()?.[mediaId]?.file_hash_blake3
+    return hash && HASH.test(hash) ? this.deps.store.segments([hash]) : []
+  }
+
+  /** The sound files of the open project. */
+  music(): MediaItem[] {
+    return Object.values(this.deps.pool() ?? {}).filter(item => item.kind === 'Audio')
+  }
+
+  async beats(mediaId: string): Promise<Beats> {
+    const item = this.deps.pool()?.[mediaId]
+    if (!item) return NO_BEATS
+    const hash = HASH.test(item.file_hash_blake3) ? item.file_hash_blake3 : null
+    const known = hash && this.deps.store.beats(hash)
+    if (known) return known
+    const found = await findBeats(await this.deps.sound(item))
+    if (hash && !this.closed) this.deps.store.setBeats(hash, found)
+    return found
   }
 
   close(): void {
@@ -149,7 +174,7 @@ export class FootageLibrary {
       return {
         ...span, keyframe_us: keyframes[i]!,
         brightness: s?.brightness ?? null, motion: s?.motion ?? null, sharpness: s?.sharpness ?? null, flags: s?.flags ?? [],
-        tags: p?.labels ?? [], text: p?.text ?? [], faces: p?.faces ?? 0, quality: p?.score ?? null, utility: p?.utility ?? false,
+        tags: p?.labels ?? [], text: p?.text ?? [], faces: p?.faces ?? 0, quality: p?.score ?? null, utility: p?.utility ?? false, print: p?.print ?? null,
       }
     })
   }

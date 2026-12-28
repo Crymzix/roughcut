@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
-  ASSISTANT_CHANGED_EVENT, ASSISTANT_DRAFT_EVENT, AssistantSendInput, AssistantSettingsInput, CreativePlan, EditCommand, PROVIDER_IDS,
-  type AssistantMode, type AssistantSend, type AssistantState, type ChatItem, type NoticeCode, type ProviderId,
+  ASSISTANT_CHANGED_EVENT, ASSISTANT_DRAFT_EVENT, AssistantSendInput, AssistantSettingsInput, CreativePlan, EditCommand, PROVIDER_IDS, Story,
+  type AssistantMode, type AssistantSend, type AssistantState, type ChatItem, type NoticeCode, type ProviderId, type ReviewIssue, type StoryView,
 } from '../../shared/assistant'
 import type { FootageLibrary } from '../library/library'
-import { EditRefused, shortId, type EditorAdapter, type Moment, type MomentLookup } from './adapter'
+import { EditRefused, shortId, type EditorAdapter, type Moment, type Music, type Sources } from './adapter'
 import { costOf, destinationOf, highTokenGuess, neverStarted, pricesOf, problemOf, worstCost, type AIProvider, type ToolAnswer, type ToolCall, type ToolSpec, type Turn } from './providers'
+import { meaningOf, reviewTimeline } from './review'
 import type { AssistantStore } from './store'
 
 const MAX_STEPS = 16
@@ -14,6 +15,9 @@ const MAX_OUTPUT = 16_000
 const MIN_OUTPUT = 1_500
 /** The Haiku price for a longer request is five times higher, and a chat this long costs much with each model. */
 const MAX_INPUT = 100_000
+const MOST_LABELS = 40
+const MOST_MUSIC_FILES = 12
+const MOST_ISSUES = 20
 const DRAFT_EVERY_MS = 60
 /** A stopped request reports no use, so its cost is a high guess from its time. */
 const FASTEST_TOKENS_PER_SECOND = 200
@@ -21,7 +25,7 @@ const FASTEST_TOKENS_PER_SECOND = 200
 export interface AssistantDeps {
   store: AssistantStore
   editor: EditorAdapter
-  library: () => Pick<FootageLibrary, 'search' | 'status'> | null
+  library: () => Pick<FootageLibrary, 'search' | 'status' | 'segments' | 'music' | 'beats'> | null
   /** The id of the open project, or null on the start screen. */
   project: () => string | null
   provider: (settings: ReturnType<AssistantStore['settings']>, key: string | null) => AIProvider
@@ -38,9 +42,13 @@ export const SYSTEM_PROMPT = `You are the editor inside a desktop video editing 
 
 You cannot see or hear the footage. You know only the labels, the written text, the face counts and the picture scores that search_footage returns. Do not say that you watched a clip, and do not describe something that the data does not show. When the data is not enough for a good choice, say so.
 
-Method for a new video: call read_timeline, then search the footage with several different short queries (one or two English nouns each), then call propose_plan one time. Open with the strongest picture, not with a title card. Change the subject or the shot size between neighbouring shots. For a short vertical video, most shots are 1 to 3 seconds, and the total length is what the user asked for. Do not use the same moment two times.
+Method for story ideas: call describe_footage, search for the subjects that it names, then call suggest_stories one time with ideas that differ from each other. Each idea must use moments that you found. Do not promise a scene that the footage does not have.
+
+Method for a new video: call read_timeline and describe_footage, then search the footage with several different short queries (one or two English nouns each), then call propose_plan one time. Open with the strongest picture, not with a title card. Change the subject or the shot size between neighbouring shots. For a short vertical video, most shots are 1 to 3 seconds, and the total length is what the user asked for. Do not use the same moment two times, and do not put moments with the same "similar_to" next to each other. Use music only when the project has a sound file that fits, and never invent one.
 
 Method for a change: call read_timeline first, then edit_timeline with all the changes in one call. Change only what the user asked for. Clips with "protected": true were made or changed by the user. Leave them as they are, unless the user turned on changes to their clips. A refusal tells you the cause; correct the call, or tell the user.
+
+Each edit returns "review": the measured faults that remain. Correct the faults that you caused, in at most two more edits. A fault can be a choice of the user, so tell the user about the others and do not change them. A text on a short shot needs few words.
 
 The app sets the mode in each message. "ask": answer only. "plan": you can propose a plan, not edit. "edit": you can edit, and the user approves each plan. "autopilot": plans and edits apply immediately.
 
@@ -54,8 +62,12 @@ const TOOL_INPUTS = {
     query: z.string().max(200).default('').describe('One or two English nouns. Empty: the best-looking moments.'),
     orientation: z.enum(['any', 'portrait', 'landscape']).default('any'),
     usable_only: z.boolean().default(true).describe('Leave out black and poor moments.'),
+    hide_similar: z.boolean().default(true).describe('Show one of the moments that look almost the same.'),
     limit: z.number().int().min(1).max(40).default(20),
   }),
+  describe_footage: z.strictObject({}),
+  review_video: z.strictObject({}),
+  suggest_stories: z.strictObject({ stories: z.array(Story).min(2).max(5) }),
   propose_plan: CreativePlan,
   edit_timeline: z.strictObject({
     title: z.string().trim().min(1).max(80).describe('A short name for this change. The user sees it in the history.'),
@@ -67,6 +79,9 @@ type ToolName = keyof typeof TOOL_INPUTS
 const DESCRIPTIONS: Record<ToolName, string> = {
   read_timeline: 'Read the canvas, the clips and the texts on the timeline, and the state of the footage analysis.',
   search_footage: 'Search the analyzed footage. Returns moments with an id, the file name, the length, labels, written text, face count and picture score.',
+  describe_footage: 'Read a summary of the analyzed footage: the amount, the most common labels with their number of moments, and the sound files of the project with their tempo.',
+  review_video: 'Measure faults on the timeline: black gaps, poor or repeated pictures, text that is too fast, and more.',
+  suggest_stories: 'Show the user story ideas as cards. The user picks one.',
   propose_plan: 'Give the user a complete plan for new clips. The app adds an accepted plan after the clips that are on the timeline.',
   edit_timeline: 'Change clips and texts that are on the timeline. Later clips move to close or open space. Ids of unchanged clips stay the same.',
 }
@@ -75,9 +90,10 @@ export const TOOLS: ToolSpec[] = (Object.keys(TOOL_INPUTS) as ToolName[]).map(na
   return { name, description: DESCRIPTIONS[name], schema }
 })
 
+const READS = ['read_timeline', 'describe_footage', 'search_footage', 'review_video']
 const ALLOWED: Record<AssistantMode, ReadonlySet<string>> = {
-  ask: new Set(['read_timeline', 'search_footage']),
-  plan: new Set(['read_timeline', 'search_footage', 'propose_plan']),
+  ask: new Set([...READS, 'suggest_stories']),
+  plan: new Set([...READS, 'suggest_stories', 'propose_plan']),
   edit: new Set(Object.keys(TOOL_INPUTS)),
   autopilot: new Set(Object.keys(TOOL_INPUTS)),
 }
@@ -85,6 +101,10 @@ const ALLOWED: Record<AssistantMode, ReadonlySet<string>> = {
 export const momentId = (m: { media_id: string; src_start_us: number }): string => `${shortId(m.media_id)}-${Math.round(m.src_start_us / 1000)}`
 
 const reasonOf = (e: unknown): string => e instanceof Error && e.message ? e.message : typeof e === 'object' ? JSON.stringify(e) : String(e)
+
+function bpmOf({ beats_us }: Music): number | null {
+  return beats_us.length > 1 ? Math.round((60e6 * (beats_us.length - 1)) / (beats_us.at(-1)! - beats_us[0]!)) : null
+}
 
 class Halt extends Error { constructor(readonly code: NoticeCode, readonly detail = '') { super(code) } }
 
@@ -119,11 +139,13 @@ export class Assistant {
         case 'assistant': return row.text.trim() ? [{ kind: 'assistant', id, text: row.text }] : []
         case 'notice': return [{ kind: 'notice', id, code: row.code, detail: row.detail }]
         case 'edit': return [{ kind: 'edit', id, title: row.title, checkpoint_id: row.checkpoint_id, changes: row.changes }]
+        case 'stories': return [{ kind: 'stories', id, stories: row.stories }]
+        case 'review': return [{ kind: 'review', id, issues: row.issues }]
         case 'plan': {
           const saved = this.deps.store.plan(project, row.plan_id)
           if (!saved) return []
           const { plan, scenes, state } = saved
-          return [{ kind: 'plan', id: row.plan_id, title: plan.title, concept: plan.concept, state, scenes,
+          return [{ kind: 'plan', music: row.music ?? null, id: row.plan_id, title: plan.title, concept: plan.concept, state, scenes,
             duration_us: scenes.flatMap(s => s.shots).reduce((n, s) => n + s.duration_us, 0) }]
         }
         default: return []
@@ -280,7 +302,7 @@ export class Assistant {
 
   private async answer(running: NonNullable<Assistant['running']>, call: ToolCall, input: AssistantSend): Promise<{ text: string; is_error: boolean; waits: boolean }> {
     let waits = false
-    const read = call.name === 'read_timeline' || call.name === 'search_footage'
+    const read = READS.includes(call.name) || call.name === 'suggest_stories'
     const result = await this.deps.track(`assistant_${call.name}`, call.input, read, async () => {
       try {
         if (!Object.hasOwn(TOOL_INPUTS, call.name)) throw new EditRefused(`There is no tool "${call.name}".`)
@@ -312,37 +334,52 @@ export class Assistant {
       case 'search_footage': {
         const q = args as z.infer<typeof TOOL_INPUTS['search_footage']>
         const library = this.needLibrary()
-        const found = await library.search({ text: q.query, orientation: q.orientation, usable_only: q.usable_only }, q.limit)
-        return done({ total: found.total, moments: found.moments.map(m => ({
-          id: momentId(m), file: m.label, kind: m.kind === 'Image' ? 'photo' : 'video', length_s: Math.round((m.src_end_us - m.src_start_us) / 10_000) / 100,
+        const found = await library.search({ text: q.query, orientation: q.orientation, usable_only: q.usable_only, hide_similar: q.hide_similar }, q.limit)
+        const names = new Map(found.moments.map(m => [`${m.media_id}:${m.src_start_us}`, momentId(m)]))
+        return done({ total: found.total, hidden_similar: found.hidden_similar, moments: found.moments.map(m => ({
+          id: momentId(m), ...(m.similar_to ? { similar_to: names.get(m.similar_to) } : {}), file: m.label, kind: m.kind === 'Image' ? 'photo' : 'video', length_s: Math.round((m.src_end_us - m.src_start_us) / 10_000) / 100,
           labels: m.tags.slice(0, 8), text: m.text.slice(0, 4).map(t => t.slice(0, 80)), faces: m.faces, score: m.quality === null ? null : Math.round(m.quality * 100) / 100,
         })) })
       }
+      case 'describe_footage': return done(await this.describeFootage())
+      case 'review_video': return done({ issues: this.reviewForModel() })
+      case 'suggest_stories': {
+        const { stories } = args as { stories: Story[] }
+        const sources = await this.sources()
+        this.assertSameProject(running.project)
+        store.add(running.project, { kind: 'stories', stories: stories.map(({ moments, ...story }): StoryView => ({ ...story, stills: moments.map(ref => {
+          const m = sources.moment(ref)
+          if (!m) throw new EditRefused(`No moment has the id "${ref}". Use an id from search_footage.`)
+          return { media_id: m.media_id, src_keyframe_us: Math.round((m.src_start_us + m.src_end_us) / 2) }
+        }) })) })
+        return done({ status: 'The user sees the ideas and picks one. Stop here.' }, true)
+      }
       case 'propose_plan': {
         const plan = args as CreativePlan
-        const moments = await this.moments()
+        const sources = await this.sources(plan.music ? [plan.music.music] : [])
         this.assertSameProject(running.project)
         const id = randomUUID()
-        store.addPlan(running.project, id, plan, editor.previewPlan(plan, moments))
-        store.add(running.project, { kind: 'plan', plan_id: id })
+        store.addPlan(running.project, id, plan, editor.previewPlan(plan, sources))
+        const music = plan.music && sources.music(plan.music.music)
+        store.add(running.project, { kind: 'plan', plan_id: id, music: music ? { label: music.label, bpm: bpmOf(music), on_beat: plan.music!.cut_to_beat && music.beats_us.length > 0 } : null })
         if (input.mode !== 'autopilot') return done({ status: 'The user sees the plan and decides. Stop here.' }, true)
         running.abort.signal.throwIfAborted()
-        return done({ status: 'applied', changes: this.apply(running.project, id, plan, moments), timeline: editor.getTimeline() })
+        return done({ status: 'applied', changes: this.apply(running.project, id, plan, sources), timeline: editor.getTimeline(), review: this.reviewForModel() })
       }
       case 'edit_timeline': {
         const { title, commands } = args as z.infer<typeof TOOL_INPUTS['edit_timeline']>
-        const moments = await this.moments()
+        const sources = await this.sources(commands.flatMap(c => c.op === 'set_music' ? [c.music] : []), commands.some(c => c.op === 'cut_to_beat'))
         this.assertSameProject(running.project)
         running.abort.signal.throwIfAborted()
-        const { checkpoint_id, changes } = editor.executeCommands(title, commands, moments, { allowProtected: input.allow_protected })
+        const { checkpoint_id, changes } = editor.executeCommands(title, commands, sources, { allowProtected: input.allow_protected })
         store.add(running.project, { kind: 'edit', title, checkpoint_id, changes })
-        return done({ changes, timeline: editor.getTimeline() })
+        return done({ changes, timeline: editor.getTimeline(), review: this.reviewForModel() })
       }
     }
   }
 
-  private apply(project: string, id: string, plan: CreativePlan, moments: MomentLookup) {
-    const { checkpoint_id, changes } = this.deps.editor.applyPlan(plan, moments)
+  private apply(project: string, id: string, plan: CreativePlan, sources: Sources) {
+    const { checkpoint_id, changes } = this.deps.editor.applyPlan(plan, sources)
     this.deps.store.setPlanState(id, 'applied')
     this.deps.store.add(project, { kind: 'edit', title: plan.title, checkpoint_id, changes })
     return changes
@@ -358,11 +395,12 @@ export class Assistant {
       this.deps.store.setPlanState(String(id), 'declined')
       this.deps.store.add(project, { kind: 'event', text: `[The user declined the plan "${saved.plan.title}".]` })
     } else {
-      const moments = await this.moments()
+      const music = saved.plan.music?.music
+      const sources = await this.sources(music ? [music] : [])
       this.assertIdle()
       if (this.deps.project() !== project || this.deps.store.plan(project, String(id))?.state !== 'proposed') throw new Error('This plan has no open decision.')
       const answer = await this.deps.track('assistant_apply_plan', { title: saved.plan.title }, false, async () => {
-        const changes = this.apply(project, String(id), saved.plan, moments)
+        const changes = this.apply(project, String(id), saved.plan, sources)
         return { content: [{ type: 'text' as const, text: JSON.stringify(changes) }] }
       })
       if (answer.isError) throw new Error(answer.content.map(c => c.text).join('\n'))
@@ -379,10 +417,56 @@ export class Assistant {
     return library
   }
 
-  private async moments(): Promise<MomentLookup> {
-    const all = await this.needLibrary().search({ text: '', orientation: 'any', usable_only: false }, Number.MAX_SAFE_INTEGER)
+  /** The user asks for a check. It uses no AI service. */
+  review(): AssistantState {
+    const project = this.openProject()
+    this.assertIdle()
+    this.deps.store.add(project, { kind: 'review', issues: this.issues() })
+    this.changed()
+    return this.state()
+  }
+
+  private issues(): ReviewIssue[] { return reviewTimeline(this.deps.editor.getProject(), id => this.deps.library()?.segments(id) ?? []) }
+
+  private reviewForModel() {
+    return this.issues().slice(0, MOST_ISSUES).map(i => ({ at_s: Math.round(i.at_us / 10_000) / 100, ...(i.layer_id ? { id: shortId(i.layer_id) } : {}), fault: meaningOf(i) }))
+  }
+
+  private async describeFootage() {
+    const library = this.needLibrary()
+    const { moments } = await library.search({ text: '', orientation: 'any', usable_only: true, hide_similar: false }, Number.MAX_SAFE_INTEGER)
+    const labels = new Map<string, number>()
+    for (const m of moments) for (const tag of m.tags) labels.set(tag, (labels.get(tag) ?? 0) + 1)
+    const sources = await this.sources(library.music().slice(0, MOST_MUSIC_FILES).map(m => m.id))
+    const status = library.status()
+    return {
+      files: status.total, analyzed: status.analyzed, usable_moments: moments.length,
+      length_s: Math.round(moments.reduce((n, m) => n + m.src_end_us - m.src_start_us, 0) / 1e6),
+      with_faces: moments.filter(m => m.faces > 0).length,
+      labels: Object.fromEntries([...labels].sort((a, b) => b[1] - a[1]).slice(0, MOST_LABELS)),
+      music: library.music().slice(0, MOST_MUSIC_FILES).flatMap(item => {
+        const m = sources.music(item.id)
+        return m ? [{ id: shortId(m.media_id), file: m.label, length_s: Math.round(m.length_us / 1e6), bpm: bpmOf(m) }] : []
+      }),
+    }
+  }
+
+  /** What the ids of a plan or a command mean now. `onTimeline` adds the music that is in use. */
+  private async sources(music: readonly string[] = [], onTimeline = false): Promise<Sources> {
+    const all = await this.needLibrary().search({ text: '', orientation: 'any', usable_only: false, hide_similar: false }, Number.MAX_SAFE_INTEGER)
     const byId = new Map<string, Moment>(all.moments.map(m => [momentId(m), m]))
-    return id => byId.get(id)
+    const library = this.needLibrary()
+    const project = this.deps.editor.getProject()
+    const used = onTimeline ? project.compositions[project.root_id]!.tracks.flatMap(t => t.layers).flatMap(l => l.params.kind === 'Audio' && l.params.role === 'music' ? [l.params.media] : []) : []
+    const files = new Map<string, Music>()
+    for (const ref of new Set([...music, ...used])) {
+      const item = library.music().find(m => m.id === ref || shortId(m.id) === ref) ?? (used.includes(ref) ? project.media_pool[ref] : undefined)
+      if (!item) continue
+      const { beats_us } = await library.beats(item.id)
+      const found = { media_id: item.id, label: item.label ?? item.path_abs.split(/[\\/]/).at(-1) ?? '', length_us: item.metadata.duration_us ?? 0, beats_us }
+      files.set(ref, found).set(item.id, found)
+    }
+    return { moment: id => byId.get(id), music: id => files.get(id) }
   }
 
   close(): void {

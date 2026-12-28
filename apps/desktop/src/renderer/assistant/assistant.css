@@ -23,7 +23,17 @@
 .assistant-scene li strong { font-weight: 500; }
 .assistant-still { flex: none; width: calc(56 * var(--ui-px)); height: calc(56 * var(--ui-px)); border-radius: calc(4 * var(--ui-px)); overflow: hidden; background: var(--background); }
 .assistant-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.assistant-plan-actions { display: flex; gap: calc(6 * var(--ui-px)); padding-top: calc(4 * var(--ui-px)); }
+.assistant-stories { display: flex; flex-direction: column; gap: calc(10 * var(--ui-px)); }
+.assistant-story-stills { display: flex; gap: calc(3 * var(--ui-px)); height: calc(64 * var(--ui-px)); border-radius: calc(5 * var(--ui-px)); overflow: hidden; }
+.assistant-story-stills > span { flex: 1; min-width: 0; background: var(--background); }
+.assistant-story-stills img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.assistant-story-hook { color: var(--muted-foreground); font-size: var(--font-size-caption); }
+.assistant-plan-music, .assistant-review-good { display: flex; align-items: center; gap: calc(6 * var(--ui-px)); }
+.assistant-review { display: flex; flex-direction: column; gap: calc(10 * var(--ui-px)); margin: 0; padding: 0; list-style: none; }
+.assistant-review li { display: flex; flex-direction: column; gap: calc(4 * var(--ui-px)); }
+.assistant-review-times { display: flex; flex-wrap: wrap; gap: calc(4 * var(--ui-px)); }
+.agent-activity-panel .assistant-review-times button { padding: calc(2 * var(--ui-px)) calc(7 * var(--ui-px)); border: 1px solid var(--border); border-radius: calc(5 * var(--ui-px)); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }
+.assistant-plan-actions { align-items: center; display: flex; gap: calc(6 * var(--ui-px)); padding-top: calc(4 * var(--ui-px)); }
 .assistant-edit { display: flex; align-items: center; gap: calc(8 * var(--ui-px)); padding: calc(6 * var(--ui-px)) calc(6 * var(--ui-px)) calc(6 * var(--ui-px)) calc(11 * var(--ui-px)); border: 1px solid var(--border); border-radius: calc(8 * var(--ui-px)); }
 .assistant-edit > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .assistant-edit strong { font-weight: 500; }

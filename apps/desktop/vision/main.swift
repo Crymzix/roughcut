@@ -10,6 +10,8 @@ struct Picture: Encodable {
   var faces = 0
   var score: Float?
   var utility = false
+  /// A unit vector of 768 numbers, one signed byte each, in base64. Near pictures have near vectors.
+  var print: String?
   var error: String?
 }
 struct Question: Decodable { let terms: [String]; let labels: [String] }
@@ -22,7 +24,9 @@ func look(_ path: String) -> Picture {
   let text = VNRecognizeTextRequest()
   text.recognitionLevel = .accurate
   text.automaticallyDetectsLanguage = true
-  var requests: [VNRequest] = [classify, faces, text]
+  let print = VNGenerateImageFeaturePrintRequest()
+  if #available(macOS 14.0, *) { print.revision = VNGenerateImageFeaturePrintRequestRevision2 }
+  var requests: [VNRequest] = [classify, faces, text, print]
   var aesthetics: VNRequest?
   if #available(macOS 15.0, *) {
     let request = VNCalculateImageAestheticsScoresRequest()
@@ -35,6 +39,9 @@ func look(_ path: String) -> Picture {
       .filter { $0.confidence >= 0.2 }
       .sorted { $0.confidence > $1.confidence }.prefix(24)
       .map { Label(name: $0.identifier.replacingOccurrences(of: "_", with: " "), confidence: $0.confidence) }
+    if #available(macOS 14.0, *), let found = print.results?.first {
+      out.print = found.data.withUnsafeBytes { Data($0.bindMemory(to: Float.self).map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * 508).rounded())))) }) }.base64EncodedString()
+    }
     out.faces = faces.results?.count ?? 0
     out.text = (text.results ?? []).compactMap { $0.topCandidates(1).first }
       .filter { $0.confidence >= 0.5 && $0.string.count > 1 }.prefix(20).map { $0.string }

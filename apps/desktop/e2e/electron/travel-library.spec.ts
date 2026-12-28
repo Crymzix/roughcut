@@ -98,6 +98,12 @@ test('footage analysis survives a crash, answers searches, places a moment, and 
       mkdirSync(process.env.TRAVEL_SHOTS_DIR, { recursive: true })
       await page.screenshot({ path: path.join(process.env.TRAVEL_SHOTS_DIR, 'library.png') })
     }
+    const similar = page.getByRole('checkbox', { name: 'Hide similar shots' })
+    await similar.check()
+    await expect(moments, 'one slow pan is one view').toHaveCount(1)
+    await expect(page.getByText('2 similar hidden')).toBeVisible()
+    await similar.uncheck()
+    await expect(moments).toHaveCount(3)
     const second = (await find('sky')).moments[1]!
     await moments.nth(1).getByRole('button').click()
     await expect.poll(async () => (await rootSummary<Root>(page)).tracks.flatMap(t => t.layers).filter(l => l.params.kind === 'VideoClip')).toHaveLength(1)

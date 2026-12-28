@@ -840,6 +840,7 @@ export async function addMediaLayer(
 export const assistantState = (): Promise<AssistantState> => invoke<AssistantState>("assistant_state");
 export const assistantSend = (input: AssistantSend): Promise<AssistantState> => invoke<AssistantState>("assistant_send", { input });
 export const assistantStop = (): Promise<AssistantState> => invoke<AssistantState>("assistant_stop");
+export const assistantReview = (): Promise<AssistantState> => invoke<AssistantState>("assistant_review");
 export const assistantNewChat = (): Promise<AssistantState> => invoke<AssistantState>("assistant_new_chat");
 export const assistantDecide = (id: string, action: "apply" | "decline"): Promise<AssistantState> =>
   invoke<AssistantState>("assistant_decide", { id, action });

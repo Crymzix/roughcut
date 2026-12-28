@@ -8,6 +8,7 @@ const Picture = z.object({
   faces: z.number().int(),
   score: z.number().nullish(),
   utility: z.boolean(),
+  print: z.string().max(4096).nullish(),
   error: z.string().nullish(),
 })
 export type Picture = z.infer<typeof Picture>

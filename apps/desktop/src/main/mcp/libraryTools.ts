@@ -11,7 +11,7 @@ export async function runLibraryTool(library: FootageLibrary | undefined, name: 
   const p = mcpDef(name).parseDedicated!(args)
   if (!library) return toolErrorResult({ code: 'invalid_request', message: 'The footage library is not available: its database cannot open. The app log has the reason.' })
   const answer = name === 'search_footage'
-    ? await library.search({ text: p.query as string, orientation: p.orientation as LibraryOrientation, usable_only: p.usable_only as boolean }, p.limit as number)
+    ? await library.search({ text: p.query as string, orientation: p.orientation as LibraryOrientation, usable_only: p.usable_only as boolean, hide_similar: false }, p.limit as number)
     : p.action === 'start' ? library.analyze() : p.action === 'cancel' ? library.cancel() : library.status()
   return toolRecord(answer as unknown as Record<string, unknown>) as unknown as ServerResult
 }

@@ -1,9 +1,11 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
+import type { Beats } from './beats'
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
 
-export const ANALYSIS_VERSION = 1
+export const ANALYSIS_VERSION = 2
 export const MAX_ATTEMPTS = 3
+const BEATS_VERSION = 1
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export interface Job { hash: string; state: JobState; attempts: number; error: string | null }
@@ -13,6 +15,8 @@ export interface Segment {
   brightness: number | null; motion: number | null; sharpness: number | null
   flags: string[]; tags: Tag[]; text: string[]; faces: number
   quality: number | null; utility: boolean
+  /** The picture as a vector, from `vision/main.swift`; null when the helper is not available. */
+  print: string | null
 }
 export interface StoredSegment extends Segment { id: number; hash: string }
 
@@ -28,7 +32,7 @@ const MIGRATIONS = [`
     attempts INTEGER NOT NULL DEFAULT 0, error TEXT, seq INTEGER NOT NULL,
     PRIMARY KEY (hash, version)
   );
-`]
+`, `CREATE TABLE music (hash TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (hash, version))`]
 
 /** Analysis results and the job queue, keyed by file content, so every project
  *  that holds the same file shares one analysis. */
@@ -109,6 +113,14 @@ export class LibraryStore {
       AND hash IN (SELECT value FROM json_each(?)) ORDER BY id`)
       .all(ANALYSIS_VERSION, JSON.stringify(hashes)) as Array<{ id: number; hash: string; body: string }>
     return rows.map(row => ({ ...JSON.parse(row.body) as Segment, id: row.id, hash: row.hash }))
+  }
+
+  beats(hash: string): Beats | null {
+    const row = this.db.prepare('SELECT body FROM music WHERE hash = ? AND version = ?').get(hash, BEATS_VERSION) as { body: string } | undefined
+    return row ? JSON.parse(row.body) as Beats : null
+  }
+  setBeats(hash: string, beats: Beats): void {
+    this.db.prepare('INSERT OR REPLACE INTO music (hash, version, body) VALUES (?, ?, ?)').run(hash, BEATS_VERSION, JSON.stringify(beats))
   }
 
   /** Segment ids whose tags or picture text hold `term`, with word stems. */

@@ -8,6 +8,8 @@ export interface LibraryQuery {
   orientation: LibraryOrientation
   /** Leave out black and low-quality moments. A still tripod shot stays. */
   usable_only: boolean
+  /** Show one of the moments that look almost the same. */
+  hide_similar: boolean
 }
 
 export interface LibraryMoment {
@@ -24,11 +26,13 @@ export interface LibraryMoment {
   quality: number | null
   flags: string[]
   score: number
+  /** The best moment with almost the same picture, as `media_id:src_start_us`; null for that one itself. */
+  similar_to: string | null
   /** What the query matched: a tag, a word in the picture, or the file name. */
   matched: string[]
 }
 
-export interface LibrarySearchResult { total: number; moments: LibraryMoment[] }
+export interface LibrarySearchResult { total: number; hidden_similar: number; moments: LibraryMoment[] }
 
 export interface LibraryStatus {
   /** Video and image items of the open project. */

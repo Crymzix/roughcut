@@ -2050,6 +2050,7 @@ void app.whenReady().then(async () => {
         case 'assistant_state': return assistant.state()
         case 'assistant_send': return assistant.start(args.input)
         case 'assistant_stop': return assistant.stop()
+        case 'assistant_review': return assistant.review()
         case 'assistant_new_chat': return assistant.newChat()
         case 'assistant_decide': return assistant.decide(args.id, args.action)
         case 'assistant_configure': return assistant.configure(args.settings)

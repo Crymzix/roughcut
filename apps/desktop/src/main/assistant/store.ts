@@ -1,9 +1,11 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
-import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PlanSceneView, type PlanState } from '../../shared/assistant'
-import type { Provenance } from './adapter'
+import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PlanSceneView, type PlanState, type ReviewIssue, type StoryView } from '../../shared/assistant'
+import type { ClipOrder, Provenance } from './adapter'
 import type { Turn } from './providers'
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+
+export type PlanMusic = { label: string; bpm: number | null; on_beat: boolean }
 
 /** One row of a chat. The model reads only the first four kinds; it never reads an edited row, so the order and text stay fixed. */
 export type ChatRow =
@@ -12,11 +14,15 @@ export type ChatRow =
   | { kind: 'event'; text: string }
   | { kind: 'notice'; code: NoticeCode; detail: string }
   | { kind: 'edit'; title: string; checkpoint_id: string; changes: EditChanges }
-  | { kind: 'plan'; plan_id: string }
+  | { kind: 'plan'; plan_id: string; music: PlanMusic | null }
+  | { kind: 'stories'; stories: StoryView[] }
+  | { kind: 'review'; issues: ReviewIssue[] }
 
 export const DEFAULT_SETTINGS: AssistantSettings = {
   provider: 'anthropic', model: 'claude-opus-5-6', url: '', input_price: null, output_price: null, message_limit_usd: 1, month_limit_usd: 10,
 }
+
+const MAX_ORDERS = 12
 
 const SCHEMA = `
   CREATE TABLE rows (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, body TEXT NOT NULL);
@@ -82,6 +88,12 @@ export class AssistantStore implements Provenance {
   remember(layers: Array<{ id: string; fingerprint: string }>): void {
     const add = this.db.prepare('INSERT OR IGNORE INTO made (layer, fingerprint) VALUES (?, ?)')
     for (const l of layers) add.run(l.id, l.fingerprint)
+  }
+
+  orders(project: string): ClipOrder[] { return this.fact<ClipOrder[]>(`orders:${project}`) ?? [] }
+  rememberOrder(project: string, order: ClipOrder): void {
+    const same = JSON.stringify(order)
+    this.setFact(`orders:${project}`, [order, ...this.orders(project).filter(o => JSON.stringify(o) !== same)].slice(0, MAX_ORDERS))
   }
 
   settings(): AssistantSettings {
