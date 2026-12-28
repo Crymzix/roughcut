@@ -6,7 +6,7 @@ import { validateProjectName } from '../../shared/newProject'
 const PICTURES = new Set([...VIDEO_EXTENSIONS, ...PHOTO_EXTENSIONS])
 const SOUNDS = new Set(SOUND_EXTENSIONS)
 /** Media that the preview cannot draw. The app names these files instead of a silent loss. */
-const UNSUPPORTED = new Set(['heic', 'heif', 'avif', 'tif', 'tiff', 'dng', 'cr2', 'cr3', 'arw', 'nef', 'raf', 'braw', 'r3d'])
+const UNSUPPORTED = new Set(['avif', 'tif', 'tiff', 'dng', 'cr2', 'cr3', 'arw', 'nef', 'raf', 'braw', 'r3d'])
 const MOST_FILES = 2000
 const DEEPEST = 8
 /** Folder names that say nothing about the footage. */

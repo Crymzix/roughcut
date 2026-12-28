@@ -3,7 +3,7 @@ import type { MediaItem } from './model'
 
 /** Resume the durable half of imports interrupted between probe, hash and copy:
  * an item still provisional is hashed when its file is there, and an item
- * outside the project folder is copied in. Work is sequential; a large reopen
+ * outside the project folder is copied in, unless it is a linked original. Work is sequential; a large reopen
  * cannot fan out hash readers. */
 export async function recoverInterruptedImports(
   deps: MediaImportDeps,
@@ -16,7 +16,7 @@ export async function recoverInterruptedImports(
   if (!dir) return
   const assertCurrent = captureImportSession(deps)
   const items = Object.values(deps.actor.snapshot().media_pool)
-    .filter(item => item.file_hash_blake3.startsWith('pending-') || item.path_rel === null)
+    .filter(item => item.file_hash_blake3.startsWith('pending-') || (item.path_rel === null && !item.linked))
   for (const item of items) {
     assertCurrent()
     try {
@@ -36,7 +36,7 @@ export async function recoverInterruptedImports(
       }
       // A producer may have completed the copy while the hash was running.
       current = deps.actor.snapshot().media_pool[item.id]
-      if (current?.path_rel === null) {
+      if (current?.path_rel === null && !current.linked) {
         if (holds && !(await holds(current))) continue
         assertCurrent()
         await deps.enqueueWorkspaceCopy(item.id, current.path_abs)

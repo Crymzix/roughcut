@@ -545,6 +545,16 @@ describe('app-settings store', () => {
     expect(reader.get().build_quick_proxies_on_import).toBe(false)
   })
 
+  it('copies originals until the user chooses to link them, and keeps that choice', () => {
+    expect(store().get().link_originals).toBe(false)
+    expect(store({ [PATH]: '{ "link_originals": "yes" }' }).get().link_originals).toBe(false)
+    const { fs } = memFs()
+    createAppSettingsStore({ fs, path: PATH, dir: DIR }).apply({ link_originals: true })
+    const reader = createAppSettingsStore({ fs, path: PATH, dir: DIR })
+    reader.apply({ display_mode: 'AllTracks' })
+    expect(reader.get().link_originals).toBe(true)
+  })
+
   it('defaults when no file', () => {
     expect(store().get()).toEqual(APP_SETTINGS_DEFAULTS)
   })

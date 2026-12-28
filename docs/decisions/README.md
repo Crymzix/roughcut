@@ -51,4 +51,7 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Continue a job after a restart only when its project opens | The app must not change a project that the user did not open. |
 | Turn captions off at the start | The words come from a model and can be wrong, so the user asks for them. |
 | Let a temporary preview read the 720p copy | The full-size copy of one 4K clip took three minutes. An export of the user still waits for it. |
-| Copy files into the project, also for the automatic video | The upstream import works this way. A link to the original needs a change of upstream code. |
+| Copy files into the project by default, and link originals only when the user turns that on | A copy travels with the project. A link saves disk space for footage on an external drive. |
+| Mark a linked original with an optional field of the media item | The upstream format already holds a file outside the folder, but it copies that file at the next open. The mark stops the copy. An optional field needs no new format version. |
+| Copy each file that an agent imports, also when the user links originals | An agent often imports a temporary file, and a link to it would break. |
+| Convert a HEIC photo to an upright JPEG with `sips` | Each Mac has it, and the preview, the exporter and the analysis read JPEG already. |

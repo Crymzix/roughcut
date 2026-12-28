@@ -491,6 +491,7 @@ const enUS = {
     invalid_preset: "That canvas size or frame rate isn't valid — pick another.",
     create_failed: "Couldn't create the project: {{detail}}",
     collects_hint: "Media, Motifs and fonts you use are copied into this folder, so the project opens anywhere you take it.",
+    collects_hint_linked: "Motifs and fonts you use are copied into this folder. Media you import stays where it is, so the project needs its drive.",
   },
   project: {
     canvas: "{{width}}×{{height}} · {{fps}}",
@@ -1669,7 +1670,7 @@ const enUS = {
     unsupported_hint: "The current preview engine cannot read this media. Switch decode engines in Settings or use an available proxy.",
     importing_cancel_hint: "Cancel copy and keep the original reference",
     missing: "Missing",
-    missing_hint: "Source file not found: {{path}}",
+    missing_hint: "Source file not found: {{path}}. Connect its drive, or import the file again from its new place.",
     changed: "Changed",
     changed_hint: "{{path}} was changed outside {{brand}} and no longer holds this media. Import the original file again to restore it.",
     proxy_pending: "Preparing…",
@@ -2643,7 +2644,7 @@ const enUS = {
       renderer_unavailable: "The app window that renders the export closed or wasn't ready, so the export stopped.",
       encoder_failed: "The encoder failed while exporting.",
       motif_frame_failed: "A Motif couldn't render a frame during the export.",
-      media_unavailable: "{{labels}} is missing or changed on disk, so nothing was exported. Relink or re-import it, then export again.",
+      media_unavailable: "{{labels}} is missing or changed on disk, so nothing was exported. Connect its drive or import the original file again, then export again.",
       destination_refused: "The export can't be saved to {{path}}. Choose another folder or a shorter name.",
       disk_full: "There isn't enough disk space to finish the export. Free some space or export to another disk.",
       resource_busy: "Other processing was using the memory this export needs.",
@@ -3113,6 +3114,9 @@ const enUS = {
     build_quick_proxies_on_import: "Build 720p proxies on import",
     build_quick_proxies_on_import_hint:
       "Turn off if this machine plays the originals smoothly: a clip that exports from the original (Decode: “Original, proxy for preview”) then gets its 720p proxy only when “Prefer proxies for preview” is on or its Preview source is Proxy. Applies to all projects.",
+    link_originals: "Link imported files, do not copy them",
+    link_originals_hint:
+      "Saves disk space: a new import stays where it is, for example on an external drive. {{brand}} never changes it. The project needs that drive to play and export. HEIC photos still get a JPEG copy in the project folder. Projects you already have do not change.",
     prebake_motifs: "Pre-bake all motif content",
     prebake_motifs_hint:
       "Bake every motif frame the timeline uses in the background.",

@@ -191,6 +191,15 @@ async function unavailableMedia(h: TsActorHost, settings: ExportSettings, range:
   };
 }
 
+/** Whether `file` is an original that the project reads from outside its folder. */
+async function isLinkedOriginal(h: TsActorHost, file: string): Promise<boolean> {
+  const key = (p: string) => fs.stat(p, { bigint: true }).then(s => s.ino === 0n ? path.resolve(p) : `${s.dev}:${s.ino}`, () => null);
+  const target = await key(file);
+  if (target === null) return false;
+  const outside = Object.values(h.actor.snapshot().media_pool).filter(m => m.path_rel === null);
+  return (await Promise.all(outside.map(m => key(m.path_abs)))).includes(target);
+}
+
 /** Whether the export of `range` draws anything: any leaf it reaches but an
  *  Audio layer (a clip, a still, text, a colour, a Motif). A video export
  *  that draws nothing would be black from end to end. */
@@ -559,6 +568,7 @@ export class ExportJobs {
     if (path.extname(destination).toLowerCase() !== `.${resolved.extension}`) throw new ExportValidationError(`output_path must end in .${resolved.extension}, the extension these settings write (get_export_options reports it); got ${path.basename(destination)}`);
     const nameIssue = exportNameIssue(path.basename(destination), policy);
     if (nameIssue) throw new ExportValidationError(nameIssue);
+    if (policy === 'overwrite' && await isLinkedOriginal(h, destination)) throw new ExportValidationError(`${path.basename(destination)} is an original file that this project links; choose another file name`);
     if (policy === 'fail' && await exportPathExists(destination)) throw new ExportJobError('output_conflict', `${destination} already exists and on_conflict is fail; nothing is overwritten`, { path: destination });
     return { resolved, destination, allow10 };
   }

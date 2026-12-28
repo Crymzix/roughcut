@@ -51,7 +51,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       const answer = host.actor.mcpCall('update_composition', JSON.stringify({ patch }))
       if (!answer.ok) throw new Error(answer.error.message)
     },
-    importFile: async file => (await host.mediaImporter.ensureImported(file)).mediaId,
+    importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: true })).mediaId,
     measure: async (item, signal) => {
       const { path_abs, metadata, decode_route: r } = await withSmallCopy(item, () => host.openedProject() ? host.actor.snapshot().media_pool : null, signal)
       const small = r.route === 'bypass' ? null : r.quick_proxy

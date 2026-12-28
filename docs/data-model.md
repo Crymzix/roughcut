@@ -185,7 +185,8 @@ segment a name Windows, macOS and Linux accept (`src/shared/projectPath.ts`,
 Rust `state/project_path.rs`), e.g. `Media/sub/clip.mp4`. It is authoritative.
 `project.wcpr` holds no absolute path for a file inside the folder: the disk
 form (`state/projectFile.ts`) keeps `path_abs` only for external media
-(`path_rel === null`, an import copy still pending) and drops the derivative
+(`path_rel === null`: an import copy still pending, or an original the user
+linked, marked by the optional `linked: true`, which no open copies in) and drops the derivative
 paths and the route's readiness slots. On load `mediaAtFolder` sets `path_abs =
 toNative(folder, path_rel)` (`state/projectPathNative.ts`, the only conversion
 to an OS path), so a moved or copied folder keeps its references on any OS, and

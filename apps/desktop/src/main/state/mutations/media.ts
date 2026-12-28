@@ -116,8 +116,10 @@ export function applySetMediaDerivatives(pool: Record<string, MediaItem>, id: Uu
 export function applySetMediaWorkspacePaths(pool: Record<string, MediaItem>, id: Uuid, paths: WorkspacePaths): Record<string, MediaItem> {
   const item = pool[id]
   if (!item) throw new CommandFailure({ error: 'MediaNotFound', media: id })
-  return { ...pool, [id]: { ...item, path_abs: paths.path_abs, path_rel: paths.path_rel,
-    file_hash_blake3: paths.file_hash_blake3, file_size: paths.file_size, file_mtime: paths.file_mtime } }
+  const next: MediaItem = { ...item, path_abs: paths.path_abs, path_rel: paths.path_rel,
+    file_hash_blake3: paths.file_hash_blake3, file_size: paths.file_size, file_mtime: paths.file_mtime }
+  if (paths.path_rel !== null) delete next.linked
+  return { ...pool, [id]: next }
 }
 
 /** rebase_media — the pool of the project now in `projectDir` (Save As):

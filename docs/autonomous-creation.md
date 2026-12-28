@@ -59,8 +59,8 @@ A style changes the usual shot length, the difference between shots, the opening
 
 - **Captions need the speech model** from Settings. A phrase that a cut divides gets its words by their share of the time, so a word can be early or late.
 - **The subject finder can fail.** In one of 22 real shots, the vertical crop lost a diver at the edge of the picture.
-- **HEIC photos do not work** in this app. They are in the list of files that the app did not use.
-- **An import copies the files** into the project folder.
+- **HEIC photos work on a Mac only.** The app makes an upright JPEG copy in the project folder. A photo that macOS cannot decode is in the list of files that the app did not use.
+- **An import copies the files** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file must stay where it is, and its drive must be connected.
 - **The score of a version** compares versions of one project. It is not a grade of the art.
 
-Not built: stabilization, color looks, speed changes, dissolves, sound that starts before or after its picture, titles, the colors of a reference video, a watch of the draft by a video model without a click, and import without a copy. [roadmap.md](roadmap.md) has the order.
+Not built: stabilization, color looks, speed changes, dissolves, sound that starts before or after its picture, titles, the colors of a reference video, and a watch of the draft by a video model without a click. [roadmap.md](roadmap.md) has the order.

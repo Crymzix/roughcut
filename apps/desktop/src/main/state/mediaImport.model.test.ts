@@ -37,7 +37,7 @@ const op: fc.Arbitrary<Op> = fc.oneof(
 /** A project host over a file system it shares with the test: the probe and
  *  the hash read the files as they are, and the workspace copy, queued until a
  *  `copy` op runs it, writes one and reports through the real write-back. */
-function host(workspace: boolean) {
+function host(workspace: boolean, link = false) {
   const files = new Map<string, File>()
   let clock = 1, ids = 0, copies = 0
   const queued: { mediaId: string; source: string }[] = []
@@ -65,6 +65,7 @@ function host(workspace: boolean) {
     enqueueDerivatives: async () => {},
     enqueueWorkspaceCopy: async (mediaId, source) => { queued.push({ mediaId, source }) },
     workspaceDir: () => (workspace ? PROJECT : null),
+    linkOriginals: () => link,
     statPath: (p) => (files.has(p) ? { kind: 'file', readable: true } : p === `${PROJECT}/Media` && workspace ? { kind: 'directory', readable: true } : null),
     fileKey: (p) => (files.has(p) || p === `${PROJECT}/Media` ? p : null),
     platform: 'linux',
@@ -94,7 +95,7 @@ function host(workspace: boolean) {
       }
       const source = files.get(o.path)
       if (!source) return
-      const { mediaId } = await importer.ensureImported(o.path)
+      const { mediaId } = await importer.ensureImported(o.path, { mayLink: true })
       const item = actor.snapshot().media_pool[mediaId]
       expect(item.file_hash_blake3, `${mediaId} records the source's bytes`).toBe(source.content)
       expect(files.get(item.path_abs)?.content, `${mediaId}'s file ${item.path_abs} holds the source's bytes`).toBe(source.content)
@@ -102,6 +103,7 @@ function host(workspace: boolean) {
     /** No item's real hash ever changes: its layers, derivatives and cached
      *  answers all name those bytes. */
     checkSettled(): void {
+      if (link) expect(queued, 'a linked original is never copied').toEqual([])
       for (const m of Object.values(actor.snapshot().media_pool)) {
         if (m.file_hash_blake3.startsWith('pending-')) continue
         expect(m.file_hash_blake3, `${m.id} keeps the bytes it was settled with`).toBe(settled.get(m.id) ?? m.file_hash_blake3)
@@ -115,6 +117,13 @@ describe('ensureImported against a model file system', () => {
   it.each([true, false])('answers an item whose own file holds the source bytes (workspace: %s)', async (workspace) => {
     await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 14 }), async (ops) => {
       const h = host(workspace)
+      for (const o of ops) { await h.run(o); h.checkSettled() }
+    }), { seed: PBT_SEED, numRuns: PBT_RUNS })
+  })
+
+  it('answers a linked item whose own file holds the source bytes, and copies nothing', async () => {
+    await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 14 }), async (ops) => {
+      const h = host(true, true)
       for (const o of ops) { await h.run(o); h.checkSettled() }
     }), { seed: PBT_SEED, numRuns: PBT_RUNS })
   })

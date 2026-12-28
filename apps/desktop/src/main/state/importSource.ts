@@ -126,6 +126,13 @@ export function mediaFolderPath(
   }
 }
 
+/** Whether `file` lies in `folder` or below it. */
+export function isWithin(folder: string, file: string, platform: NodeJS.Platform): boolean {
+  const lib = pathLib(platform)
+  const rel = lib.relative(folder, file)
+  return rel !== '..' && !rel.startsWith(`..${lib.sep}`) && !lib.isAbsolute(rel)
+}
+
 /** `source` as an absolute path: a relative one is read from the project
  *  folder. Null when it is relative and no project is open. A Windows path
  *  counts as absolute on every host: no one means `C:/clip.mp4` relative to a

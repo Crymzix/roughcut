@@ -7,7 +7,8 @@ import { parseProjectPath, type ProjectPath } from '../../shared/projectPath'
 import { McpArgError, mapCommandError } from './mcp-commands'
 import type { ImportTrace } from '../importDiagnostics'
 import { hasFailedDerivative } from './derivative-jobs'
-import { absoluteSource, mediaFolderPath, nextImportStep, spelledKey, type FileKey, type Holding } from './importSource'
+import { isHeic } from '../heicPhoto'
+import { absoluteSource, isWithin, mediaFolderPath, nextImportStep, spelledKey, type FileKey, type Holding } from './importSource'
 import { toNative } from './projectPathNative'
 
 export type MediaImportDeps = {
@@ -44,6 +45,11 @@ export type MediaImportDeps = {
   /** Draws an `.svg` to a PNG and returns its path (svgRaster.ts); the PNG is
    *  what `import_media` imports. Absent: an SVG is refused. */
   rasterizeSvg?: (p: string) => Promise<string>
+  /** Writes a JPEG of a HEIC photo for the project folder `dir` (null: none is
+   *  open) and returns its path (heicPhoto.ts). Absent: a HEIC is refused. */
+  convertHeic?: (p: string, dir: string | null) => Promise<string>
+  /** The user's choice to link originals instead of copying them into Media/. */
+  linkOriginals?: () => boolean
 }
 
 /** What a stat says about a path, in the three words `import_media` cares
@@ -72,8 +78,10 @@ export interface MediaImporter {
   /** Match a file to the pool, importing or relinking when necessary. All
    *  waits, session checks and provisional-row cleanup belong to this module.
    *  `by` attributes this call's writes; a call that joins another import in
-   *  flight writes nothing under it. */
-  ensureImported(asked: string, opts?: { by?: Actor }): Promise<ImportOutcome>
+   *  flight writes nothing under it. `mayLink`: the user chose this file, so
+   *  the setting to link originals applies. Every other file can be a
+   *  temporary one and is copied. */
+  ensureImported(asked: string, opts?: { by?: Actor; mayLink?: boolean }): Promise<ImportOutcome>
   /** Refuse a path `ensureImported` would refuse by name, before anything is
    *  read or written; answers the absolute path. */
   checkPath(asked: string, field?: string): string
@@ -91,8 +99,8 @@ export function createMediaImporter(deps: MediaImportDeps): MediaImporter {
   // still names the pooled file.
   const reserved: Reservations = new Map()
   return {
-    ensureImported(asked, { by } = {}) {
-      return ensureImported(asked, deps, (command, args) => deps.actor.dispatch(command, args, by), inFlight, reserved)
+    ensureImported(asked, { by, mayLink = false } = {}) {
+      return ensureImported(asked, deps, (command, args) => deps.actor.dispatch(command, args, by), inFlight, reserved, mayLink)
     },
     checkPath(asked, field) { return checkImportPath(asked, deps, field) },
     async idle(signal) {
@@ -143,7 +151,7 @@ export function checkImportPath(asked: string, deps: Pick<MediaImportDeps, 'work
   return path
 }
 
-async function ensureImported(asked: string, deps: MediaImportDeps, write: Write, inFlight: Map<string, Promise<string>>, reserved: Reservations): Promise<ImportOutcome> {
+async function ensureImported(asked: string, deps: MediaImportDeps, write: Write, inFlight: Map<string, Promise<string>>, reserved: Reservations, mayLink: boolean): Promise<ImportOutcome> {
   if (deps.canImport?.() === false) throw new Error('Project is changing; retry importing after it opens')
   const trace = deps.beginImport?.()
   const priorIds = new Set(Object.keys(deps.actor.snapshot().media_pool))
@@ -164,13 +172,21 @@ async function ensureImported(asked: string, deps: MediaImportDeps, write: Write
     const realPath = deps.realPath ?? ((p: string) => p)
     const platform = deps.platform ?? process.platform
     const fileKey = deps.fileKey ?? spelledKey(realPath, platform)
-    let path = checkImportPath(asked, deps)
+    const original = checkImportPath(asked, deps)
+    let path = original
     const assertCurrent = captureImportSession(deps)
     // A drawing comes in as an SVG and goes into the pool as a PNG of it.
     if (/\.svg$/i.test(path)) {
       if (!deps.rasterizeSvg) throw new McpArgError(`path ${path} is an SVG, which this host cannot draw — import a PNG of it`, 'path')
       try { path = await deps.rasterizeSvg(path) }
       catch (e) { throw new McpArgError(`import_media: drawing ${path} failed: ${errText(e)}. Nothing was imported`, 'path') }
+    }
+    if (isHeic(path)) {
+      try {
+        if (!deps.convertHeic) throw new Error('this system cannot read HEIC photos')
+        path = await deps.convertHeic(path, deps.workspaceDir())
+      } catch (e) { throw new McpArgError(`cannot open ${original}: ${errText(e)}. Nothing was imported`, 'path') }
+      assertCurrent()
     }
     // Insert the probed item FIRST so the clip appears in the timeline
     // immediately. A probe that fails has written nothing; it says so.
@@ -182,6 +198,9 @@ async function ensureImported(asked: string, deps: MediaImportDeps, write: Write
     const workspaceDir = deps.workspaceDir()
     const inMedia = workspaceDir ? mediaFolderPath(workspaceDir, path, realPath, fileKey, platform) : null
     const inPlace = workspaceDir && inMedia ? { path_rel: inMedia, path_abs: toNative(workspaceDir, inMedia, platform) } : null
+    // A converted file and a file of the project folder are never linked: the
+    // first is no original, and the second must move with the folder.
+    const linkable = workspaceDir !== null && !inPlace && path === original && !isWithin(realPath(workspaceDir), realPath(path), platform)
     // Every await below is followed by a fresh decision over the pool as it
     // is then, so the final one runs in the same turn as its write: two
     // imports racing through their reads still land one row, one relink.
@@ -214,7 +233,7 @@ async function ensureImported(asked: string, deps: MediaImportDeps, write: Write
         return outcome(step.id, 'reused')
       } else {
         const held = deps.actor.snapshot().media_pool[step.id]
-        const relinked = relink(held, item, path, workspaceDir, inPlace, assertCurrent, write, deps, reserved).then(() => held.id)
+        const relinked = relink(held, item, path, held.linked && linkable ? null : workspaceDir, inPlace, assertCurrent, write, deps, reserved).then(() => held.id)
         inFlight.set(held.id, relinked)
         try { await relinked }
         finally { inFlight.delete(held.id) }
@@ -224,9 +243,10 @@ async function ensureImported(asked: string, deps: MediaImportDeps, write: Write
       }
       assertCurrent()
     }
+    if (mayLink && linkable && deps.linkOriginals?.()) item.linked = true
     const r = write('add_media_item', { media: item })
     if (!r.ok) throw new Error(JSON.stringify(r.error))
-    trace?.bind(item, Boolean(workspaceDir) && !inPlace)
+    trace?.bind(item, Boolean(workspaceDir) && !inPlace && !item.linked)
     const settled = settleImport(item, path, hash, { hashSource, workspaceDir, inPlace, assertCurrent, write, trace, reserved }, deps)
     inFlight.set(item.id, settled)
     try {
@@ -320,7 +340,7 @@ async function settleImport(item: MediaItem, path: string, hashed: string | null
     const wr = write('set_media_workspace_paths', { media: item.id, paths: {
       ...inPlace, file_hash_blake3: hash, file_size: item.file_size, file_mtime: item.file_mtime } })
     if (!wr.ok) throw new Error(JSON.stringify(wr.error))
-  } else if (workspaceDir) await enqueueCopy(deps, reserved, item.id, path)
+  } else if (workspaceDir && !item.linked) await enqueueCopy(deps, reserved, item.id, path)
   assertCurrent()
   trace?.queued()
   return item.id
