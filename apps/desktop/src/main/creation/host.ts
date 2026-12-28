@@ -1,0 +1,45 @@
+import { existsSync, mkdirSync, promises as fs } from 'node:fs'
+import path from 'node:path'
+import type { EditorAdapter } from '../assistant/adapter'
+import { renderHidden } from '../assistant/host'
+import { decodeMono } from '../library/beats'
+import type { FootageLibrary } from '../library/library'
+import type { TsActorHost } from '../state/ts-actor-host'
+import { capturedAt } from './capture'
+import { CreationEngine } from './engine'
+import { measurePreview } from './review'
+import { measureVideo } from './signals'
+import { CreationStore } from './store'
+
+export function openCreation({ dir, previews, documents, host, library, editor, send }: {
+  dir: string
+  previews: string
+  documents: () => string
+  host: Pick<TsActorHost, 'actor' | 'openedProject' | 'exportJobs' | 'projects' | 'projectStatus' | 'mediaImporter' | 'projectOperationPending'>
+  library: () => FootageLibrary | null
+  editor: EditorAdapter
+  send: (event: string, payload: unknown) => void
+}): CreationEngine {
+  mkdirSync(dir, { recursive: true })
+  mkdirSync(previews, { recursive: true })
+  const locked = () => host.exportJobs!.isActive() || !!host.projectOperationPending?.()
+  return new CreationEngine({
+    store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked,
+    project: () => host.openedProject() ? host.actor.snapshot() : null,
+    dir: () => host.openedProject()?.dir ?? null,
+    parentFolder: () => host.projectStatus().default_parent_folder ?? documents(),
+    createProject: args => host.projects.create(args),
+    setCanvas: patch => {
+      const answer = host.actor.mcpCall('update_composition', JSON.stringify({ patch }))
+      if (!answer.ok) throw new Error(answer.error.message)
+    },
+    importFile: async file => (await host.mediaImporter.ensureImported(file)).mediaId,
+    measure: measureVideo, captured: capturedAt, sound: item => decodeMono(item.path_abs), check: measurePreview,
+    render: async (file, height, signal, progress) => {
+      await fs.mkdir(path.dirname(file), { recursive: true })
+      await renderHidden(host, { output_path: file, settings: { resolution_height: height } }, signal, progress)
+    },
+    exists: existsSync,
+    removeFile: file => fs.rm(file, { force: true }),
+  })
+}

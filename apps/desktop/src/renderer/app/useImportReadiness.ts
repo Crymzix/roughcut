@@ -1,3 +1,4 @@
+import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { convertFileSrc } from "@/bridge/ipc";
 import { listen } from "@/bridge/events";
 import { open as openDialog } from "@/bridge/dialog";
@@ -354,9 +355,7 @@ export function useImportReadiness(deps: {
           // extension, already listed. AVIF: not offered by the picker; it
           // still imports through drag-drop / MCP.
           extensions: [
-            "mp4", "mov", "mkv", "webm", "avi", "m4v", "mpg", "mpeg", "m2v",
-            "wav", "mp3", "flac", "aac", "m4a", "ogg", "opus",
-            "png", "jpg", "jpeg", "gif", "webp", "bmp",
+            ...MEDIA_EXTENSIONS,
             "srt", "ass", "vtt",
           ],
         },

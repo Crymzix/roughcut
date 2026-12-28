@@ -3,11 +3,12 @@ import { LIBRARY_CHANGED_EVENT, type LibraryQuery, type LibrarySearchResult, typ
 import type { LibraryAi } from '../ai/local-models'
 import type { MediaItem } from '../state/model'
 import { findBeats, NO_BEATS, type Beats } from './beats'
-import { makeLayer, wantedMaker } from './layers'
+import type { Phrase, Speech } from '../ai/speech'
+import { makeLayer, wantedMaker, type DescriptionBody } from './layers'
 import { Searcher } from './search'
 import type { LayerJob, LibraryStore, PartNote, Segment, StoredSegment } from './store'
 import { isUsable } from './usable'
-import type { Vision } from './vision'
+import type { Point, Vision } from './vision'
 
 const LONGEST_SEGMENT_US = 8_000_000
 const HASH = /^[0-9a-f]{64}$/
@@ -64,10 +65,10 @@ export class FootageLibrary {
       .finally(() => { this.loop = null })
   }
 
-  analyze(): LibraryStatus {
+  analyze(only?: readonly Layer[]): LibraryStatus {
     const hashes = [...this.items().keys()]
     this.deps.store.enqueue(hashes)
-    this.deps.store.wantLayers(this.missing(hashes))
+    this.deps.store.wantLayers(this.missing(hashes).filter(m => !only || only.includes(m.layer)))
     this.resume()
     this.changed()
     return this.status()
@@ -137,6 +138,34 @@ export class FootageLibrary {
   segments(mediaId: string): StoredSegment[] {
     const hash = this.deps.pool()?.[mediaId]?.file_hash_blake3
     return hash && HASH.test(hash) ? this.deps.store.segments([hash]) : []
+  }
+
+  /** How far the first analysis and `layers` are, for the open project. */
+  progress(layers: readonly Layer[]): { done: number; total: number } {
+    const hashes = [...this.items().keys()]
+    const jobs = this.deps.store.jobs(hashes)
+    const usable = new Set(jobs.filter(j => j.state !== 'failed' && j.state !== 'cancelled').map(j => j.hash))
+    const steps = [...jobs, ...this.deps.store.layerJobs(hashes).filter(j => layers.includes(j.layer) && usable.has(j.hash))]
+    return { total: steps.length, done: steps.filter(j => j.state !== 'queued' && j.state !== 'running').length }
+  }
+
+  /** The files of the open project whose analysis failed, by content. */
+  failures(): Map<string, string> {
+    return new Map(this.deps.store.jobs([...this.items().keys()]).filter(j => j.state === 'failed').map(j => [j.hash, j.error ?? '']))
+  }
+
+  /** What the models of this computer wrote about one file earlier. */
+  notesOf(hash: string): { speech: Phrase[]; moments: DescriptionBody['moments'] } {
+    const rows = this.deps.store.layers([hash], false)
+    const body = (layer: Layer) => rows.find(r => r.layer === layer)?.body
+    return { speech: (body('speech') as Speech | undefined)?.phrases ?? [], moments: (body('description') as DescriptionBody | undefined)?.moments ?? [] }
+  }
+
+  async focus(mediaId: string, timesUs: readonly number[]): Promise<Array<Point | null>> {
+    const item = this.deps.pool()?.[mediaId]
+    if (!item || !this.deps.vision.available()) return timesUs.map(() => null)
+    const { files, dispose } = await this.deps.frames(item, timesUs)
+    try { return await this.deps.vision.focus(files) } finally { await dispose() }
   }
 
   watchable(): WatchableClip[] {

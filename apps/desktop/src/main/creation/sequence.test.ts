@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import { CreationOptions } from '../../shared/creation'
+import { alike } from '../library/similar'
+import { frameGrid, snapOnGrid } from '../state/snap'
+import { eventsOf } from './events'
+import { cutsToBeats, frameToUs, shareFrames, usToFrames, type Fps } from './frames'
+import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
+import { musicStart } from './music'
+import { profileOf } from './profile'
+import { dice, makeSequence, replacementsFor, STYLES, type KeptClip, type SequenceInput } from './sequence'
+import { levelChange } from './review'
+import { blueprintOf, sectionsFor } from './story'
+import { capturedAt, dateInName } from './capture'
+
+const S = 1_000_000
+const RATES: Fps[] = [{ num: 24000, den: 1001 }, { num: 24, den: 1 }, { num: 25, den: 1 }, { num: 30000, den: 1001 }, { num: 30, den: 1 }, { num: 60, den: 1 }]
+const print = (n: number) => { const r = dice(n + 1); return Int8Array.from({ length: 64 }, () => Math.round(r() * 200 - 100)) }
+
+function moment(i: number, more: Partial<EditorialMoment> = {}): EditorialMoment {
+  const r = dice(i * 77 + 5)
+  const room = more.room ?? { start_us: 0, end_us: Math.round((3 + 5 * r()) * S) }
+  return {
+    id: `m${i}:0`, media_id: `m${i}`, hash: '', label: `clip ${i}.mov`, still: false, room, ...room, peak_us: room.end_us / 2,
+    scores: { technical: r(), composition: r(), motion: r(), people: r(), sound: null, hook: r(), closing: r() }, flags: [], usable: true,
+    captured_ms: Date.UTC(2024, 0, 1 + Math.floor(i / 6), 10, i % 6), tags: [`tag${i % 5}`], text: [], faces: 0, print: print(i), shape: 'portrait', width: 1080, height: 1920,
+    curve: null, speech: [], light: 120, loud_db: -20, confidence: 1, version: 1, ...more,
+  }
+}
+function input(moments: EditorialMoment[], options: Partial<CreationOptions> = {}, more: Partial<SequenceInput> = {}, fps?: Fps): SequenceInput {
+  const { events, dated } = eventsOf(moments)
+  const profile = profileOf({ moments, events, dated, rates: [30], options: CreationOptions.parse(options) })
+  if (fps) profile.fps = fps
+  return { moments, events, profile, style: STYLES[0]!, seed: options.seed ?? 0, blueprint: n => blueprintOf(profile, events, n), ...more }
+}
+const many = (n: number) => Array.from({ length: n }, (_, i) => moment(i))
+
+describe('lengths', () => {
+  it.each(RATES)('puts each frame on the grid of the editor at $num/$den', fps => {
+    for (let f = 0; f < 4000; f += 37) expect(snapOnGrid(frameToUs(f, fps), frameGrid(fps))).toBe(frameToUs(f, fps))
+  })
+
+  it.each(RATES.flatMap(fps => [15, 30, 60].map(length_s => ({ ...fps, length_s }))))('makes exactly $length_s s at $num/$den', ({ length_s, ...fps }) => {
+    const { shots, frames } = makeSequence(input(many(40), { length_s }, {}, fps))
+    expect(frames).toBe(usToFrames(length_s * S, fps))
+    for (const s of shots) {
+      expect(s.src_in_us).toBeGreaterThanOrEqual(s.moment.room.start_us)
+      expect(s.src_in_us + frameToUs(s.frames, fps)).toBeLessThanOrEqual(s.moment.room.end_us)
+    }
+  })
+
+  it('shares each total that the limits allow, and moves cuts to beats with the same total', () => {
+    const r = dice(9)
+    for (let round = 0; round < 200; round++) {
+      const shots = Array.from({ length: 1 + Math.floor(r() * 12) }, () => { const min = 5 + Math.floor(r() * 20); return { min, max: min + Math.floor(r() * 90), want: min + r() * 60 } })
+      const low = shots.reduce((n, s) => n + s.min, 0)
+      const high = shots.reduce((n, s) => n + s.max, 0)
+      const total = low + Math.floor(r() * (high - low + 1))
+      const lengths = shareFrames(shots, total)
+      const onBeat = cutsToBeats(lengths, shots, Array.from({ length: 80 }, (_, i) => i * 13), 9)
+      for (const list of [lengths, onBeat]) {
+        expect(list.reduce((n, v) => n + v, 0)).toBe(total)
+        list.forEach((v, i) => { expect(v).toBeGreaterThanOrEqual(shots[i]!.min); expect(v).toBeLessThanOrEqual(shots[i]!.max) })
+      }
+    }
+  })
+
+  it('gives the longest honest video when the footage is too short', () => {
+    const { frames, target, shots } = makeSequence(input([moment(0, { room: { start_us: 0, end_us: 2 * S } }), moment(1, { room: { start_us: 0, end_us: 2 * S } })], { length_s: 30 }))
+    expect(shots).toHaveLength(2)
+    expect(frames).toBe(120)
+    expect(target).toBe(900)
+  })
+})
+
+describe('the choice of shots', () => {
+  it('uses no part of a file two times and puts no two similar views side by side', () => {
+    for (let seed = 0; seed < 12; seed++) {
+      const list = many(30).map((m, i) => i % 4 === 3 ? { ...m, print: print(i - 1) } : m)
+      const { shots } = makeSequence(input(list, { seed }))
+      for (const [i, a] of shots.entries()) for (const [j, b] of shots.entries()) {
+        if (i < j && a.moment.media_id === b.moment.media_id) expect(overlapUs({ start_us: a.src_in_us, end_us: a.src_in_us + a.frames * 33_333 }, { start_us: b.src_in_us, end_us: b.src_in_us + b.frames * 33_333 })).toBe(0)
+        if (j === i + 1) expect(alike(a.moment.print, b.moment.print)).toBe(false)
+      }
+    }
+  })
+
+  it('gives the same result for the same seed, and a different result for a different seed', () => {
+    const ids = (seed: number) => makeSequence(input(many(30), { seed })).shots.map(s => s.moment.id)
+    expect(ids(3)).toEqual(ids(3))
+    expect(ids(4)).not.toEqual(ids(3))
+  })
+
+  it('shows each event that has good footage, also when one event has most of the files', () => {
+    const big = Array.from({ length: 60 }, (_, i) => moment(i, { captured_ms: Date.UTC(2024, 0, 1, 10, i) }))
+    const small = [60, 61, 62].map((i, d) => moment(i, { captured_ms: Date.UTC(2024, 0, 3 + d, 10), scores: { ...moment(i).scores, technical: 0.7, composition: 0.7, hook: 0.7 } }))
+    const made = makeSequence(input([...big, ...small], { length_s: 30 }))
+    expect(made.missing_events).toEqual([])
+    for (const m of small) expect(made.shots.map(s => s.moment.id)).toContain(m.id)
+  })
+
+  it('leaves unusable footage out', () => {
+    const { shots } = makeSequence(input(many(12).map((m, i) => i % 2 ? { ...m, usable: false } : m)))
+    expect(shots.length).toBeGreaterThan(0)
+    expect(shots.every(s => s.moment.usable)).toBe(true)
+  })
+
+  it('keeps the clips of the user with their source, length and order', () => {
+    const list = many(20)
+    const kept: KeptClip[] = [4, 12].map(i => ({ layer: `user${i}`, moment: list[i]!, src_in_us: S, frames: 41 }))
+    const { shots, frames, target } = makeSequence(input(list, { length_s: 20 }, { kept }))
+    expect(shots.filter(s => s.keep).map(s => [s.keep, s.src_in_us, s.frames])).toEqual([['user4', S, 41], ['user12', S, 41]])
+    expect(shots.filter(s => !s.keep).some(s => ['m4', 'm12'].includes(s.moment.media_id))).toBe(false)
+    expect(frames).toBe(target)
+  })
+
+  it('replaces a shot only with free footage that is long enough', () => {
+    const list = many(10)
+    const [opening] = sectionsFor(input(list).blueprint(3), 3)
+    const used = [{ moment: list[0]!, src_in_us: 0, length_us: 2 * S }, { moment: list[1]!, src_in_us: 0, length_us: 2 * S }]
+    const found = replacementsFor({ moment: list[0]!, length_us: 4 * S, role: 'opening' }, used, list, [list[1]!], opening!)
+    expect(found.length).toBeGreaterThan(0)
+    for (const f of found) {
+      expect(['m0', 'm1']).not.toContain(f.moment.media_id)
+      expect(f.src_in_us + 4 * S).toBeLessThanOrEqual(f.moment.room.end_us)
+    }
+  })
+})
+
+describe('what the app knows about the footage', () => {
+  const clip = (more: Partial<Clip>): Clip => ({
+    media_id: 'a', hash: 'a', label: 'a.mov', still: false, width: 1920, height: 1080, length_us: 8 * S, captured_ms: null, speech: [], opinions: [],
+    segments: [{ start_us: 0, end_us: 8 * S, keyframe_us: 4 * S, print: null, tags: [], text: [], faces: 0, quality: null, utility: false, brightness: null, motion: null, sharpness: null, flags: [] }] as unknown as Clip['segments'],
+    signals: null, ...more,
+  })
+  const steps = 64
+  const signals = (change: (i: number) => number, light = 120) => ({ light: Array(steps).fill(light), clipped: Array(steps).fill(0), sharp: Array(steps).fill(10), change: Array.from({ length: steps }, (_, i) => change(i)), pan_x: Array(steps).fill(0), pan_y: Array(steps).fill(0), sound: null }) as unknown as NonNullable<Clip['signals']>
+
+  it('finds the part with the action, not the middle', () => {
+    const [m] = momentsOf([clip({ signals: signals(i => i >= 44 && i < 54 ? 0.1 : 0.004) })])
+    expect(m!.peak_us).toBeGreaterThan(5 * S)
+    expect(m!.start_us + (m!.end_us - m!.start_us) / 2).toBeGreaterThan(4.5 * S)
+  })
+
+  it('says why footage is not usable and keeps unknown values empty', () => {
+    const [black] = momentsOf([clip({ signals: signals(() => 0.01, 2) })])
+    expect(black).toMatchObject({ usable: false })
+    expect(black!.flags.map(f => f.code)).toContain('black')
+    const [unknown] = momentsOf([clip({})])
+    expect(unknown!.scores).toMatchObject({ composition: null, motion: null, technical: null })
+  })
+
+  it('does not cut into a spoken sentence when it can start before it', () => {
+    const [m] = momentsOf([clip({ signals: signals(() => 0.02), speech: [{ start_us: 3 * S, end_us: 5.5 * S }] })])
+    const inside = (t: number) => t > 3.1 * S && t < 5.4 * S
+    expect(inside(m!.start_us) || inside(m!.end_us)).toBe(false)
+  })
+
+  it('reads a date from a file name, and never invents one', async () => {
+    expect(dateInName('IMG_20240315_142530.jpg')).not.toBeNull()
+    expect(dateInName('holiday 12345678.mov')).toBeNull()
+    expect(await capturedAt('/none/clip.mov', false)).toBeNull()
+  })
+
+  it('puts files without dates in the order of their names', () => {
+    const { events, dated } = eventsOf([10, 2, 1].map(i => moment(i, { captured_ms: null })))
+    expect(dated).toBe(false)
+    expect(events.map(e => e.moments[0]!.media_id)).toEqual(['m1', 'm2', 'm10'])
+  })
+})
+
+describe('sound', () => {
+  it('moves the level to the target, but never over the peak limit', () => {
+    expect(levelChange({ lufs: -20, peak_db: -12 })).toBe(6)
+    expect(levelChange({ lufs: -20, peak_db: -3 })).toBe(2)
+    expect(levelChange({ lufs: -14.3, peak_db: -2 })).toBe(0)
+    expect(levelChange({ lufs: -14, peak_db: 0.5 })).toBe(-1.5)
+    expect(levelChange({ lufs: null, peak_db: null })).toBe(0)
+  })
+
+  it('starts the music on a beat before its loud part, with enough music after it', () => {
+    const samples = Float32Array.from({ length: 11025 * 60 }, (_, i) => (i > 11025 * 30 ? 0.5 : 0.05) * Math.sin(i / 5))
+    const start = musicStart(samples, Array.from({ length: 120 }, (_, i) => i * 0.5 * S), 60 * S, 20 * S)
+    expect(start).toBeGreaterThanOrEqual(29 * S)
+    expect(start + 20 * S).toBeLessThanOrEqual(60 * S)
+    expect(musicStart(samples, [], 10 * S, 20 * S)).toBe(0)
+  })
+})

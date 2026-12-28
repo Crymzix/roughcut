@@ -1,3 +1,4 @@
+import type { CreationState, RefineInput } from "../../shared/creation";
 import type { AssistantSend, AssistantSettings, AssistantState, ProviderId } from "../../shared/assistant";
 import type { VideoModel, VideoState } from "../../shared/video";
 import type { LibraryQuery, LibrarySearchResult, LibraryStatus } from "../../shared/library";
@@ -860,6 +861,21 @@ export const assistantConsent = (host: string): Promise<AssistantState> => invok
 
 export const aiOverview = (): Promise<AiOverview> => invoke<AiOverview>("ai_overview");
 export const aiSetProfile = (profile: AiProfile): Promise<AiOverview> => invoke<AiOverview>("ai_set_profile", { profile });
+
+export const creationState = (): Promise<CreationState> => invoke<CreationState>("creation_state");
+export const creationStart = (paths: string[]): Promise<CreationState> => invoke<CreationState>("creation_start", { paths });
+export const creationAdd = (paths: string[]): Promise<CreationState> => invoke<CreationState>("creation_add", { paths });
+export const creationRefine = (change: RefineInput): Promise<CreationState> => invoke<CreationState>("creation_refine", { change });
+export const creationPause = (): Promise<CreationState> => invoke<CreationState>("creation_pause");
+export const creationCancel = (id?: string): Promise<CreationState> => invoke<CreationState>("creation_cancel", { id });
+export const creationResume = (id?: string): Promise<CreationState> => invoke<CreationState>("creation_resume", { id });
+export const creationPreview = (): Promise<CreationState> => invoke<CreationState>("creation_preview");
+export const creationRestore = (id: string): Promise<CreationState> => invoke<CreationState>("creation_restore", { id });
+export const creationSave = (): Promise<CreationState> => invoke<CreationState>("creation_save");
+export const creationRename = (id: string, name: string): Promise<CreationState> => invoke<CreationState>("creation_rename", { id, name });
+export const creationFavourite = (id: string, on: boolean): Promise<CreationState> => invoke<CreationState>("creation_favourite", { id, on });
+export const creationForgetTaste = (): Promise<CreationState> => invoke<CreationState>("creation_forget_taste");
+export const creationExported = (): Promise<void> => invoke<void>("creation_exported");
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
 export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");

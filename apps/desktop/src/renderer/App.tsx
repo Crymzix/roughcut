@@ -1,3 +1,5 @@
+import { CreationView } from "./creation/CreationView";
+import { creationShown, useCreationStore } from "./creation/creationStore";
 import { startPreviewAudioSession } from "./render/audio/previewAudioSession";
 import { installCompanionBridge } from "./companion/companionBridge";
 import { installPlayheadReport } from "./state/playheadReport";
@@ -554,6 +556,7 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
     exportState.job?.phase === "cancelling" ||
     exportState.kind !== "complete" && exportState.kind !== "error"
   );
+  const creationOpen = useCreationStore(creationShown);
   const exportEditLocked = exportState?.job
     ? !exportTerminal(exportState.job.state)
     : exportInProgress || exportState?.kind === "error" && !!exportState.onRetry;
@@ -1220,7 +1223,7 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
           }}
         />
       )}
-      {!backgroundExportActive && !settingsOpen && exportPanel}
+      {!backgroundExportActive && !settingsOpen && !(creationOpen && exportState?.job?.temporary) && exportPanel}
       <PickOverlayHost />
       {settingsOpen && (
         <SettingsPanel
@@ -1282,6 +1285,7 @@ export function App({ onCloseProject, onWorkspaceReady, onProjectReplaced }: App
         saveActions={saveFailureActions}
       />
       <ComputeJobNotice />
+      <CreationView />
     </div>
     </ShortcutBindingsProvider>
   );

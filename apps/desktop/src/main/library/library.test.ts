@@ -39,6 +39,7 @@ function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over:
   const vision: Vision = {
     available: () => true,
     pixels: async files => new Uint8Array(files.length), jpeg: async files => files.map(() => ''),
+    focus: async files => files.map(() => null),
     look: async files => files.map(f => pictures[f] ?? picture()),
     related: async terms => Object.fromEntries(terms.map(t => [t, t === 'sea' ? [{ label: 'ocean', distance: 0.93 }, { label: 'street', distance: 1.1 }] : []])),
   }

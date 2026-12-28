@@ -8,7 +8,7 @@ import { geminiVideo, GEMINI_URL } from '../video/gemini'
 import { smallVideo } from '../video/small'
 import { VideoWatcher } from '../video/watcher'
 import type { TsActorHost } from '../state/ts-actor-host'
-import { editorAdapter } from './adapter'
+import { editorAdapter, type EditorAdapter } from './adapter'
 import { Assistant } from './assistant'
 import type { LocalModels } from '../ai/local-models'
 import { compatibleProvider, openProvider } from './providers'
@@ -17,12 +17,11 @@ import { AssistantStore } from './store'
 
 const keyTag = (id: ProviderId) => `assistant:${id}`
 
-/** An export of the timeline in a private folder. */
-async function renderTimeline(host: Pick<TsActorHost, 'exportJobs'>, folder: string, start_us: number, end_us: number, signal: AbortSignal): Promise<string> {
+/** An export that the app needs for itself. It shows no result window. */
+export async function renderHidden(host: Pick<TsActorHost, 'exportJobs'>, request: Record<string, unknown>, signal: AbortSignal, progress?: (share: number) => void): Promise<string> {
   const jobs = host.exportJobs!
-  await fs.rm(folder, { recursive: true, force: true })
-  await fs.mkdir(folder, { recursive: true })
-  const { job_id } = await jobs.start({ output_path: path.join(folder, `${BRAND.name} check.mp4`), preset_id: 'builtin:match', range: { t_start_us: start_us, t_end_us: end_us } }, true, true)
+  const { job_id } = await jobs.start({ preset_id: 'builtin:match', ...request }, true, true)
+  const tick = progress && setInterval(() => { try { progress(jobs.status(job_id)?.progress ?? 0) } catch { clearInterval(tick) } }, 400)
   const stop = () => { void jobs.cancel(job_id, { kind: 'app' }).catch(() => {}) }
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) stop()
@@ -34,7 +33,14 @@ async function renderTimeline(host: Pick<TsActorHost, 'exportJobs'>, folder: str
       if (job.state === 'failed' || job.state === 'cancelled') { signal.throwIfAborted(); throw new Error(job.error?.message ?? 'The export of this video stopped.') }
       await jobs.waitForStateChange(job_id, 60_000)
     }
-  } finally { signal.removeEventListener('abort', stop) }
+  } finally { clearInterval(tick); signal.removeEventListener('abort', stop) }
+}
+
+/** An export of the timeline in a private folder. */
+async function renderTimeline(host: Pick<TsActorHost, 'exportJobs'>, folder: string, start_us: number, end_us: number, signal: AbortSignal): Promise<string> {
+  await fs.rm(folder, { recursive: true, force: true })
+  await fs.mkdir(folder, { recursive: true })
+  return renderHidden(host, { output_path: path.join(folder, `${BRAND.name} check.mp4`), range: { t_start_us: start_us, t_end_us: end_us } }, signal)
 }
 
 export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, library, local, frame, send }: {
@@ -48,7 +54,7 @@ export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, libra
   /** One frame of a media file, as a data URL. */
   frame: (mediaId: string, timeUs: number) => Promise<string>
   send: (event: string, payload: unknown) => void
-}): { assistant: Assistant; videos: VideoWatcher } {
+}): { assistant: Assistant; videos: VideoWatcher; editor: EditorAdapter } {
   mkdirSync(dir, { recursive: true })
   const store = new AssistantStore(path.join(dir, 'assistant.db'))
   const project = () => host.openedProject() ? host.actor.snapshot().project_id : null
@@ -61,9 +67,9 @@ export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, libra
     small: (file, start, end, signal) => smallVideo(path.join(scratch, 'small'), file, start, end, signal),
     render: (start, end, signal) => renderTimeline(host, path.join(scratch, 'timeline'), start, end, signal),
   })
+  const editor = editorAdapter({ actor: () => host.actor, client: BRAND.name, provenance: store })
   const assistant = new Assistant({
-    store, library, send, project, videos,
-    editor: editorAdapter({ actor: () => host.actor, client: BRAND.name, provenance: store }),
+    store, library, send, project, videos, editor,
     localModel: () => local()?.chatModel() ?? null,
     provider: (settings, key) => settings.provider !== 'local' ? openProvider(settings, key) : {
       id: 'local',
@@ -87,5 +93,5 @@ export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, libra
     setKey: (id, key) => setKey(keyTag(id), key),
     track: (tool, args, read, work) => host.agent.run('assistant', BRAND.name, tool, args, read, work),
   })
-  return { assistant, videos }
+  return { assistant, videos, editor }
 }

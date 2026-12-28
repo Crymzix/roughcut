@@ -12,12 +12,16 @@ const Picture = z.object({
   error: z.string().nullish(),
 })
 export type Picture = z.infer<typeof Picture>
+const Point = z.object({ x: z.number().min(-0.1).max(1.1), y: z.number().min(-0.1).max(1.1) })
+export type Point = z.infer<typeof Point>
 const Related = z.record(z.string(), z.array(z.object({ label: z.string(), distance: z.number() })))
 export type Related = z.infer<typeof Related>
 
 export interface Vision {
   available(): boolean
   look(files: readonly string[]): Promise<Picture[]>
+  /** The point of each picture that a crop must keep, 0 to 1 from the top left, or null. */
+  focus(files: readonly string[]): Promise<Array<Point | null>>
   related(terms: readonly string[], labels: readonly string[]): Promise<Related>
   /** Each picture as a square of RGB bytes. */
   pixels(files: readonly string[], side: number): Promise<Uint8Array>
@@ -39,6 +43,7 @@ export function visionHelper(binary: string): Vision {
   return {
     available: () => existsSync(binary),
     look: async files => z.array(Picture).length(files.length).parse(await ask('look', files)),
+    focus: async files => z.array(Point.nullable()).length(files.length).parse(await ask('focus', files)),
     related: async (terms, labels) => Related.parse(await ask('related', { terms, labels })),
     pixels: async (files, side) => {
       const bytes = await run('pixels', { files, side })

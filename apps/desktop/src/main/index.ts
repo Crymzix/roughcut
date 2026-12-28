@@ -78,6 +78,7 @@ import { shouldClearApplicationMenu } from './inputPolicy.js'
 import { summarizeRecents } from './recentSummaries.js'
 import type { FootageLibrary } from './library/library.js'
 import type { LibraryQuery } from '../shared/library.js'
+import { CREATION_DROP_EVENT } from '../shared/creation.js'
 import { BRAND } from '../shared/brand.js'
 import { windowsAppIdentity } from './appIdentity.js'
 import { installWindowsNotifications } from './windowsNotifications.js'
@@ -210,6 +211,7 @@ let localModels: LocalModels | null = null
 let installedContent: (id: string) => string | null = () => null
 let assistant: import('./assistant/assistant.js').Assistant | null = null
 let videos: import('./video/watcher.js').VideoWatcher | null = null
+let creation: import('./creation/engine.js').CreationEngine | null = null
 // Audio-effect bake orchestrator (ADR 0063). Module-scoped for the same reason
 // as `tsHost`: the `backend:invoke` handler and the before-quit hook both reach
 // it, and it does not exist until whenReady has built the actor it subscribes to.
@@ -1331,6 +1333,7 @@ void app.whenReady().then(async () => {
     computeJobs,
     ...(library ? { library } : {}),
     onWorkspaceChanging: () => {
+      creation?.leaving()
       viewer?.stop()
       void inspection?.suspend()
       exportJobs.forgetRenderer();
@@ -1350,6 +1353,7 @@ void app.whenReady().then(async () => {
       if (workspaceAdmissionOpen) {
         void inspection?.resume()
         library?.resume()
+        creation?.opened()
         motifBakes?.sync()
         // Opening can fail before actor replacement, restoring the same
         // project/generation without a project:changed notification. A ready
@@ -1424,12 +1428,18 @@ void app.whenReady().then(async () => {
     }, entries),
     workspace,
   })
+  let appEditor: import('./assistant/adapter.js').EditorAdapter | null = null
   try {
     const { openAssistant } = await import('./assistant/host.js')
-    ;({ assistant, videos } = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), scratch: path.join(dataRoot.cacheDir, 'video-watch'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer,
+    ;({ assistant, videos, editor: appEditor } = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), scratch: path.join(dataRoot.cacheDir, 'video-watch'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer,
       ...(e2eVideoUrl ? { videoUrl: e2eVideoUrl } : {}),
       frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) }))
   } catch (error) { console.warn('[assistant] not available', error) }
+  if (appEditor) try {
+    const { openCreation } = await import('./creation/host.js')
+    creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => app.getPath('documents'),
+      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer })
+  } catch (error) { console.warn('[creation] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
     ...videoPaths(path.join(import.meta.dirname, '../..')),
@@ -2077,6 +2087,25 @@ void app.whenReady().then(async () => {
         case 'video_watch_stop': return videos.stop()
       }
     }
+    if (channel.startsWith('creation_')) {
+      if (!creation || !library) throw new Error('The automatic video maker cannot open. See the app log.')
+      switch (channel) {
+        case 'creation_state': return creation.state()
+        case 'creation_start': return creation.start(args.paths)
+        case 'creation_add': return creation.add(args.paths)
+        case 'creation_refine': return creation.refine(args.change)
+        case 'creation_pause': return creation.pause()
+        case 'creation_cancel': return creation.cancel(typeof args.id === 'string' ? args.id : undefined)
+        case 'creation_resume': return creation.resume(typeof args.id === 'string' ? args.id : undefined)
+        case 'creation_preview': return creation.preview()
+        case 'creation_restore': return creation.restore(String(args.id))
+        case 'creation_save': return creation.save(typeof args.name === 'string' ? args.name : undefined)
+        case 'creation_rename': return creation.rename(String(args.id), args.name as string)
+        case 'creation_favourite': return creation.favourite(String(args.id), args.on === true)
+        case 'creation_exported': return creation.exported()
+        case 'creation_forget_taste': return creation.forgetTaste()
+      }
+    }
     if (channel.startsWith('assistant_')) {
       if (!assistant) throw new Error('The assistant cannot open. See the app log.')
       switch (channel) {
@@ -2489,6 +2518,9 @@ void app.whenReady().then(async () => {
     if (Array.isArray(paths) && paths.length > 0) {
       emitToRenderer('media:external-drop', paths)
     }
+  })
+  ipcMain.handle('creation:dropped', (_e, paths: unknown) => {
+    if (Array.isArray(paths) && paths.length > 0) emitToRenderer(CREATION_DROP_EVENT, paths)
   })
 
   // Caption-button controls act on the SENDER's window, not always mainWindow:
@@ -3283,6 +3315,7 @@ app.on('before-quit', (event) => {
   // Abort in-flight bakes and stop watching the actor: an ffmpeg child that
   // outlives the quit holds the artifact's temp file open.
   audioFxBaker?.dispose(); audioFxBaker = null
+  creation?.close(); creation = null
   videos?.close(); videos = null
   assistant?.close(); assistant = null
   library?.close(); library = null

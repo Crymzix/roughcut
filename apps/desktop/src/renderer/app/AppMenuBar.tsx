@@ -1,3 +1,4 @@
+import { CreationButton } from "../creation/CreationView";
 import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { GlobeIcon, SearchIcon, UploadIcon } from "lucide-react";
@@ -212,6 +213,7 @@ export function AppMenuBar({
               "English"}
           </span>
         </button>
+        <CreationButton />
         <ExportButton />
         <WindowControls />
       </div>

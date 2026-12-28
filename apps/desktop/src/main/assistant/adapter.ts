@@ -39,8 +39,39 @@ export interface TimelineView {
 }
 export interface EditOutcome { checkpoint_id: string; changes: EditChanges }
 
+/** One shot of a finished cut, with exact times. `keep` names a clip of the timeline that stays as it is. */
+export interface CutShot {
+  keep: string | null
+  media_id: string
+  src_in_us: number
+  length_us: number
+  /** The point of the picture that must stay visible, 0 to 1 from the top left. */
+  focus?: { x: number; y: number }
+  /** A slow enlargement, for a photo. */
+  zoom?: number
+  brightness?: number
+  sound_db?: number
+}
+export interface Cut {
+  width: number
+  height: number
+  shots: CutShot[]
+  music: { media_id: string; length_us: number; src_in_us: number; gain_db: number; duck: Array<{ start_us: number; end_us: number }> } | null
+  fade_out_us: number
+}
+/** The timelines of a project at one time, for a saved version. */
+export type Cutting = Pick<Project, 'compositions' | 'root_id'>
+export interface StoryClip { id: string; media_id: string; still: boolean; src_in_us: number; t_start_us: number; t_end_us: number; mine: boolean; locked: boolean }
+
 /** The only way from the assistant to the project. */
 export interface EditorAdapter {
+  getClips(): StoryClip[]
+  recut(title: string, cut: Cut): EditOutcome
+  /** Put other pictures in the place of one clip. Its length and all other layers stay the same. */
+  swap(title: string, clip: string, shot: CutShot): EditOutcome
+  /** Change the level of the sound that the app laid. */
+  level(title: string, delta_db: number): EditOutcome
+  restore(title: string, cutting: Cutting): void
   getProject(): Project
   getTimeline(): TimelineView
   getSelection(layerIds: readonly string[]): string[]
@@ -57,6 +88,9 @@ const SHORTEST_SHOT_US = 400_000
 const MUSIC_FADE_US = 1_000_000
 const QUIET_DB = -14
 const LAYERS_AT_ONCE = 50
+const SOFT_EDGE_US = 60_000
+const DUCK_DB = -12
+const DUCK_RAMP_US = 250_000
 const secondsOf = (us: number) => Math.round(us / 10_000) / 100
 const microseconds = (s: number) => Math.round(s * 1_000_000)
 
@@ -152,10 +186,10 @@ class Rehearsal {
     return everyLayer(this.root()).map(x => x.layer).filter(l => l.params.kind === 'Text' && l.t_start_us >= from && l.t_start_us < to)
   }
 
-  private placement(media: string): Record<string, number> {
+  private placement(media: string): Record<string, number> | undefined {
     const root = this.root()
     const size = this.project().media_pool[media]?.metadata.video
-    if (!size?.width || !size.height) return {}
+    if (!size?.width || !size.height) return undefined
     return { x: root.width / 2, y: root.height / 2, scale: Math.max(root.width / size.width, root.height / size.height) }
   }
 
@@ -269,6 +303,119 @@ class Rehearsal {
     for (const l of root.links) if (l.members.some(m => ids.includes(m))) for (const m of l.members) this.made.add(m)
     this.matchSound(ids)
     return ids
+  }
+
+  /** Lay a finished cut. Clips in `keep` stay with their look, their sound and their texts, but they can move. */
+  recut(cut: Cut): void {
+    const canvas = this.root()
+    const reshaped = canvas.width !== cut.width || canvas.height !== cut.height
+    if (reshaped) this.call('update_composition', { patch: { width: cut.width, height: cut.height } })
+    const kept = new Set(cut.shots.flatMap(s => s.keep ? [s.keep] : []))
+    const track = storyTrack(this.root())
+    const old = this.storyClips().filter(l => !kept.has(l.id))
+    for (const l of old) this.claim(l)
+    const beds = this.musicBeds()
+    const titles = everyLayer(this.root()).map(x => x.layer).filter(l => l.params.kind === 'Text' && this.mine(l)
+      && !this.storyClips().some(c => kept.has(c.id) && l.t_start_us >= c.t_start_us && l.t_start_us < c.t_end_us))
+    const gone = [...old.flatMap(l => [l.id, ...this.partners(l)]), ...beds.map(l => l.id), ...titles.map(l => l.id)]
+    const riders = new Map(this.storyClips().filter(l => kept.has(l.id)).map(l => [l.id, this.textsIn(l.t_start_us, l.t_end_us).map(t => t.id)]))
+    if (gone.length) this.call('delete_layers', { layer_ids: gone })
+    let far = Math.max(0, ...everyLayer(this.root()).map(({ layer }) => layer.t_end_us)) + cut.shots.reduce((n, s) => n + s.length_us, 0) + 1_000_000
+    for (const [id, texts] of riders) {
+      const l = this.layer(id)
+      this.call('move_layers', { layer_ids: [id, ...texts], t_start_us: this.grid(far) })
+      far += l.t_end_us - l.t_start_us + 1_000_000
+    }
+    const home = track && this.root().tracks.some(t => t.id === track.id && !t.locked) ? track.id
+      : this.root().tracks.find(t => !t.locked && t.layers.length === 0 && t.role !== 'AudioA' && t.role !== 'AudioB' && t.role !== 'Caption')?.id ?? this.newTrack()
+    let total = 0
+    let t = 0
+    const spans = cut.shots.map(s => {
+      total += s.length_us
+      const start = t
+      t = this.grid(total)
+      return { ...s, start, end: t }
+    })
+    const fresh = spans.filter(s => !s.keep)
+    for (const s of spans) if (s.keep) this.call('move_layers', { layer_ids: [s.keep, ...riders.get(s.keep) ?? []], t_start_us: s.start })
+    const ids = this.place(fresh.map(s => ({ moment: { media_id: s.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: s.src_in_us, start: s.start, end: s.end })), home)
+    fresh.forEach((s, i) => { this.dress(ids[i]!, s) })
+    if (reshaped) for (const id of kept) this.reframe(id)
+    const last = this.storyClips().at(-1)
+    if (last && this.made.has(last.id) && cut.fade_out_us) this.call('update_layer_params', { layer_id: last.id, patch: { kind: last.params.kind, fade_out_us: Math.min(cut.fade_out_us, Math.floor((last.t_end_us - last.t_start_us) / 2)) } })
+    if (cut.music && !everyLayer(this.root()).some(({ layer }) => isMusic(layer))) this.layBed(cut.music, t, cut.fade_out_us)
+  }
+
+  private layBed(music: NonNullable<Cut['music']>, end: number, fade: number): void {
+    const stop = this.grid(Math.min(end, music.length_us - music.src_in_us))
+    if (stop <= 0) return
+    const { layers } = this.call<{ layers: Array<{ layer_id: string }> }>('add_layers', { layers: [{ track_id: this.newTrack(), t_start_us: 0, t_end_us: stop,
+      content: { kind: 'audio', media_id: music.media_id, src_in_us: music.src_in_us, role: 'music' } }] })
+    const id = layers[0]!.layer_id
+    this.made.add(id)
+    this.patchSound(id, { fade_out_us: Math.min(Math.max(fade, MUSIC_FADE_US), Math.floor(stop / 2)), gain_db: music.gain_db })
+    const spans = music.duck.filter(d => d.start_us < stop && d.end_us > d.start_us)
+    if (!spans.length) return
+    const keys = new Map<number, number>()
+    for (const { start_us, end_us } of spans) {
+      const before = this.grid(Math.max(0, start_us - DUCK_RAMP_US))
+      const after = this.grid(Math.min(stop, end_us + DUCK_RAMP_US))
+      if (!keys.has(before)) keys.set(before, music.gain_db)
+      keys.set(this.grid(start_us), music.gain_db + DUCK_DB)
+      keys.set(this.grid(Math.min(stop, end_us)), music.gain_db + DUCK_DB)
+      if (after < stop) keys.set(after, music.gain_db)
+    }
+    this.call('set_param_track', { layer_id: id, param_key: 'gain_db', track: { mode: 'Keyframed', value: [...keys].sort((a, b) => a[0] - b[0]).map(([t_us, value]) => ({ t_us, value })) } })
+  }
+
+  private layer(id: string): Layer { return everyLayer(this.root()).find(x => x.layer.id === id)!.layer }
+
+  private reframe(id: string, focus = { x: 0.5, y: 0.5 }): void {
+    const { params } = this.layer(id)
+    if (params.kind !== 'VideoClip' && params.kind !== 'ImageOverlay') return
+    const root = this.root()
+    const size = this.project().media_pool[params.media]?.metadata.video
+    if (!size?.width || !size.height) return
+    const scale = Math.max(root.width / size.width, root.height / size.height)
+    const place = (canvas: number, picture: number, f: number) => {
+      const spare = Math.max(0, (picture - canvas) / 2)
+      return Math.round(canvas / 2 + Math.min(spare, Math.max(-spare, (0.5 - f) * picture)))
+    }
+    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale,
+      x: place(root.width, size.width * scale, focus.x), y: place(root.height, size.height * scale, focus.y) } })
+  }
+
+  private dress(id: string, shot: CutShot): void {
+    if (shot.focus) this.reframe(id, shot.focus)
+    const l = this.layer(id)
+    if (shot.zoom && l.params.kind === 'ImageOverlay' && l.params.transform.scale_x.mode === 'Static') {
+      const scale = l.params.transform.scale_x.value
+      const keys = [{ t_us: l.t_start_us, value: scale }, { t_us: this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num), value: scale * shot.zoom }]
+      if (keys[1]!.t_us > keys[0]!.t_us) this.call('set_param_track', { layer_id: id, param_key: 'scale_x', track: { mode: 'Keyframed', value: keys } })
+    }
+    if (shot.brightness) this.call('add_effect', { layer_id: id, kind: 'brightness', params: { amount: shot.brightness } })
+    for (const sound of this.soundOf(l)) {
+      const edge = Math.min(SOFT_EDGE_US, Math.floor((l.t_end_us - l.t_start_us) / 4))
+      this.patchSound(sound.id, { fade_in_us: edge, fade_out_us: edge, ...(shot.sound_db === undefined ? {} : { gain_db: shot.sound_db }) })
+    }
+  }
+
+  swap(ref: string, shot: CutShot): void {
+    const clip = this.find(ref, 'clip')
+    this.claim(clip)
+    const track = everyLayer(this.root()).find(x => x.layer.id === clip.id)!.track.id
+    this.call('delete_layers', { layer_ids: [clip.id, ...this.partners(clip)] })
+    const [id] = this.place([{ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start: clip.t_start_us, end: clip.t_end_us }], track)
+    this.dress(id!, shot)
+  }
+
+  level(delta: number): void {
+    for (const { layer, track } of everyLayer(this.root())) {
+      const p = layer.params
+      if (p.kind !== 'Audio' || p.mute || layerEditLock(layer, track) || !this.mine(layer)) continue
+      if (p.gain_db.mode === 'Static') { this.patchSound(layer.id, { gain_db: Math.max(-60, Math.min(24, p.gain_db.value + delta)) }); continue }
+      this.call('set_param_track', { layer_id: layer.id, param_key: 'gain_db', track: { mode: 'Keyframed', value: p.gain_db.value.map(k => ({ t_us: layer.t_start_us + k.t_us, value: k.value + delta })) } })
+    }
   }
 
   private newTrack(): string { return this.call<{ track_id: string }>('add_track', {}).track_id }
@@ -515,9 +662,9 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
     return { actor, base, rehearsal, mine }
   }
 
-  const commit = (title: string, work: (r: Rehearsal) => void, scope: Scope): EditOutcome => {
+  const commit = (title: string, work: (r: Rehearsal) => void, scope: Scope, fitMusic = true): EditOutcome => {
     const { actor, base, rehearsal, mine } = rehearse(work, scope)
-    rehearsal.fitMusic()
+    if (fitMusic) rehearsal.fitMusic()
     const next = rehearsal.project()
     const layersOf = (p: Project) => new Map(everyLayer(rootOf(p)).map(({ layer }) => [layer.id, layer]))
     const before = layersOf(base)
@@ -547,6 +694,25 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
   }
 
   return {
+    getClips() {
+      const project = deps.actor().snapshot()
+      const track = storyTrack(rootOf(project))
+      const mine = ownership(project)
+      return (track ? visuals(track) : []).map(l => {
+        const p = l.params as { media: string; src_in_us?: number }
+        return { id: l.id, media_id: p.media, still: l.params.kind === 'ImageOverlay', src_in_us: p.src_in_us ?? 0, t_start_us: l.t_start_us, t_end_us: l.t_end_us, mine: mine(l), locked: layerEditLock(l, track!) != null }
+      })
+    },
+    recut: (title, cut) => commit(title, r => { r.recut(cut) }, { allowProtected: false }),
+    swap: (title, clip, shot) => commit(title, r => { r.swap(clip, shot) }, { allowProtected: true }, false),
+    level: (title, delta_db) => commit(title, r => { r.level(delta_db) }, { allowProtected: false }, false),
+    restore(title, cutting) {
+      const actor = deps.actor()
+      const base = actor.snapshot()
+      if (cutting.root_id !== base.root_id) throw new EditRefused('This version belongs to a different timeline.')
+      const ids = (p: Cutting) => Object.values(p.compositions).flatMap(c => c.tracks.flatMap(t => t.layers.map(l => l.id)))
+      actor.adopt(base, { ...base, compositions: structuredClone(cutting.compositions) }, title, [...new Set([...ids(base), ...ids(cutting)])], deps.client)
+    },
     getProject: () => deps.actor().snapshot(),
     getTimeline() {
       const project = deps.actor().snapshot()

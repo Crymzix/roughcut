@@ -1,0 +1,272 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CREATION_STAGES, type CreationStage } from '../../shared/creation'
+import { editorAdapter, type EditorAdapter } from '../assistant/adapter'
+import { AssistantStore } from '../assistant/store'
+import type { FootageLibrary } from '../library/library'
+import { createActor, type ActorHandle } from '../state/actor'
+import { seededGen } from '../state/ids'
+import { blankProject, type Project } from '../state/model'
+import { mediaItemTemplate } from '../state/mutations/media'
+import { CreationEngine, type EngineDeps } from './engine'
+import type { PreviewFacts } from './review'
+import { dice } from './sequence'
+import { CreationStore } from './store'
+
+const S = 1_000_000
+const hash = (n: number) => n.toString(16).padStart(64, '0')
+const idOf = (n: number) => `${n.toString(16).padStart(8, '0')}-0000-7000-8000-000000000000`
+
+let dir: string, actor: ActorHandle, editor: EditorAdapter, provenance: AssistantStore, open: boolean, facts: PreviewFacts, files: string[]
+const engines: CreationEngine[] = []
+const ids = seededGen()
+
+/** Files 0 to 8 are 6 s videos. A lower number has a better picture. File 9 is a song. */
+function put(file: string): string {
+  const n = Number(/(\d+)\.\w+$/.exec(file)![1])
+  const id = idOf(n + 1)
+  if (!actor.snapshot().media_pool[id]) {
+    const item = mediaItemTemplate(id, file.endsWith('m4a') ? 'Audio' : 'Video', (file.endsWith('m4a') ? 60 : 6) * S, true)
+    Object.assign(item, { label: path.basename(file), path_abs: file, file_hash_blake3: hash(n + 1) })
+    if (item.kind === 'Video') Object.assign(item.metadata, { video: { ...item.metadata.video, width: 1080, height: 1920 } })
+    const p = structuredClone(actor.snapshot()) as Project
+    p.media_pool[id] = item
+    actor.replaceState(p)
+  }
+  return id
+}
+const library = () => ({
+  analyze: vi.fn(), resume: vi.fn(), progress: () => ({ done: 1, total: 1 }), failures: () => new Map(), notesOf: () => ({ speech: [], moments: [] }), focus: async () => [],
+  music: () => Object.values(actor.snapshot().media_pool).filter(m => m.kind === 'Audio'), beats: async () => ({ beats_us: Array.from({ length: 120 }, (_, i) => i * S / 2) }),
+  segments: (id: string) => {
+    const n = parseInt(id.slice(0, 8), 16)
+    const r = dice(n)
+    return [{ start_us: 0, end_us: 6 * S, keyframe_us: 3 * S, print: Buffer.from(Int8Array.from({ length: 64 }, () => r() * 200 - 100).buffer).toString('base64'), tags: [], text: [], faces: 0, quality: 1 - n / 10, utility: false, brightness: 0.5, motion: 0.3, sharpness: 0.1, flags: [] }]
+  },
+}) as unknown as FootageLibrary
+
+function engine(over: Partial<EngineDeps> = {}): CreationEngine {
+  const e = new CreationEngine({
+    store: new CreationStore(path.join(dir, 'creation.db')), library, editor, previews: dir, locked: () => false, send: () => {},
+    project: () => open ? actor.snapshot() : null, dir: () => open ? '/projects/demo' : null, parentFolder: () => dir,
+    createProject: async () => { open = true; return { dir: '/projects/demo' } },
+    setCanvas: patch => { const a = actor.mcpCall('update_composition', JSON.stringify({ patch })); if (!a.ok) throw new Error(a.error.message) },
+    importFile: async file => put(file), measure: async () => { throw new Error('no video here') }, captured: async file => Date.UTC(2024, 0, 1, Number(/(\d+)\./.exec(file)![1])),
+    sound: async () => new Float32Array(11025 * 60).fill(0.1), render: async file => { writeFileSync(file, 'video') }, check: async () => facts, removeFile: async () => {}, exists: () => true, ...over,
+  })
+  engines.push(e)
+  return e
+}
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), 'creation-'))
+  open = false
+  facts = { length_us: 10 * S, black: [], lufs: -14, peak_db: -3 }
+  actor = createActor({ initial: blankProject(ids, 'demo'), idGen: ids })
+  provenance = new AssistantStore(path.join(dir, 'assistant.db'))
+  editor = editorAdapter({ actor: () => actor, client: 'Roughcut', provenance })
+  files = Array.from({ length: 9 }, (_, i) => path.join(dir, `clip-${i}.mp4`))
+  for (const f of files) writeFileSync(f, 'x')
+})
+afterEach(() => { for (const e of engines.splice(0)) e.close(); provenance.close() })
+
+const layers = () => Object.values(actor.snapshot().compositions).flatMap(c => c.tracks.flatMap(t => t.layers))
+const spans = () => editor.getClips().map(c => [c.id, c.t_start_us, c.t_end_us])
+const make = async (e: CreationEngine, input = files) => { await e.start(input); await e.settled(); return e.state() }
+const call = (name: string, args: object) => { const a = actor.mcpCall(name, JSON.stringify(args)); if (!a.ok) throw new Error(a.error.message) }
+
+describe('the automatic video', () => {
+  it('goes from files to a saved version, with vertical shots in a row', async () => {
+    const state = await make(engine())
+    expect(state.job).toMatchObject({ state: 'ready', error: null })
+    expect(state.versions).toHaveLength(1)
+    expect(state.current).toBe(state.versions[0]!.id)
+    expect(state.versions[0]).toMatchObject({ width: 1080, height: 1920, kind: 'draft' })
+    editor.getClips().forEach((c, i, all) => { expect(c.t_start_us).toBe(i ? all[i - 1]!.t_end_us : 0) })
+  })
+
+  it('refuses a folder without footage and starts nothing', async () => {
+    const e = engine()
+    writeFileSync(path.join(dir, 'notes.txt'), 'x')
+    await expect(e.start([path.join(dir, 'notes.txt')])).rejects.toThrow('no_media')
+    expect(e.state().job).toBeNull()
+  })
+
+  it('names the files that it cannot open and uses the others', async () => {
+    const raw = path.join(dir, 'photo.heic')
+    writeFileSync(raw, 'x')
+    const state = await make(engine({ importFile: async f => { if (f === files[1]) throw new Error('damaged'); return put(f) } }), [...files, raw])
+    expect(state.job!.state).toBe('ready')
+    expect(state.job!.skipped.map(s => path.basename(s.file)).sort()).toEqual(['clip-1.mp4', 'photo.heic'])
+  })
+
+  it.each(CREATION_STAGES)('continues after a crash in the stage "%s", with one video and one version', async stage => {
+    let stopped = false
+    const first = engine({ send: () => { if (!stopped && first.state().job?.stage === (stage as CreationStage)) { stopped = true; first.close() } } })
+    await first.start(files).catch(() => {})
+    await first.settled()
+    expect(stopped).toBe(true)
+    engines.length = 0
+    const second = engine()
+    if (open) second.opened()
+    else second.resume(second.state().unfinished[0]!.id)
+    await second.settled()
+    const state = second.state()
+    expect(state.job).toMatchObject({ state: 'ready', error: null })
+    expect(state.versions).toHaveLength(1)
+    expect(state.current).toBe(state.versions[0]!.id)
+  })
+
+  it.each(['analyzing', 'reviewing'])('continues in the stage "%s" when the crash also lost the project file changes', async stage => {
+    let lost: Project | null = null
+    const first = engine({ send: () => { if (!lost && first.state().job?.stage === stage) { lost = actor.snapshot(); first.close() } } })
+    await first.start(files)
+    await first.settled()
+    engines.length = 0
+    actor.replaceState({ ...blankProject(ids, 'demo'), project_id: lost!.project_id })
+    const second = engine()
+    second.opened()
+    await second.settled()
+    expect(second.state().job).toMatchObject({ state: 'ready', error: null })
+    expect(second.state().versions).toHaveLength(1)
+    expect(editor.getClips().length).toBeGreaterThan(3)
+  })
+
+  it('stops with the reason after a fault, and works again on request', async () => {
+    let broken = true
+    const e = engine({ render: async file => { if (broken) throw new Error('The disk is full'); writeFileSync(file, 'video') } })
+    expect((await make(e)).job).toMatchObject({ state: 'failed', stage: 'rendering', error: 'The disk is full' })
+    broken = false
+    e.resume()
+    await e.settled()
+    expect(e.state().job!.state).toBe('ready')
+  })
+
+  it('pauses, continues and cancels', async () => {
+    const e = engine({ render: (_f, _h, signal) => new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped')))) })
+    await e.start(files)
+    await vi.waitFor(() => expect(e.state().job!.stage).toBe('rendering'))
+    expect((await e.pause()).job!.state).toBe('paused')
+    expect(e.resume().job!.state).toBe('running')
+    expect((await e.cancel()).job!.state).toBe('cancelled')
+    expect(editor.getClips().length, 'the draft stays').toBeGreaterThan(0)
+  })
+})
+
+describe('changes by the user', () => {
+  it('gives a stronger opening and keeps each other layer, also a manual trim', async () => {
+    const e = engine()
+    await make(e)
+    const [first] = editor.getClips()
+    const used = new Set(editor.getClips().map(c => c.media_id))
+    const weak = [8, 7, 6, 5].map(n => idOf(n + 1)).find(id => !used.has(id))!
+    editor.swap('A weak start', first!.id, { keep: null, media_id: weak, src_in_us: 0, length_us: first!.t_end_us })
+    const fourth = editor.getClips()[3]!
+    call('trim_layer', { layer_id: fourth.id, edge: 'out', t_edge_us: fourth.t_end_us - 200_000 })
+    const before = { layers: layers(), spans: spans(), opening: editor.getClips()[0]! }
+    e.refine({ kind: 'opening' })
+    await e.settled()
+    const now = editor.getClips()[0]!
+    expect(now.media_id).not.toBe(before.opening.media_id)
+    expect([now.t_start_us, now.t_end_us]).toEqual([before.opening.t_start_us, before.opening.t_end_us])
+    expect(spans().slice(1)).toEqual(before.spans.slice(1))
+    for (const l of before.layers) if (l.t_start_us >= before.opening.t_end_us) expect(layers()).toContainEqual(l)
+    const state = e.state()
+    expect(state.versions.map(v => v.kind)).toEqual(['refined', 'yours', 'draft'])
+  })
+
+  it('says so when no better opening exists, and changes nothing', async () => {
+    const e = engine()
+    await make(e, files.slice(0, 1))
+    const before = layers()
+    e.refine({ kind: 'opening' })
+    await e.settled()
+    expect(layers()).toEqual(before)
+    expect(e.state().job!.state).toBe('ready')
+    expect(e.state().notes).toEqual([{ code: 'no_better_shot', value: 0 }])
+  })
+
+  it('keeps an edited clip through a new length, and saves the edit as a version', async () => {
+    const e = engine()
+    await make(e)
+    const clip = editor.getClips()[1]!
+    call('trim_layer', { layer_id: clip.id, edge: 'out', t_edge_us: clip.t_end_us - 300_000 })
+    const mine = editor.getClips()[1]!
+    e.refine({ kind: 'length', length_s: 20 })
+    await e.settled()
+    const kept = editor.getClips().find(c => c.id === clip.id)!
+    expect([kept.src_in_us, kept.t_end_us - kept.t_start_us]).toEqual([mine.src_in_us, mine.t_end_us - mine.t_start_us])
+    expect(editor.getClips().at(-1)!.t_end_us).toBe(20 * S)
+    expect(e.state().versions.map(v => v.kind)).toEqual(['refined', 'yours', 'draft'])
+  })
+
+  it('works around an edit that the user makes during the job', async () => {
+    let clip = ''
+    const e = engine({ sound: async () => {
+      if (!clip && editor.getClips().length) { clip = editor.getClips()[0]!.id; call('trim_layer', { layer_id: clip, edge: 'out', t_edge_us: editor.getClips()[0]!.t_end_us - 200_000 }) }
+      return new Float32Array(11025 * 60)
+    } })
+    writeFileSync(path.join(dir, 'song-9.m4a'), 'x')
+    clip = 'not yet'
+    await make(e, [...files, path.join(dir, 'song-9.m4a')])
+    clip = ''
+    e.refine({ kind: 'faster' })
+    await e.settled()
+    expect(e.state().job).toMatchObject({ state: 'ready', error: null })
+    expect(editor.getClips().map(c => c.id)).toContain(clip)
+  })
+
+  it('refuses a new cut while a clip is locked', async () => {
+    const e = engine()
+    await make(e)
+    const track = Object.values(actor.snapshot().compositions).flatMap(c => c.tracks).find(t => t.layers.some(l => l.params.kind === 'VideoClip'))!
+    call('set_track_flags', { track_id: track.id, locked: true })
+    expect(() => e.refine({ kind: 'shorter' })).toThrow('locked')
+  })
+
+  it('restores, compares, names and keeps versions after a restart', async () => {
+    const e = engine()
+    await make(e)
+    const first = { layers: layers(), id: e.state().current! }
+    e.refine({ kind: 'length', length_s: 5 })
+    await e.settled()
+    expect(editor.getClips().at(-1)!.t_end_us).toBe(5 * S)
+    e.rename(first.id, 'The long one')
+    e.favourite(first.id, true)
+    e.close()
+    engines.length = 0
+    const next = engine()
+    await next.restore(first.id)
+    expect(layers()).toEqual(first.layers)
+    expect(next.state().versions.find(v => v.id === first.id)).toMatchObject({ name: 'The long one', favourite: true })
+    expect(next.state().current).toBe(first.id)
+  })
+
+  it('puts new footage in a new version', async () => {
+    const e = engine()
+    await make(e, files.slice(3))
+    await e.add(files.slice(0, 3))
+    await e.settled()
+    expect(e.state().versions).toHaveLength(2)
+    expect(e.state().new_media).toBe(0)
+  })
+})
+
+describe('the check of the finished video', () => {
+  it('sets the sound level and keeps the repair', async () => {
+    facts = { ...facts, lufs: -22, peak_db: -12 }
+    const e = engine({ render: async file => { if (renders++) facts = { ...facts, lufs: -14, peak_db: -4 }; writeFileSync(file, 'video') } })
+    let renders = 0
+    expect((await make(e)).versions[0]!.review).toMatchObject({ lufs: -14, repairs: 1 })
+  })
+
+  it('replaces a shot that is black in the video, two passes at most', async () => {
+    let renders = 0
+    const e = engine({ render: async file => { renders++; writeFileSync(file, 'video') }, check: async () => ({ ...facts, black: [{ start_us: 0, end_us: S }] }) })
+    const state = await make(e)
+    expect(renders).toBeLessThanOrEqual(4)
+    expect(state.job!.state).toBe('ready')
+    expect(state.versions[0]!.review!.issues.map(i => i.code)).toContain('black')
+  })
+})

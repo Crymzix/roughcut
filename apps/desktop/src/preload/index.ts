@@ -414,7 +414,8 @@ function wireFileDrop(): void {
   })
   window.addEventListener('drop', (e) => {
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return
-    if (!(e.target instanceof Element && e.target.closest('.media-pool'))) return
+    const creation = e.target instanceof Element && e.target.closest('.creation-drop') !== null
+    if (!creation && !(e.target instanceof Element && e.target.closest('.media-pool'))) return
     e.preventDefault()
     const paths = Array.from(e.dataTransfer.files)
       .flatMap((f) => {
@@ -425,7 +426,7 @@ function wireFileDrop(): void {
           return []
         }
       })
-    if (paths.length > 0) void ipcRenderer.invoke('media:dropped', paths)
+    if (paths.length > 0) void ipcRenderer.invoke(creation ? 'creation:dropped' : 'media:dropped', paths)
   })
 }
 wireFileDrop()

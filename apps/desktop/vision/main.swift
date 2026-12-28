@@ -74,6 +74,22 @@ struct Unreadable: LocalizedError {
   let path: String
   var errorDescription: String? { "A picture cannot be read: \(path)" }
 }
+struct Point: Encodable { let x: Double; let y: Double }
+
+/// The point that a crop must keep: the largest face, else a person, else what a viewer looks at first. From the top left.
+func focus(_ path: String) -> Point? {
+  let faces = VNDetectFaceRectanglesRequest()
+  let people = VNDetectHumanRectanglesRequest()
+  people.upperBodyOnly = false
+  let attention = VNGenerateAttentionBasedSaliencyImageRequest()
+  guard (try? VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([faces, people, attention])) != nil else { return nil }
+  let area = { (r: CGRect) in r.width * r.height }
+  let largest = { (all: [CGRect]) in all.max { area($0) < area($1) } }
+  let found = largest((faces.results ?? []).map { $0.boundingBox }) ?? largest((people.results ?? []).filter { $0.confidence > 0.5 }.map { $0.boundingBox })
+    ?? largest((attention.results?.first?.salientObjects ?? []).map { $0.boundingBox })
+  return found.map { Point(x: $0.midX, y: 1 - $0.midY) }
+}
+
 struct Resize: Decodable { let files: [String]; let side: Int }
 
 func picture(_ path: String, _ longest: Int) throws -> CGImage {
@@ -116,6 +132,7 @@ func emit<T: Encodable>(_ value: T) throws {
 let input = FileHandle.standardInput.readDataToEndOfFile()
 switch CommandLine.arguments.dropFirst().first {
 case "look": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { look(path) } })
+case "focus": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { focus(path) } })
 case "related": try emit(related(try JSONDecoder().decode(Question.self, from: input)))
 case "pixels":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
@@ -124,6 +141,6 @@ case "jpeg":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
   try emit(try ask.files.map { path in try autoreleasepool { try jpeg(path, ask.side) } })
 default:
-  FileHandle.standardError.write(Data("usage: roughcut-vision look|related|pixels|jpeg < input.json\n".utf8))
+  FileHandle.standardError.write(Data("usage: roughcut-vision look|focus|related|pixels|jpeg < input.json\n".utf8))
   exit(2)
 }

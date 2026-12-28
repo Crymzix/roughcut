@@ -31,6 +31,7 @@ import { WindowControls } from "../components/WindowControls";
 import { DiagnosticReport } from '../app/DiagnosticReport';
 import { cancelPackJob, packBytes, packPercent } from "../pack/packJobs";
 import { openProject, openProjectFile } from "./openProject";
+import { CreationHome } from "../creation/CreationHome";
 import { useFileOpenRequests } from "./fileOpenRequests";
 import { listenForPackJobs, usePackJobStore } from "../pack/packJobStore";
 import { UpdateButton } from '../app/UpdateButton';
@@ -197,7 +198,7 @@ export function StartupScreen({ onWorkspaceReady }: Props) {
   useNativeMenu({ handlers, overrides });
 
   const openRecent = useCallback(
-    async (entry: RecentEntry) => {
+    async (entry: Pick<RecentEntry, "path">) => {
       await runProtected(
         async () => {
           try {
@@ -295,6 +296,8 @@ export function StartupScreen({ onWorkspaceReady }: Props) {
         </header>
 
         {error && <p className="startup-error" role="alert">{error}</p>}
+
+        <CreationHome disabled={busy} onOpen={(dir) => openRecent({ path: dir })} />
 
         <section aria-labelledby="startup-formats-heading">
           <h2 id="startup-formats-heading" className="startup-section-heading">
