@@ -23,14 +23,14 @@ Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The
 
 | Suite | Result |
 |---|---|
-| Unit | 14,789 pass, 9 skip |
+| Unit | 14,788 pass, 9 skip, 1 fail: an unstable menu test, see below |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
 | Build scripts, Go command, type check, lint | Pass |
 | Rust | Not a full run. 176 tests of the media jobs and the project packs pass |
 
-**Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known. The unit tests in `motif/watcher.test.ts` fail on some runs, also on upstream source.
+**Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known. The unit tests in `motif/watcher.test.ts` fail on some runs, also on upstream source. The unit test "keeps the card menu open on a stationary scroll" in `MotifPicker.test.tsx` failed 1 to 2 of 8 times. This project did not change that test or the menu.
 
 **On request only, with real local models:** `roughcut-eval.spec.ts` passes. `roughcut-reel.spec.ts` fails, because the local model does not replace one shot correctly. See [model-benchmarks.md](model-benchmarks.md).
 
