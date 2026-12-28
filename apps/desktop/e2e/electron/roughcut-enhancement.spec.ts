@@ -44,7 +44,7 @@ test('an edit during the second look stays, and the user can compare the better 
       await invokeCmd(page, 'creation_restore', { id: after.study!.version })
       const better = await state(page)
       expect(better.current).toBe(after.study!.version)
-      expect(better.shots.find(s => s.id === fourth.id)?.length_us, 'the better version keeps the edited clip').toBe(mine[3]!.length_us)
+      expect(Math.abs(better.shots.find(s => s.id === fourth.id)!.length_us - mine[3]!.length_us), 'the better version keeps the edited clip, to the rounding of a microsecond').toBeLessThanOrEqual(2)
       const yours = better.versions.find(v => v.kind === 'yours')!
       await invokeCmd(page, 'creation_restore', { id: yours.id })
       expect((await state(page)).shots.map(span)).toEqual(mine.map(span))

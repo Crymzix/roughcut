@@ -65,9 +65,10 @@ test('footage becomes a finished video without a prompt, and the user can change
       const moved = now.slice(1).filter((c, i) => c.id !== story[i + 1]!.id)
       expect(moved.length).toBeLessThanOrEqual(1)
       if (moved.length) {
-        expect(story[0]!.media_label).toBeTruthy()
-        expect(moved[0]!.media_label, 'the old first shot takes the place of the shot that went to the start').toBe(story[0]!.media_label)
-        expect(now[0]!.media_label).toBe(story.find(c => c.t_start_us === moved[0]!.t_start_us)!.media_label)
+        const at = made.shots.findIndex(c => c.t_start_us === moved[0]!.t_start_us)
+        expect(made.shots[0]!.label).toBeTruthy()
+        expect(after.shots[at]!.label, 'the old first shot takes the place of the shot that went to the start').toBe(made.shots[0]!.label)
+        expect(after.shots[0]!.label).toBe(made.shots[at]!.label)
       }
       const all = await layers(page)
       const changed = [now[0]!, ...moved].map(c => c.t_start_us)
