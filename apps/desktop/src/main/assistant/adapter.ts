@@ -16,8 +16,10 @@ export interface Sources {
   music(id: string): Music | undefined
 }
 
-/** `moved`: the clips that the user had moved before that edit. */
-export interface ClipOrder { clips: string[]; moved: string[] }
+/** Where a layer was. `by` is the clip before a clip, and the clip under each other layer. */
+export interface Place { id: string; start: number; end: number; by: string | null; clip: boolean }
+/** The timeline that the app left. `moved`: the layers that the user had moved before that edit. An old record has no `places`. */
+export interface ClipOrder { clips: string[]; moved: string[]; places?: Place[] }
 
 export interface Provenance {
   /** True when the assistant made this layer and it still has the content that the assistant gave it. */
@@ -42,6 +44,8 @@ export interface EditOutcome { checkpoint_id: string; changes: EditChanges }
 /** One shot of a finished cut, with exact times. `keep` names a clip of the timeline that stays as it is. */
 export interface CutShot {
   keep: string | null
+  /** The exact place, for a cut around clips that the user placed. */
+  start_us?: number
   media_id: string
   src_in_us: number
   length_us: number
@@ -64,7 +68,9 @@ export interface Cut {
 }
 /** The timelines of a project at one time, for a saved version. */
 export type Cutting = Pick<Project, 'compositions' | 'root_id'>
-export interface StoryClip { id: string; media_id: string; still: boolean; src_in_us: number; t_start_us: number; t_end_us: number; mine: boolean; locked: boolean }
+export interface StoryClip { id: string; media_id: string; still: boolean; src_in_us: number; t_start_us: number; t_end_us: number; mine: boolean; locked: boolean
+  /** The user gave this clip its place in time. */
+  placed: boolean }
 
 /** The only way from the assistant to the project. */
 export interface EditorAdapter {
@@ -134,6 +140,31 @@ export function outOfOrder(before: readonly string[], now: readonly string[]): S
   return new Set(seq.filter((_, i) => !fits[i] || choices.get(ending[i]!)! > 1))
 }
 
+const GAP_TOLERANCE_US = 2000
+
+function placesOf(c: Composition): Place[] {
+  const track = storyTrack(c)
+  const story = track ? visuals(track) : []
+  const known = new Set(story.map(l => l.id))
+  const under = (l: Layer) => c.links.find(k => k.members.includes(l.id))?.members.find(m => known.has(m)) ?? story.find(s => l.t_start_us >= s.t_start_us && l.t_start_us < s.t_end_us)?.id ?? null
+  return [...story.map((l, i) => ({ id: l.id, start: l.t_start_us, end: l.t_end_us, by: story[i - 1]?.id ?? null, clip: true })),
+    ...everyLayer(c).filter(({ layer }) => !known.has(layer.id)).map(({ layer: l }) => ({ id: l.id, start: l.t_start_us, end: l.t_end_us, by: under(l), clip: false }))]
+}
+
+/** The layers that got a new place in time. A ripple moves a clip together with the clip before it, and does not count. */
+export function newPlaces(before: readonly Place[], now: readonly Place[]): Set<string> {
+  const were = new Map(before.map(p => [p.id, p]))
+  const are = new Map(now.map(p => [p.id, p]))
+  const gap = (p: Place, all: Map<string, Place>) => p.start - (p.by ? all.get(p.by)?.end ?? p.start : 0)
+  return new Set(now.filter(p => {
+    const was = were.get(p.id)
+    if (!was || Math.abs(was.start - p.start) <= GAP_TOLERANCE_US) return false
+    if (p.clip) return Math.abs(gap(p, are) - gap(was, were)) > GAP_TOLERANCE_US
+    const [from, to] = [was.by && were.get(was.by), was.by && are.get(was.by)]
+    return !from || !to || Math.abs((p.start - to.start) - (was.start - from.start)) > GAP_TOLERANCE_US
+  }).map(p => p.id))
+}
+
 const fileOf = (item: MediaItem | undefined) => item?.label ?? item?.path_abs.split(/[\\/]/).at(-1) ?? ''
 
 function shotRange(moment: Moment, durationUs: number, from: 'start' | 'middle' | 'end' | 'best'): { src_in_us: number; duration_us: number } {
@@ -178,7 +209,9 @@ class Rehearsal {
   private claim(layer: Layer): void {
     const owner = everyLayer(this.root()).find(x => x.layer.id === layer.id)!
     if (layerEditLock(layer, owner.track)) throw new EditRefused(`Clip ${shortId(layer.id)} is locked. Leave it unchanged.`)
-    if (!this.scope.allowProtected && !this.made.has(layer.id) && !this.mine(layer)) {
+    const partners = new Set(this.partners(layer))
+    const whole = [layer, ...everyLayer(this.root()).map(x => x.layer).filter(l => partners.has(l.id))]
+    if (!this.scope.allowProtected && whole.some(l => !this.made.has(l.id) && !this.mine(l))) {
       throw new EditRefused(`Clip ${shortId(layer.id)} is protected: the user made it or changed it. Leave it unchanged, or ask the user to allow changes to their clips.`)
     }
     this.touched.add(layer.id)
@@ -318,6 +351,7 @@ class Rehearsal {
     const reshaped = canvas.width !== cut.width || canvas.height !== cut.height
     if (reshaped) this.call('update_composition', { patch: { width: cut.width, height: cut.height } })
     const kept = new Set(cut.shots.flatMap(s => s.keep ? [s.keep] : []))
+    const pinned = new Set(cut.shots.flatMap(s => s.keep && s.start_us === this.layer(s.keep).t_start_us ? [s.keep] : []))
     const track = storyTrack(this.root())
     const old = this.storyClips().filter(l => !kept.has(l.id))
     for (const l of old) this.claim(l)
@@ -325,7 +359,7 @@ class Rehearsal {
     const titles = everyLayer(this.root()).map(x => x.layer).filter(l => l.params.kind === 'Text' && this.mine(l)
       && !this.storyClips().some(c => kept.has(c.id) && l.t_start_us >= c.t_start_us && l.t_start_us < c.t_end_us))
     const gone = [...old.flatMap(l => [l.id, ...this.partners(l)]), ...beds.map(l => l.id), ...titles.map(l => l.id)]
-    const riders = new Map(this.storyClips().filter(l => kept.has(l.id)).map(l => [l.id, this.textsIn(l.t_start_us, l.t_end_us).map(t => t.id)]))
+    const riders = new Map(this.storyClips().filter(l => kept.has(l.id) && !pinned.has(l.id)).map(l => [l.id, this.textsIn(l.t_start_us, l.t_end_us).map(t => t.id)]))
     if (gone.length) this.call('delete_layers', { layer_ids: gone })
     let far = Math.max(0, ...everyLayer(this.root()).map(({ layer }) => layer.t_end_us)) + cut.shots.reduce((n, s) => n + s.length_us, 0) + 1_000_000
     for (const [id, texts] of riders) {
@@ -338,13 +372,14 @@ class Rehearsal {
     let total = 0
     let t = 0
     const spans = cut.shots.map(s => {
+      if (s.start_us !== undefined) t = total = s.start_us
       total += s.length_us
       const start = t
       t = this.grid(total)
       return { ...s, start, end: t }
     })
     const fresh = spans.filter(s => !s.keep)
-    for (const s of spans) if (s.keep) this.call('move_layers', { layer_ids: [s.keep, ...riders.get(s.keep) ?? []], t_start_us: s.start })
+    for (const s of spans) if (s.keep && !pinned.has(s.keep)) this.call('move_layers', { layer_ids: [s.keep, ...riders.get(s.keep) ?? []], t_start_us: s.start })
     const ids = this.place(fresh.map(s => ({ moment: { media_id: s.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: s.src_in_us, start: s.start, end: s.end })), home)
     fresh.forEach((s, i) => { this.dress(ids[i]!, s) })
     if (reshaped) for (const id of kept) this.reframe(id)
@@ -661,18 +696,21 @@ export function tidyPlan(plan: CreativePlan, sources: Sources, hasMusic: boolean
 }
 
 export function editorAdapter(deps: { actor: () => ActorHandle; client: string; provenance: Provenance }): EditorAdapter {
-  /** The clips that the user moved. An undo can bring back an older order, so the order with the best fit counts. */
-  const movedClips = (p: Project): Set<string> => {
+  /** The layers that the user moved. An undo can bring back an older timeline, so the record that knows most of the clips counts, then the one with the fewest moves. */
+  const movedLayers = (p: Project): Set<string> => {
     const now = clipOrder(rootOf(p))
-    let best: { late: Set<string>; moved: string[] } | null = null
-    for (const { clips, moved } of deps.provenance.orders(p.project_id)) {
-      const late = outOfOrder(clips, now)
-      if (!best || late.size < best.late.size) best = { late, moved }
+    const places = placesOf(rootOf(p))
+    let best: { unknown: number; late: Set<string>; moved: string[] } | null = null
+    for (const { clips, moved, places: were } of deps.provenance.orders(p.project_id)) {
+      const known = new Set(clips)
+      const unknown = now.filter(id => !known.has(id)).length
+      const late = new Set([...outOfOrder(clips, now), ...were ? newPlaces(were, places) : []])
+      if (!best || unknown < best.unknown || (unknown === best.unknown && late.size < best.late.size)) best = { unknown, late, moved }
     }
     return new Set(best ? [...best.late, ...best.moved] : [])
   }
   const ownership = (p: Project) => {
-    const moved = movedClips(p)
+    const moved = movedLayers(p)
     return (l: Layer) => !moved.has(l.id) && deps.provenance.isMine(l.id, fingerprint(l))
   }
 
@@ -702,7 +740,7 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
     const committed = layersOf(actor.snapshot())
     deps.provenance.remember([...added, ...changed.filter(id => wasMine.has(id))]
       .flatMap(id => committed.has(id) ? [{ id, fingerprint: fingerprint(committed.get(id)!) }] : []))
-    deps.provenance.rememberOrder(base.project_id, { clips: clipOrder(rootOf(actor.snapshot())), moved: [...movedClips(base)].filter(id => committed.has(id)) })
+    deps.provenance.rememberOrder(base.project_id, { clips: clipOrder(rootOf(actor.snapshot())), places: placesOf(rootOf(actor.snapshot())), moved: [...movedLayers(base)].filter(id => committed.has(id)) })
     const seen = (ids: string[], from: Map<string, Layer>) => ids.filter(id => from.get(id)!.params.kind !== 'Audio').length
     return { checkpoint_id, changes: { added: seen(added, after), removed: seen(removed, before), changed: seen(changed, after) } }
   }
@@ -721,9 +759,12 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
       const project = deps.actor().snapshot()
       const track = storyTrack(rootOf(project))
       const mine = ownership(project)
+      const moved = movedLayers(project)
+      const layers = new Map(everyLayer(rootOf(project)).map(({ layer }) => [layer.id, layer]))
+      const whole = (l: Layer) => [...new Set([l.id, ...rootOf(project).links.find(k => k.members.includes(l.id))?.members ?? []])].map(id => layers.get(id)!)
       return (track ? visuals(track) : []).map(l => {
         const p = l.params as { media: string; src_in_us?: number }
-        return { id: l.id, media_id: p.media, still: l.params.kind === 'ImageOverlay', src_in_us: p.src_in_us ?? 0, t_start_us: l.t_start_us, t_end_us: l.t_end_us, mine: mine(l), locked: layerEditLock(l, track!) != null }
+        return { id: l.id, media_id: p.media, still: l.params.kind === 'ImageOverlay', src_in_us: p.src_in_us ?? 0, t_start_us: l.t_start_us, t_end_us: l.t_end_us, mine: whole(l).every(mine), placed: moved.has(l.id), locked: layerEditLock(l, track!) != null }
       })
     },
     recut: (title, cut) => commit(title, r => { r.recut(cut) }, { allowProtected: false }),

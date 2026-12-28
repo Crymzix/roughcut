@@ -45,7 +45,7 @@ export type RefineInput = z.infer<typeof RefineInput>
 export const PathsInput = z.array(z.string().min(1).max(4096)).min(1).max(5000)
 export const VersionNameInput = z.string().trim().min(1).max(80)
 
-export type NoteCode = 'length_short' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short'
+export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short'
 export interface CreationNote { code: NoteCode; value: number }
 
 /** What the app measured in the finished video. `lufs` is null for a video without sound. */
@@ -68,6 +68,8 @@ export interface CreationVersion {
   width: number
   height: number
   clips: number
+  /** How many parts of the story the video needs, and how many it does not show. Null without a story. */
+  story: { parts: number; missing: number } | null
   preview: string | null
   review: CreationReview | null
   notes: CreationNote[]

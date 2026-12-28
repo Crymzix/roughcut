@@ -9,6 +9,7 @@ import type { VideoChange } from '../assistant/assistant'
 import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
 import type { MediaItem, Project } from '../state/model'
+import { coverageOf, requirementsOf, type Requirement, type ShownPart } from './coverage'
 import { eventsOf } from './events'
 import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
@@ -116,7 +117,7 @@ export class CreationEngine {
       job: job && this.view(job),
       versions: versions.map(({ info, ...v }): CreationVersion => ({
         id: v.id, name: v.name, number: v.number, kind: v.kind, made_at: v.made_at, favourite: v.favourite === 1,
-        length_us: info.length_us, width: info.width, height: info.height, clips: info.clips, preview: info.preview && this.deps.exists(info.preview) ? info.preview : null, review: info.review, notes: info.notes, type: info.type,
+        length_us: info.length_us, story: info.coverage ? { parts: info.coverage.required.length, missing: info.coverage.missing.length } : null, width: info.width, height: info.height, clips: info.clips, preview: info.preview && this.deps.exists(info.preview) ? info.preview : null, review: info.review, notes: info.notes, type: info.type,
       })),
       current, edited: !!project && versions.length > 0 && current === null && hasContent(project),
       new_media: project && versions.length ? this.pictures(project).filter(m => !seen.has(m.file_hash_blake3)).length : 0,
@@ -323,13 +324,28 @@ export class CreationEngine {
     return Object.values(p.media_pool).filter(m => (m.kind === 'Video' || m.kind === 'Image') && HASH.test(m.file_hash_blake3))
   }
 
+  /** The parts of the timeline by content, for the story. */
+  private shown(clips: ReadonlyArray<Pick<ReturnType<EditorAdapter['getClips']>[number], 'media_id' | 'src_in_us' | 't_start_us' | 't_end_us'>>): ShownPart[] {
+    const { media_pool } = this.needProject()
+    return clips.map(c => ({ hash: media_pool[c.media_id]?.file_hash_blake3 ?? '', start_us: c.src_in_us, end_us: c.src_in_us + c.t_end_us - c.t_start_us }))
+  }
+  private covers(story: readonly Requirement[], clips: Parameters<CreationEngine['shown']>[0]) {
+    return coverageOf(story, this.shown(clips), new Set(Object.values(this.needProject().media_pool).map(m => m.file_hash_blake3)))
+  }
+
+  private storyNow(project: string): Requirement[] {
+    const versions = this.deps.store.versions(project)
+    const mark = timelineMark(this.needProject())
+    return (versions.find(v => v.info.fingerprint === mark && v.info.story) ?? versions.find(v => v.info.story))?.info.story ?? []
+  }
+
   private optionsNow(versions: ReturnType<CreationStore['versions']>, current: string | null): CreationOptions {
     const from = versions.find(v => v.id === current) ?? versions.find(v => v.kind !== 'yours')
     return CreationOptions.parse(from?.info.options ?? {})
   }
 
   private newBody(more: Partial<JobBody> & Pick<JobBody, 'paths' | 'name'>): JobBody {
-    return { refine: null, options: CreationOptions.parse({}), imported: {}, skipped: [], profile: null, cut: null, swap: null, captions: null, notes: [], laid: null, base: null, version_id: null, preview: null, review: null, media: [], took_ms: {}, ...more }
+    return { refine: null, options: CreationOptions.parse({}), imported: {}, skipped: [], profile: null, cut: null, swap: null, captions: null, notes: [], story: null, laid: null, base: null, version_id: null, preview: null, review: null, media: [], took_ms: {}, ...more }
   }
 
   private view(job: CreationJob): CreationJobView {
@@ -560,11 +576,14 @@ export class CreationEngine {
   }
 
   private kept(moments: readonly EditorialMoment[], clips: readonly Clip[], fps: ProjectProfile['fps']): KeptClip[] {
-    return this.deps.editor.getClips().filter(c => !c.mine).map(c => {
+    const timeline = this.deps.editor.getClips()
+    return timeline.filter(c => !c.mine).map(c => {
+      const start = usToFrames(c.t_start_us, fps)
+      const gap = Math.max(0, start - usToFrames(timeline[timeline.indexOf(c) - 1]?.t_end_us ?? 0, fps))
       const span = { start_us: c.src_in_us, end_us: c.src_in_us + c.t_end_us - c.t_start_us }
       const same = moments.filter(m => m.media_id === c.media_id)
       const moment = same.reduce<EditorialMoment | undefined>((a, b) => !a || overlapUs(b.room, span) > overlapUs(a.room, span) ? b : a, undefined)
-      return { layer: c.id, src_in_us: c.src_in_us, frames: usToFrames(c.t_end_us - c.t_start_us, fps), moment: moment ?? unknownMoment(c.media_id, span, clips) }
+      return { layer: c.id, src_in_us: c.src_in_us, frames: usToFrames(c.t_end_us, fps) - start, start, ...(c.placed ? { pin: { start, gap } } : {}), moment: moment ?? unknownMoment(c.media_id, span, clips) }
     })
   }
 
@@ -589,6 +608,7 @@ export class CreationEngine {
     const best = rated[body.options.seed % rated.length]!.sequence
     if (!best.shots.length) throw new CreationRefused('no_usable')
     if (Math.abs(best.frames - best.target) >= 1) body.notes.push({ code: 'length_short', value: seconds(frameToUs(best.frames - best.target, profile.fps)) })
+    body.story = requirementsOf(best.coverage, events)
     body.cut = await this.cutOf(best, profile, music, body.options.captions, signal)
   }
 
@@ -621,12 +641,13 @@ export class CreationEngine {
     for (const s of sequence.shots) {
       if (signal.aborted) throw new Interrupted()
       this.count(shots.length, sequence.shots.length)
+      frame = s.start ?? frame
       const start_us = frameToUs(frame, profile.fps)
       frame += s.frames
       const length_us = frameToUs(frame, profile.fps) - start_us
       const talks = s.moment.speech.some(p => overlapUs(p, { start_us: s.src_in_us, end_us: s.src_in_us + length_us }) > 300_000)
       if (music && talks) duck.push({ start_us, end_us: start_us + length_us })
-      shots.push(await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions))
+      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions), ...(s.start === undefined ? {} : { start_us }) })
     }
     return { width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4, duck } }
@@ -656,15 +677,18 @@ export class CreationEngine {
   private async selectSwap(job: CreationJob, { moments, clips }: Material, signal: AbortSignal): Promise<void> {
     const { body } = job
     const timeline = this.deps.editor.getClips()
+    body.story = this.storyNow(this.needProject().project_id)
     const index = body.refine!.kind === 'replace' ? timeline.findIndex(c => c.id === (body.refine as { clip: string }).clip) : 0
     const clip = timeline[index]
     if (!clip) throw new CreationRefused('no_video')
     if (clip.locked) throw new CreationRefused('locked')
-    const found = this.findSwap(timeline, index, moments, clips, body.refine!.kind === 'opening')
+    const { story } = body as { story: Requirement[] }
+    const why = body.refine!.kind === 'opening' ? 'opening' : 'asked'
+    const found = this.findSwap(timeline, index, moments, clips, why, story)
     if (!found) {
       const length_us = clip.t_end_us - clip.t_start_us
       const shorter = timeline.map(c => c === clip ? { ...c, t_end_us: c.t_start_us + Math.min(length_us, USUAL_SHOT_US) } : c)
-      const tooLong = this.findSwap(shorter, index, moments, clips, body.refine!.kind === 'opening') !== null
+      const tooLong = this.findSwap(shorter, index, moments, clips, why, story) !== null
       body.notes.push(tooLong ? { code: 'no_long_shot', value: seconds(length_us) } : { code: 'no_better_shot', value: 0 })
       job.state = 'ready'
       return
@@ -674,7 +698,8 @@ export class CreationEngine {
     body.swap = { clip: clip.id, shot: await this.shotOf(found.moment, found.src_in_us, clip.t_end_us - clip.t_start_us, rootOf(this.needProject()), music, null, body.options.captions) }
   }
 
-  private findSwap(timeline: ReturnType<EditorAdapter['getClips']>, index: number, moments: readonly EditorialMoment[], clips: readonly Clip[], onlyBetter: boolean) {
+  /** Only the user can take the last shot of a required event out of the story, and then other shots of that event still come first. */
+  private findSwap(timeline: ReturnType<EditorAdapter['getClips']>, index: number, moments: readonly EditorialMoment[], clips: readonly Clip[], why: 'opening' | 'asked' | 'repair', story: readonly Requirement[]) {
     const at = timeline.map(c => {
       const length_us = c.t_end_us - c.t_start_us
       const span = { start_us: c.src_in_us, end_us: c.src_in_us + length_us }
@@ -686,8 +711,12 @@ export class CreationEngine {
     const blueprint = { type: 'mixed' as const, chronological: false, coverage: [], sections: blueprintOf({ type: 'mixed' } as ProjectProfile, [], 1).sections }
     const section = sectionsFor(blueprint, 3)[role === 'opening' ? 0 : role === 'closing' ? 2 : 1]!
     const now = at[index]!
-    const [best] = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, [at[index - 1], at[index + 1]].flatMap(n => n ? [n.moment] : []), section)
-    if (!best || (onlyBetter && best.value < meritOf(now.moment, section, WEIGHTS) + BETTER_OPENING)) return null
+    const missing = (list: typeof timeline) => this.covers(story, list).missing.length
+    const gaps = missing(timeline)
+    const keepsStory = (r: { moment: EditorialMoment; src_in_us: number }) => missing(timeline.map((c, i) => i === index ? { ...c, media_id: r.moment.media_id, src_in_us: r.src_in_us } : c)) <= gaps
+    const all = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, [at[index - 1], at[index + 1]].flatMap(n => n ? [n.moment] : []), section)
+    const best = all.find(keepsStory) ?? (why === 'asked' ? all[0] : undefined)
+    if (!best || (why === 'opening' && best.value < meritOf(now.moment, section, WEIGHTS) + BETTER_OPENING)) return null
     return best
   }
 
@@ -743,6 +772,8 @@ export class CreationEngine {
     const material = this.material()
     const files = new Set(material.moments.filter(m => m.usable).map(m => m.media_id)).size
     const fps = rootOf(this.needProject()).fps
+    body.story ??= this.storyNow(this.needProject().project_id)
+    const { story } = body
     const look = async () => {
       const project = this.needProject()
       const facts = await this.deps.check(body.preview!, signal)
@@ -758,16 +789,17 @@ export class CreationEngine {
         moment: kept.find(k => k.layer === c.id)?.moment ?? material.moments.filter(m => m.media_id === c.media_id).reduce((a, b) => overlapUs(b.room, { start_us: c.src_in_us, end_us: c.src_in_us + 1 }) > overlapUs(a.room, { start_us: c.src_in_us, end_us: c.src_in_us + 1 }) ? b : a),
         src_in_us: c.src_in_us, frames: usToFrames(c.t_end_us - c.t_start_us, fps), role: (i === 0 ? 'opening' : i === all.length - 1 ? 'closing' : 'build') as Role, keep: null,
       }))
+      const { missing } = this.covers(story, this.deps.editor.getClips())
       const frames = shots.reduce((n, s) => n + s.frames, 0)
-      const score = scoreOf({ shots, frames, target: body.profile && !keepsCut(body) ? usToFrames(body.profile.target_us, fps) : frames, missing_events: [], value: 0 }, files, issues)
-      return { facts, issues, score }
+      const score = scoreOf({ shots, frames, target: body.profile && !keepsCut(body) ? usToFrames(body.profile.target_us, fps) : frames, coverage: [], missing_events: missing.map((_, i) => i), value: 0 }, files, issues)
+      return { facts, issues, score, frames, missing: missing.length }
     }
     let now = await look()
     let repairs = 0
     let swapping = !keepsCut(body)
     for (let pass = 0; pass <= MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
       const before = { compositions: this.needProject().compositions, root_id: this.needProject().root_id }
-      const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now.issues, material) : []
+      const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now.issues, material, story) : []
       const delta = swaps.length ? 0 : levelChange(now.facts)
       if (!delta && !swaps.length) break
       while (this.deps.locked()) await wait(POLL_MS, signal)
@@ -781,7 +813,7 @@ export class CreationEngine {
       body.preview = await this.renderPreview(job, signal)
       this.record(job)
       const after = await look()
-      if (after.score < now.score) {
+      if (after.score < now.score || after.missing > now.missing || after.frames !== now.frames || (after.facts.lufs === null && now.facts.lufs !== null)) {
         this.deps.editor.restore('Take back a repair', before)
         body.laid = timelineMark(this.needProject())
         this.keepDraft(job)
@@ -794,18 +826,20 @@ export class CreationEngine {
       now = after
     }
     body.review = { score: now.score, issues: now.issues, lufs: now.facts.lufs, peak_db: now.facts.peak_db, repairs }
+    if (now.missing) body.notes.push({ code: 'events_missing', value: now.missing })
     const silence = now.issues.find(i => i.code === 'music_short')
     if (silence) body.notes.push({ code: 'music_short', value: silence.value })
   }
 
-  private repairs(issues: Awaited<ReturnType<typeof reviewTimeline>>, { moments, clips }: Material) {
+  private repairs(issues: Awaited<ReturnType<typeof reviewTimeline>>, { moments, clips }: Material, story: readonly Requirement[]) {
     const timeline = this.deps.editor.getClips()
     const out: Array<{ clip: string; moment: EditorialMoment; src_in_us: number; length_us: number }> = []
     for (const issue of issues) {
       const index = timeline.findIndex(c => c.id === issue.layer_id)
       const clip = timeline[index]
       if (!clip?.mine || clip.locked || out.some(o => o.clip === clip.id) || !['black', 'poor', 'repeat', 'similar'].includes(issue.code)) continue
-      const found = this.findSwap(timeline, index, moments.filter(m => !out.some(o => o.moment.id === m.id)), clips, false)
+      const now = timeline.map(c => { const o = out.find(x => x.clip === c.id); return o ? { ...c, media_id: o.moment.media_id, src_in_us: o.src_in_us } : c })
+      const found = this.findSwap(now, index, moments, clips, 'repair', story)
       if (found) out.push({ clip: clip.id, moment: found.moment, src_in_us: found.src_in_us, length_us: clip.t_end_us - clip.t_start_us })
     }
     return out.slice(0, 4)
@@ -831,11 +865,12 @@ export class CreationEngine {
     const notes: CreationNote[] = body?.notes ?? []
     const { current } = this.state()
     const options = body?.options ?? this.optionsNow(this.deps.store.versions(project.project_id), current)
+    const story = body?.story ?? this.storyNow(project.project_id)
     this.deps.store.addVersion({
       id, project_id: project.project_id, name, kind, cutting: { compositions: project.compositions, root_id: project.root_id },
       info: {
         length_us: Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))), width: root.width, height: root.height, clips: this.deps.editor.getClips().length,
-        preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [],
+        preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [], story, coverage: this.covers(story, this.deps.editor.getClips()),
       },
     })
   }

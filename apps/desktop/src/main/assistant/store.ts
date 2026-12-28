@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: AssistantSettings = {
   provider: 'anthropic', model: 'claude-opus-5-6', url: '', input_price: null, output_price: null, message_limit_usd: 1, month_limit_usd: 10,
 }
 
-const MAX_ORDERS = 12
+const MAX_ORDERS = 40
 
 const SCHEMA = `
   CREATE TABLE rows (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, body TEXT NOT NULL);

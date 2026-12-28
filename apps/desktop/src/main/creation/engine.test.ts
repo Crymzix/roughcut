@@ -332,6 +332,124 @@ describe('changes by the user', () => {
   })
 })
 
+describe('the places that the user chose', () => {
+  const move = (id: string, t_start_us: number) => { call('move_layers', { layer_ids: [id], t_start_us }) }
+  /** Moves this clip and all later layers, as a user does to open a gap. */
+  const open_gap = (from: number, delta_us: number) => { call('shift_layers', { t_from_us: from, delta_us }) }
+  const at = (id: string) => { const c = editor.getClips().find(x => x.id === id)!; return [c.src_in_us, c.t_start_us, c.t_end_us] }
+  const apart = () => { editor.getClips().forEach((c, i, all) => { if (i) expect(c.t_start_us).toBeGreaterThanOrEqual(all[i - 1]!.t_end_us) }) }
+
+  it('keeps a gap that the user opened, and fills only the free time', async () => {
+    const e = engine()
+    await make(e)
+    const third = editor.getClips()[2]!
+    open_gap(third.t_start_us, 500_000)
+    expect(editor.getClips().map(c => c.placed)).toEqual(editor.getClips().map((_, i) => i === 2))
+    const was = at(third.id)
+    for (const change of [{ kind: 'faster' }, { kind: 'length', length_s: 20 }]) {
+      e.refine(change)
+      await e.settled()
+      expect(e.state().job).toMatchObject({ state: 'ready', error: null })
+      expect(at(third.id)).toEqual(was)
+      const now = editor.getClips()
+      expect(now.filter(c => c.t_end_us > third.t_start_us && c.t_start_us < was[1]!), 'the gap stays empty').toEqual([])
+      apart()
+    }
+    expect(editor.getClips().at(-1)!.t_end_us).toBe(20 * S)
+  })
+
+  it('does not count a clip that only follows a shorter clip', async () => {
+    await make(engine())
+    const [first, second] = editor.getClips()
+    call('trim_layer', { layer_id: first!.id, edge: 'out', t_edge_us: first!.t_end_us - 400_000 })
+    open_gap(second!.t_start_us, -400_000)
+    expect(editor.getClips().filter(c => c.placed)).toEqual([])
+    expect(editor.getClips().filter(c => !c.mine).map(c => c.id)).toEqual([first!.id])
+  })
+
+  it('protects a moved clip also when an old timeline shares no clips with this one', async () => {
+    const e = engine()
+    await make(e)
+    e.refine({ kind: 'length', length_s: 20 })
+    await e.settled()
+    const last = editor.getClips().at(-1)!
+    move(last.id, last.t_start_us + 2 * S)
+    expect(editor.getClips().at(-1)).toMatchObject({ id: last.id, mine: false, placed: true })
+  })
+
+  it('keeps the place through a new opening, a restart and a restored version', async () => {
+    const e = engine()
+    await make(e)
+    const last = editor.getClips().at(-1)!
+    move(last.id, last.t_start_us + S)
+    const was = at(last.id)
+    e.refine({ kind: 'replace', clip: editor.getClips()[0]!.id })
+    await e.settled()
+    const yours = e.state().versions.find(v => v.kind === 'yours')!
+    e.close()
+    engines.length = 0
+    const next = engine()
+    await next.restore(yours.id)
+    expect(editor.getClips().at(-1)).toMatchObject({ id: last.id, placed: true })
+    next.refine({ kind: 'calmer' })
+    await next.settled()
+    expect(at(last.id)).toEqual(was)
+    apart()
+  })
+
+  it('leaves a clip alone when the user changed only its sound', async () => {
+    const e = engine()
+    await make(e, files)
+    const clip = editor.getClips()[1]!
+    const sound = actor.snapshot().compositions[actor.snapshot().root_id]!.links.find(l => l.members.includes(clip.id))!.members.find(m => m !== clip.id)!
+    call('update_layer_params', { layer_id: sound, patch: { kind: 'Audio', gain_db: -9 } })
+    expect(editor.getClips()[1]).toMatchObject({ mine: false, placed: false })
+    e.refine({ kind: 'length', length_s: 20 })
+    await e.settled()
+    const layer = layers().find(l => l.id === sound)!
+    expect(layer.params).toMatchObject({ gain_db: { mode: 'Static', value: -9 } })
+    expect(layer.t_start_us).toBe(editor.getClips().find(c => c.id === clip.id)!.t_start_us)
+  })
+
+  it('keeps music that the user moved', async () => {
+    const e = engine()
+    writeFileSync(path.join(dir, 'song-9.m4a'), 'x')
+    await make(e, [...files, path.join(dir, 'song-9.m4a')])
+    const music = () => layers().filter(l => l.params.kind === 'Audio' && l.params.role === 'music')
+    move(music()[0]!.id, S)
+    const [was] = music()
+    e.refine({ kind: 'length', length_s: 20 })
+    await e.settled()
+    expect(music()).toEqual([was])
+  })
+})
+
+describe('the story after a repair', () => {
+  /** Files 0 to 4 are one afternoon, 5 to 8 the next day. */
+  const twoDays = async (file: string) => { const n = Number(/(\d+)\./.exec(file)![1]); return Date.UTC(2024, 0, n < 5 ? 1 : 2, 10, n) }
+  const day = (id: string) => parseInt(id.slice(0, 8), 16) - 1 < 5 ? 1 : 2
+
+  it('never gives up the last shot of an event', async () => {
+    const e = engine({ captured: twoDays, check: async () => ({ ...facts, black: editor.getClips().map(c => ({ start_us: c.t_start_us + 1000, end_us: c.t_end_us - 1000 })) }) })
+    await make(e)
+    expect(new Set(editor.getClips().map(c => day(c.media_id)))).toEqual(new Set([1, 2]))
+    expect(e.state().versions[0]!.story).toEqual({ parts: 2, missing: 0 })
+  })
+
+  it('says which part is lost after the user removes it, also in a restored version', async () => {
+    const e = engine({ captured: twoDays })
+    await make(e)
+    const draft = e.state().versions[0]!.id
+    const second = editor.getClips().filter(c => day(c.media_id) === 2)
+    call('delete_layers', { layer_ids: second.map(c => c.id) })
+    e.save('Only the first day')
+    expect(e.state().versions[0]!.story).toEqual({ parts: 2, missing: 1 })
+    await e.restore(draft)
+    e.save()
+    expect(e.state().versions.find(v => v.id === e.state().current)!.story).toEqual({ parts: 2, missing: 0 })
+  })
+})
+
 describe('the check of the finished video', () => {
   it('sets the sound level also when it takes back a new shot', async () => {
     const black = (...at: number[]) => at.map(s => ({ start_us: s * S, end_us: (s + 1) * S }))

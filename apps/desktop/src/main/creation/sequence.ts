@@ -3,16 +3,22 @@ import type { FootageEvent } from './events'
 import { cutsToBeats, frameToUs, shareFrames, usToFrames, wholeFrames, type LengthLimits } from './frames'
 import { bestStart, overlapUs, type EditorialMoment, type MomentScores } from './moments'
 import type { ProjectProfile } from './profile'
-import { sectionsFor, worthOf, type Role, type Section, type StoryBlueprint } from './story'
+import { sectionsFor, worthOf, type Coverage, type Role, type Section, type StoryBlueprint } from './story'
 
 /** A clip that the user made or changed. It keeps its source, its length and its place among the other kept clips. */
-export interface KeptClip { layer: string; moment: EditorialMoment; src_in_us: number; frames: number }
-export interface Shot { moment: EditorialMoment; src_in_us: number; frames: number; role: Role; keep: string | null }
+export interface KeptClip { layer: string; moment: EditorialMoment; src_in_us: number; frames: number
+  /** The user gave the clip its place. `gap` is the empty time that the user left before it. All values are frames. */
+  pin?: { start: number; gap: number }
+  /** The place now, for the order among the pinned clips. */
+  start?: number
+}
+export interface Shot { moment: EditorialMoment; src_in_us: number; frames: number; role: Role; keep: string | null; start?: number }
 export interface Sequence {
   shots: Shot[]
   frames: number
   target: number
   missing_events: number[]
+  coverage: Coverage[]
   value: number
 }
 
@@ -93,12 +99,77 @@ export interface SequenceInput {
   people?: boolean
   beats_us?: readonly number[]
   kept?: readonly KeptClip[]
+  /** Footage that another part of the video shows. */
+  shown?: ReadonlyArray<Pick<KeptClip, 'moment' | 'src_in_us' | 'frames'>>
   /** Sources that the video must not use, for example an opening that the user refused. */
   avoid?: ReadonlySet<string>
 }
 
 export function makeSequence(input: SequenceInput): Sequence {
-  const { profile, style, seed, kept = [], avoid } = input
+  return input.kept?.some(k => k.pin) ? makeAround(input) : makeOne(input)
+}
+
+const SHORTEST_FILL_US = 400_000
+
+/** Fills only the free time around the clips that the user placed. Their places and the gaps before them stay. */
+function makeAround(input: SequenceInput): Sequence {
+  const { profile, events } = input
+  const kept = input.kept!
+  const pins = kept.filter(k => k.pin).sort((a, b) => a.pin!.start - b.pin!.start)
+  const loose = kept.filter(k => !k.pin)
+  const target = Math.max(usToFrames(profile.target_us, profile.fps), ...pins.map(p => p.pin!.start + p.frames))
+  const rooms: Array<{ from: number; to: number; kept: KeptClip[] }> = []
+  let from = 0
+  for (const p of [...pins, null]) {
+    const to = p ? Math.max(from, p.pin!.start - p.pin!.gap) : target
+    rooms.push({ from, to, kept: loose.filter(k => (k.start ?? 0) >= from && (!p || (k.start ?? 0) < p.pin!.start)) })
+    if (p) from = p.pin!.start + p.frames
+  }
+  const shown: Array<Pick<KeptClip, 'moment' | 'src_in_us' | 'frames'>> = [...kept]
+  const shots: Shot[] = pins.map(p => ({ moment: p.moment, src_in_us: p.src_in_us, frames: p.frames, role: 'build', keep: p.layer, start: p.pin!.start }))
+  let value = 0
+  let carried: KeptClip[] = []
+  rooms.forEach((room, i) => {
+    const length = room.to - room.from
+    const here: KeptClip[] = []
+    const waiting = [...carried, ...room.kept]
+    carried = []
+    let taken = 0
+    for (const k of waiting) {
+      if (!carried.length && (i === rooms.length - 1 || taken + k.frames <= length)) { here.push(k); taken += k.frames } else carried.push(k)
+    }
+    const all = Math.max(length, taken)
+    if (!here.length && all < usToFrames(SHORTEST_FILL_US, profile.fps)) return
+    const part = events.slice(Math.floor((room.from / target) * events.length), Math.max(1, Math.ceil((room.to / target) * events.length)))
+    const near = profile.chronological && part.some(e => e.moments.some(m => m.usable)) ? part.flatMap(e => e.moments) : input.moments
+    const made = makeOne({ ...input, moments: near, kept: here, shown: shown.filter(s => !here.includes(s as KeptClip)), profile: { ...profile, target_us: frameToUs(all, profile.fps) },
+      ...(input.beats_us ? { beats_us: input.beats_us.map(b => b - frameToUs(room.from, profile.fps)).filter(b => b > 0) } : {}) })
+    let over = made.frames - all
+    while (over > 0) {
+      const longest = made.shots.filter(s => !s.keep).reduce<Shot | null>((a, b) => !a || b.frames > a.frames ? b : a, null)
+      if (!longest) break
+      const cut = Math.min(over, longest.frames)
+      longest.frames -= cut
+      over -= cut
+      if (!longest.frames) made.shots.splice(made.shots.indexOf(longest), 1)
+    }
+    let at = room.from
+    for (const s of made.shots) { shots.push({ ...s, role: s.role === 'opening' && at > 0 ? 'build' : s.role === 'closing' && i < rooms.length - 1 ? 'build' : s.role, start: at }); at += s.frames }
+    shown.push(...made.shots.filter(s => !s.keep))
+    value += made.value * made.shots.length
+  })
+  shots.sort((a, b) => a.start! - b.start!)
+  const { coverage } = input.blueprint(shots.length)
+  return { shots, frames: Math.max(0, ...shots.map(s => s.start! + s.frames)), target, value: value / Math.max(1, shots.length), coverage, missing_events: missingIn(shots, coverage, events) }
+}
+
+function missingIn(shots: readonly Shot[], coverage: readonly Coverage[], events: readonly FootageEvent[]): number[] {
+  const shown = new Set(events.filter(e => e.moments.some(m => shots.some(s => s.moment.id === m.id))).map(e => e.index))
+  return coverage.filter(c => c.need === 'required' && !shown.has(c.event)).map(c => c.event)
+}
+
+function makeOne(input: SequenceInput): Sequence {
+  const { profile, style, seed, kept = [], avoid, shown = [] } = input
   const target = usToFrames(profile.target_us, profile.fps)
   const keptFrames = kept.reduce((n, k) => n + k.frames, 0)
   const free = Math.max(0, target - keptFrames)
@@ -106,9 +177,10 @@ export function makeSequence(input: SequenceInput): Sequence {
   const weights: Weights = { ...WEIGHTS, ...style.weights, ...(input.people ? { people: 55 } : {}) }
   const eventOf = new Map(input.events.flatMap(e => e.moments.map(m => [m.id, e.index] as const)))
   const same = likeness()
-  const usedByUser = (m: EditorialMoment) => kept.some(k => k.moment.media_id === m.media_id && (m.still || overlapUs(m.room, { start_us: k.src_in_us, end_us: k.src_in_us + frameToUs(k.frames, profile.fps) }) > 0))
+  const usedByUser = (m: EditorialMoment) => [...kept, ...shown].some(k => k.moment.media_id === m.media_id && (m.still || overlapUs(m.room, { start_us: k.src_in_us, end_us: k.src_in_us + frameToUs(k.frames, profile.fps) }) > 0))
   const good = input.moments.filter(m => m.usable && !avoid?.has(m.id) && !usedByUser(m))
   const random = dice(seed)
+  const elsewhere = [...kept, ...shown]
   const luck = new Map(good.map(m => [m.id, seed ? (random() - 0.5) * 0.3 : 0]))
 
   let count = Math.min(good.length, Math.round(free / Math.max(1, usToFrames(shot_us, profile.fps))))
@@ -132,8 +204,7 @@ export function makeSequence(input: SequenceInput): Sequence {
   }
 
   const all = placeKept(shots, kept, eventOf, input.events)
-  const shown = new Set(all.map(s => eventOf.get(s.moment.id)).filter((e): e is number => e !== undefined))
-  return { shots: all, frames: all.reduce((n, s) => n + s.frames, 0), target, value: path.value / Math.max(1, path.picks.length), missing_events: coverage.filter(c => c.need === 'required' && !shown.has(c.event)).map(c => c.event) }
+  return { shots: all, frames: all.reduce((n, s) => n + s.frames, 0), target, value: path.value / Math.max(1, path.picks.length), coverage, missing_events: missingIn(all, coverage, input.events) }
 
   function search(blueprint: StoryBlueprint, n: number): Path {
     const sections = sectionsFor(blueprint, n)
@@ -152,7 +223,7 @@ export function makeSequence(input: SequenceInput): Sequence {
         for (const m of choices) {
           if (path.picks.includes(m)) continue
           const event = eventOf.get(m.id) ?? 0
-          const twin = path.picks.some(p => same(p, m)) || kept.some(k => same(k.moment, m))
+          const twin = path.picks.some(p => same(p, m)) || elsewhere.some(k => same(k.moment, m))
           const again = path.picks.filter(p => p.media_id === m.media_id).length
           let value = merit.get(m.id)!
           value += (weights.uniqueness / 100) * (twin ? -6 : 1 - 0.6 * Math.min(3, again))

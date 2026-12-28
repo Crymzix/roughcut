@@ -279,8 +279,9 @@ function Notes({ version }: { version: CreationVersion }) {
   return (
     <ul className="creation-notes">
       {notes.map((n) => (
-        <li key={n.code}>{t(`creation.note.${n.code}`, { value: Math.abs(n.value) })}</li>
+        <li key={n.code}>{t(`creation.note.${n.code}`, { value: Math.abs(n.value), count: Math.abs(n.value) })}</li>
       ))}
+      {version.story && version.story.parts > 1 && <li>{t("creation.story", { count: version.story.parts, shown: version.story.parts - version.story.missing })}</li>}
       {review && (review.issues.length === 0 ? <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
         <li key={`${i.code}${i.at_us}${n}`}>{formatMediaDuration(i.at_us)}: {t(`assistant.review_${i.code}`, { value: i.value })}</li>
       )))}

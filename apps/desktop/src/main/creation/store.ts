@@ -1,6 +1,7 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
 import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type ProjectType, type RefineInput } from '../../shared/creation'
 import type { CaptionLine, Cut, CutShot, Cutting } from '../assistant/adapter'
+import type { CoverageResult, Requirement } from './coverage'
 import type { ProjectProfile } from './profile'
 import { SIGNALS_VERSION, type Signals } from './signals'
 
@@ -38,6 +39,8 @@ export interface JobBody {
   swap: { clip: string; shot: CutShot } | null
   captions: CaptionLine[] | null
   notes: CreationNote[]
+  /** The events that the video must show. A job of an older version has no value. */
+  story: Requirement[] | null
   /** The fingerprint of the timeline that the job laid. */
   laid: string | null
   /** The timeline fingerprint before this job changed it. */
@@ -56,6 +59,9 @@ export interface VersionInfo {
   length_us: number; width: number; height: number; clips: number
   preview: string | null; review: CreationReview | null; notes: CreationNote[]; type: ProjectType | null
   options: CreationOptions; fingerprint: string; media: string[]
+  /** Absent in the versions of an older app. */
+  story?: Requirement[]
+  coverage?: CoverageResult
 }
 export interface Taste { pace: number; length: number }
 

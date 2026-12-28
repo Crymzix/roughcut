@@ -1,6 +1,14 @@
 import type { EditorialMoment } from './moments'
 
-export interface FootageEvent { index: number; moments: EditorialMoment[]; dated: boolean }
+export interface FootageEvent {
+  index: number
+  /** From the content of its first file, so it stays the same when more footage arrives later in time. */
+  id: string
+  moments: EditorialMoment[]
+  dated: boolean
+  /** The app has a reason to call these files one event. Without it, the group is only one file in the order of the names. */
+  firm: boolean
+}
 
 const SHORTEST_BREAK_MS = 20 * 60_000
 const DATED_SHARE = 0.7
@@ -25,7 +33,7 @@ export function eventsOf(moments: readonly EditorialMoment[]): { events: Footage
   const groups: string[][] = []
   order.forEach((f, i) => { if (i === 0 || gaps[i - 1]! > limit || !dated) groups.push([f.media_id]); else groups.at(-1)!.push(f.media_id) })
   const events = groups.map((ids, index): FootageEvent => ({
-    index, dated,
+    index, dated, firm: dated, id: files.find(f => f.media_id === ids[0])!.hash.slice(0, 16) || ids[0]!,
     moments: ids.flatMap(id => moments.filter(m => m.media_id === id).sort((a, b) => a.room.start_us - b.room.start_us)),
   }))
   return { events, dated }
