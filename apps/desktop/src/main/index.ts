@@ -1432,6 +1432,10 @@ void app.whenReady().then(async () => {
   try {
     const { openAssistant } = await import('./assistant/host.js')
     ;({ assistant, videos, editor: appEditor } = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), scratch: path.join(dataRoot.cacheDir, 'video-watch'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer,
+      refine: async (change, signal) => {
+        if (!creation) throw new Error('The automatic video is not available.')
+        return creation.changeFor(change, signal)
+      },
       ...(e2eVideoUrl ? { videoUrl: e2eVideoUrl } : {}),
       frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) }))
   } catch (error) { console.warn('[assistant] not available', error) }
@@ -2099,6 +2103,7 @@ void app.whenReady().then(async () => {
         case 'creation_resume': return creation.resume(typeof args.id === 'string' ? args.id : undefined)
         case 'creation_preview': return creation.preview()
         case 'creation_restore': return creation.restore(String(args.id))
+        case 'creation_duplicate': return creation.duplicate(String(args.id))
         case 'creation_save': return creation.save(typeof args.name === 'string' ? args.name : undefined)
         case 'creation_rename': return creation.rename(String(args.id), args.name as string)
         case 'creation_favourite': return creation.favourite(String(args.id), args.on === true)

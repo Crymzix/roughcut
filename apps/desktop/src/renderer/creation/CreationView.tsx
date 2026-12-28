@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CheckIcon, SparklesIcon, StarIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, SparklesIcon, StarIcon } from "lucide-react";
 import { open as openDialog } from "@/bridge/dialog";
 import { convertFileSrc, invoke } from "@/bridge/ipc";
 import { join } from "@/bridge/path";
@@ -12,7 +12,7 @@ import { CREATION_STAGES, REFINEMENTS, SHAPES, type CreationJobView, type Creati
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
-  creationAdd, creationCancel, creationExported, creationFavourite, creationForgetTaste, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave,
+  creationAdd, creationCancel, creationDuplicate, creationExported, creationFavourite, creationForgetTaste, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave,
 } from "../ipc";
 import { creationShown, errorText, followCreation, useCreationStore } from "./creationStore";
 
@@ -192,6 +192,9 @@ function Results({ state }: { state: CreationState }) {
               {REFINEMENTS.map((kind) => (
                 <Button key={kind} size="sm" disabled={busy || (kind === "people" && state.options.people)} onClick={() => void refine({ kind })}>{t(`creation.refine.${kind}`)}</Button>
               ))}
+              {(state.has_speech || state.options.captions) && (
+                <Button size="sm" disabled={busy} onClick={() => void refine({ kind: "captions", on: !state.options.captions })}>{t(state.options.captions ? "creation.refine.captions_off" : "creation.refine.captions_on")}</Button>
+              )}
               {state.has_music && (
                 <Button size="sm" disabled={busy} onClick={() => void refine({ kind: "music", on: !state.options.music })}>{t(state.options.music ? "creation.refine.music_off" : "creation.refine.music_on")}</Button>
               )}
@@ -206,6 +209,19 @@ function Results({ state }: { state: CreationState }) {
             </div>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>{t("creation.add_files")}</Button>
           </section>
+        )}
+        {(isCurrent || state.edited) && !looked && state.shots.length > 0 && (
+          <details className="creation-shots">
+            <summary>{t("creation.shots", { count: state.shots.length })}</summary>
+            <ul>
+              {state.shots.map((shot) => (
+                <li key={shot.id}>
+                  <span title={shot.label}>{formatMediaDuration(shot.t_start_us)} · {shot.label}</span>
+                  <Button size="sm" variant="ghost" disabled={busy || shot.locked} aria-label={t("creation.replace_shot", { name: shot.label })} onClick={() => void refine({ kind: "replace", clip: shot.id })}>{t("creation.replace")}</Button>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         <section aria-labelledby="creation-versions">
           <h3 id="creation-versions">{t("creation.versions")}</h3>
@@ -243,6 +259,9 @@ function VersionRow({ version, current, looked, disabled, onLook }: { version: C
           if (e.key === "Escape") setName(null);
         }} />
       )}
+      <Button variant="ghost" size="sm" disabled={disabled} aria-label={t("creation.duplicate")} title={t("creation.duplicate")} onClick={() => void run(creationDuplicate(version.id))}>
+        <AppIcon icon={CopyIcon} size="body" aria-hidden />
+      </Button>
       <Button variant="ghost" size="sm" aria-pressed={version.favourite} aria-label={t(version.favourite ? "creation.unfavourite" : "creation.favourite")} title={t(version.favourite ? "creation.unfavourite" : "creation.favourite")}
         onClick={() => void run(creationFavourite(version.id, !version.favourite))}>
         <AppIcon icon={StarIcon} size="body" fill={version.favourite ? "currentColor" : "none"} aria-hidden />

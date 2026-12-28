@@ -4,12 +4,14 @@ import {
   CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
   type CreationJobView, type CreationNote, type CreationStage, type CreationState, type CreationVersion,
 } from '../../shared/creation'
-import type { Cut, CutShot, EditorAdapter } from '../assistant/adapter'
+import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter } from '../assistant/adapter'
+import type { VideoChange } from '../assistant/assistant'
 import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
 import type { MediaItem, Project } from '../state/model'
 import { eventsOf } from './events'
 import { freeName, mediaIn, nameFor } from './files'
+import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
 import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { musicStart } from './music'
@@ -34,6 +36,9 @@ const MOST_REPAIR_PASSES = 2
 
 /** An answer for the user. All other errors are faults of the app. */
 export class CreationRefused extends Error {}
+const FOR_THE_ASSISTANT: Record<string, string> = {
+  busy: 'The app is still making a video. Try again later.', locked: 'A clip or a track is locked. Ask the user to unlock it.', no_video: 'The timeline is empty.', export: 'An export is running. Try again later.', no_usable: 'The footage has no usable moment.',
+}
 class Interrupted extends Error {}
 /** The user edited the timeline while the app chose the shots, so the app chooses again around those edits. */
 class ChooseAgain extends Error {}
@@ -66,6 +71,7 @@ export interface EngineDeps {
 interface Material { clips: Clip[]; moments: EditorialMoment[]; events: ReturnType<typeof eventsOf>['events']; dated: boolean }
 
 const skippedFiles = (files: readonly string[]) => files.map(file => ({ file, reason: 'The app cannot open this file type.' }))
+const nameOf = (m: MediaItem | undefined) => m?.label ?? path.basename(m?.path_abs ?? '')
 const rootOf = (p: Project) => p.compositions[p.root_id]!
 const shapeOfCanvas = (w: number, h: number) => SHAPES[w === h ? 2 : w > h ? 1 : 0]
 const seconds = (us: number) => Math.round(us / 100_000) / 10
@@ -82,12 +88,15 @@ export function timelineMark(p: Project): string {
   return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 32)
 }
 const previewHeight = (p: Project) => { const { width, height } = rootOf(p); return height > width ? Math.min(height, TALL_PREVIEW_HEIGHT) : Math.min(height, PREVIEW_HEIGHT) }
+/** A change of one part, so the app does not choose all shots again. */
+const keepsCut = ({ refine }: JobBody) => refine?.kind === 'opening' || refine?.kind === 'replace' || refine?.kind === 'captions'
 const hasContent = (p: Project) => rootOf(p).tracks.some(t => t.layers.length)
 
 export class CreationEngine {
   private active: { job: CreationJob; abort: AbortController; done: Promise<void> } | null = null
   private progress: { done: number; total: number } | null = null
   private closed = false
+  private lastEdit: EditOutcome | null = null
 
   constructor(private readonly deps: EngineDeps) {}
 
@@ -99,6 +108,7 @@ export class CreationEngine {
     const versions = id ? store.versions(id) : []
     const mark = project && timelineMark(project)
     const current = versions.find(v => v.info.fingerprint === mark)?.id ?? null
+    const clips = project && !this.active ? this.deps.editor.getClips() : []
     const seen = new Set(versions.flatMap(v => v.kind === 'yours' ? [] : v.info.media))
     return {
       project_id: id, name: project?.metadata.name ?? null, dir: this.deps.dir(),
@@ -112,6 +122,8 @@ export class CreationEngine {
       notes: job?.state === 'ready' ? job.body.notes : [],
       options: this.optionsNow(versions, current),
       has_music: !!project && Object.values(project.media_pool).some(m => m.kind === 'Audio'),
+      has_speech: clips.some(c => { const hash = project!.media_pool[c.media_id]?.file_hash_blake3; return !!hash && !!this.deps.library()?.notesOf(hash).speech.length }),
+      shots: clips.map(c => ({ id: c.id, label: nameOf(project!.media_pool[c.media_id]), t_start_us: c.t_start_us, length_us: c.t_end_us - c.t_start_us, edited: !c.mine, locked: c.locked })),
       learned: Object.values(store.taste()).some(v => v !== 0),
       unfinished: store.unfinished().filter(j => j.id !== job?.id && (j.project_id === null || j.project_id !== id)).map(j => this.view(j)),
     }
@@ -145,8 +157,7 @@ export class CreationEngine {
     const project = this.needProject()
     this.refuseWhileBusy()
     if (!hasContent(project)) throw new CreationRefused('no_video')
-    const swap = change.kind === 'opening' || change.kind === 'replace'
-    if (!swap) this.refuseLocked()
+    if (change.kind !== 'opening' && change.kind !== 'replace' && change.kind !== 'captions') this.refuseLocked()
     const root = rootOf(project)
     const length = Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))) / 1e6
     const limit = (s: number) => Math.round(Math.min(LONGEST_VIDEO_S, Math.max(SHORTEST_VIDEO_S, s)) * 10) / 10
@@ -161,8 +172,24 @@ export class CreationEngine {
     if (change.kind === 'length') options.length_s = change.length_s
     if (change.kind === 'shape') options.shape = change.shape
     if (change.kind === 'music') options.music = change.on
+    if (change.kind === 'captions') options.captions = change.on
     this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: change }) })
     return this.state()
+  }
+
+  /** The same as `refine`, for the assistant, which waits for the result. */
+  async changeFor(input: unknown, signal: AbortSignal): Promise<VideoChange> {
+    signal.throwIfAborted()
+    this.lastEdit = null
+    try { this.refine(input) } catch (e) { throw e instanceof CreationRefused ? new CreationRefused(FOR_THE_ASSISTANT[e.message] ?? e.message) : e }
+    const { job } = this.active!
+    const stop = () => { void this.cancel(job.id) }
+    signal.addEventListener('abort', stop, { once: true })
+    try { await this.settled() } finally { signal.removeEventListener('abort', stop) }
+    signal.throwIfAborted()
+    if (job.state !== 'ready') throw new CreationRefused(job.error ?? 'The work stopped before the end.')
+    const { review } = job.body
+    return { edit: this.lastEdit, no_better_shot: job.body.notes.some(n => n.code === 'no_better_shot'), length_s: Math.max(0, ...this.state().shots.map(s => s.t_start_us + s.length_us)) / 1e6, faults: review?.issues.map(i => i.code) ?? [] }
   }
 
   async pause(): Promise<CreationState> { return this.end('paused') }
@@ -228,6 +255,18 @@ export class CreationEngine {
     return this.state()
   }
 
+  /** Copy a version. A change of one of them does not change the other. */
+  duplicate(id: string): CreationState {
+    const { project_id } = this.needProject()
+    const { store } = this.deps
+    const from = store.versions(project_id).find(v => v.id === id)
+    const cutting = store.cutting(project_id, id)
+    if (!from || !cutting) throw new CreationRefused('no_version')
+    store.addVersion({ id: randomUUID(), project_id, name: from.name, kind: from.kind, info: from.info, cutting })
+    this.changed()
+    return this.state()
+  }
+
   rename(id: string, name: string): CreationState {
     this.deps.store.rename(this.needProject().project_id, id, VersionNameInput.parse(name))
     this.changed()
@@ -289,7 +328,7 @@ export class CreationEngine {
   }
 
   private newBody(more: Partial<JobBody> & Pick<JobBody, 'paths' | 'name'>): JobBody {
-    return { refine: null, options: CreationOptions.parse({}), imported: {}, skipped: [], profile: null, cut: null, swap: null, notes: [], laid: null, base: null, version_id: null, preview: null, review: null, media: [], took_ms: {}, ...more }
+    return { refine: null, options: CreationOptions.parse({}), imported: {}, skipped: [], profile: null, cut: null, swap: null, captions: null, notes: [], laid: null, base: null, version_id: null, preview: null, review: null, media: [], took_ms: {}, ...more }
   }
 
   private view(job: CreationJob): CreationJobView {
@@ -378,7 +417,7 @@ export class CreationEngine {
         if (this.closed) return
         if (e instanceof ChooseAgain) {
           Object.assign(job, { stage: 'profiling', attempts: 0 })
-          Object.assign(job.body, { base: timelineMark(this.needProject()), notes: [], cut: null, swap: null })
+          Object.assign(job.body, { base: timelineMark(this.needProject()), notes: [], cut: null, swap: null, captions: null })
           this.record(job)
           this.changed()
           continue
@@ -494,7 +533,7 @@ export class CreationEngine {
 
   private async profiling(job: CreationJob, _signal: AbortSignal): Promise<void> {
     const { body } = job
-    if (body.refine?.kind === 'opening' || body.refine?.kind === 'replace') return
+    if (keepsCut(body)) return
     const project = this.needProject()
     const { moments, events, dated } = this.material()
     if (!moments.some(m => m.usable)) throw new CreationRefused('no_usable')
@@ -530,8 +569,12 @@ export class CreationEngine {
 
   private async selecting(job: CreationJob, signal: AbortSignal): Promise<void> {
     const { body } = job
+    if (body.refine?.kind === 'captions') {
+      body.captions = body.refine.on ? this.deps.editor.getClips().flatMap(c => this.linesIn(c.media_id, c.src_in_us, c.t_end_us - c.t_start_us).map(l => ({ text: l.text, start_us: c.t_start_us + l.start_us, end_us: c.t_start_us + l.end_us }))) : []
+      return
+    }
     const material = this.material()
-    if (body.refine?.kind === 'opening' || body.refine?.kind === 'replace') { await this.selectSwap(job, material, signal); return }
+    if (keepsCut(body)) { await this.selectSwap(job, material, signal); return }
     const profile = body.profile!
     const { moments, events } = material
     const kept = this.kept(moments, material.clips, profile.fps)
@@ -545,7 +588,7 @@ export class CreationEngine {
     const best = rated[body.options.seed % rated.length]!.sequence
     if (!best.shots.length) throw new CreationRefused('no_usable')
     if (Math.abs(best.frames - best.target) >= 1) body.notes.push({ code: 'length_short', value: seconds(frameToUs(best.frames - best.target, profile.fps)) })
-    body.cut = await this.cutOf(best, profile, music, signal)
+    body.cut = await this.cutOf(best, profile, music, body.options.captions, signal)
   }
 
   private async chooseMusic(video_us: number) {
@@ -563,7 +606,14 @@ export class CreationEngine {
     return null
   }
 
-  private async cutOf(sequence: Sequence, profile: ProjectProfile, music: Awaited<ReturnType<CreationEngine['chooseMusic']>>, signal: AbortSignal): Promise<Cut> {
+  /** What a person says in a part of a file. A phrase has no word times, so a cut phrase gives its words by their share of the time. */
+  private linesIn(media_id: string, src_in_us: number, length_us: number): CaptionLine[] {
+    const item = this.needProject().media_pool[media_id]
+    if (item?.kind !== 'Video') return []
+    return captionLines(this.deps.library()!.notesOf(item.file_hash_blake3).speech, src_in_us, length_us)
+  }
+
+  private async cutOf(sequence: Sequence, profile: ProjectProfile, music: Awaited<ReturnType<CreationEngine['chooseMusic']>>, captions: boolean, signal: AbortSignal): Promise<Cut> {
     const shots: CutShot[] = []
     const duck: NonNullable<Cut['music']>['duck'] = []
     let frame = 0
@@ -575,14 +625,15 @@ export class CreationEngine {
       const length_us = frameToUs(frame, profile.fps) - start_us
       const talks = s.moment.speech.some(p => overlapUs(p, { start_us: s.src_in_us, end_us: s.src_in_us + length_us }) > 300_000)
       if (music && talks) duck.push({ start_us, end_us: start_us + length_us })
-      shots.push(await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep))
+      shots.push(await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions))
     }
     return { width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4, duck } }
   }
 
-  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null): Promise<CutShot> {
+  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean): Promise<CutShot> {
     const shot: CutShot = { keep, media_id: m.media_id, src_in_us: m.still ? 0 : src_in_us, length_us }
+    if (captions) shot.captions = this.linesIn(m.media_id, shot.src_in_us, length_us)
     if (keep) return shot
     if (m.width && m.height && Math.abs(m.width / m.height - canvas.width / canvas.height) > 0.02) {
       const times = m.still ? [0] : [0.2, 0.5, 0.8].map(part => Math.round(src_in_us + length_us * part))
@@ -616,7 +667,7 @@ export class CreationEngine {
     }
     const music = rootOf(this.needProject()).tracks.some(t => t.layers.some(l => l.params.kind === 'Audio' && l.params.role === 'music'))
     if (signal.aborted) throw new Interrupted()
-    body.swap = { clip: clip.id, shot: await this.shotOf(found.moment, found.src_in_us, clip.t_end_us - clip.t_start_us, rootOf(this.needProject()), music, null) }
+    body.swap = { clip: clip.id, shot: await this.shotOf(found.moment, found.src_in_us, clip.t_end_us - clip.t_start_us, rootOf(this.needProject()), music, null, body.options.captions) }
   }
 
   private findSwap(timeline: ReturnType<EditorAdapter['getClips']>, index: number, moments: readonly EditorialMoment[], clips: readonly Clip[], onlyBetter: boolean) {
@@ -648,8 +699,9 @@ export class CreationEngine {
       return
     }
     this.saveYours(project)
-    if (body.swap) this.deps.editor.swap(body.refine?.kind === 'opening' ? 'A stronger opening' : 'A different shot', body.swap.clip, body.swap.shot)
-    else this.deps.editor.recut('Make the video', body.cut!)
+    if (body.captions) this.lastEdit = this.deps.editor.caption(body.captions.length ? 'Add captions' : 'Remove the captions', body.captions)
+    else if (body.swap) this.lastEdit = this.deps.editor.swap(body.refine?.kind === 'opening' ? 'A stronger opening' : 'A different shot', body.swap.clip, body.swap.shot)
+    else this.lastEdit = this.deps.editor.recut('Make the video', body.cut!)
     body.laid = timelineMark(this.needProject())
     this.keepDraft(job)
   }
@@ -662,7 +714,8 @@ export class CreationEngine {
   }
 
   /** True when a crash came between the edit and its record. */
-  private shows({ cut, swap }: JobBody): boolean {
+  private shows({ cut, swap, captions }: JobBody): boolean {
+    if (captions) return rootOf(this.needProject()).tracks.some(t => t.role === 'Caption' && t.layers.length) === captions.length > 0
     const clips = this.deps.editor.getClips()
     const like = (c: (typeof clips)[number], s: CutShot) => c.media_id === s.media_id && (c.still || Math.abs(c.src_in_us - s.src_in_us) < 50_000)
     if (swap) return clips.some(c => like(c, swap.shot)) && !clips.some(c => c.id === swap.clip)
@@ -702,7 +755,7 @@ export class CreationEngine {
         src_in_us: c.src_in_us, frames: usToFrames(c.t_end_us - c.t_start_us, fps), role: (i === 0 ? 'opening' : i === all.length - 1 ? 'closing' : 'build') as Role, keep: null,
       }))
       const frames = shots.reduce((n, s) => n + s.frames, 0)
-      const score = scoreOf({ shots, frames, target: body.profile && !body.swap ? usToFrames(body.profile.target_us, fps) : frames, missing_events: [], value: 0 }, files, issues)
+      const score = scoreOf({ shots, frames, target: body.profile && !keepsCut(body) ? usToFrames(body.profile.target_us, fps) : frames, missing_events: [], value: 0 }, files, issues)
       return { facts, issues, score }
     }
     let now = await look()
@@ -710,11 +763,11 @@ export class CreationEngine {
     for (let pass = 0; pass < MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
       const before = { compositions: this.needProject().compositions, root_id: this.needProject().root_id }
       const delta = levelChange(now.facts)
-      const swaps = body.swap ? [] : this.repairs(now.issues, material)
+      const swaps = keepsCut(body) ? [] : this.repairs(now.issues, material)
       if (!delta && !swaps.length) break
       while (this.deps.locked()) await wait(POLL_MS, signal)
       const mark = timelineMark(this.needProject())
-      for (const s of swaps) this.deps.editor.swap('Repair the video', s.clip, await this.shotOf(s.moment, s.src_in_us, s.length_us, rootOf(this.needProject()), !!body.cut?.music, null))
+      for (const s of swaps) this.deps.editor.swap('Repair the video', s.clip, await this.shotOf(s.moment, s.src_in_us, s.length_us, rootOf(this.needProject()), !!body.cut?.music, null, body.options.captions))
       if (delta) this.deps.editor.level('Set the sound level', delta)
       const laid = timelineMark(this.needProject())
       if (laid === mark) break

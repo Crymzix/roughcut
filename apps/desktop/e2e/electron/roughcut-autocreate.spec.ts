@@ -68,6 +68,23 @@ test('footage becomes a finished video without a prompt, and the user can change
       expect(after.versions.length + after.versions[0]!.notes.length).toBeGreaterThan(0)
     })
 
+    await test.step('one named shot changes, and a version gets a copy', async () => {
+      const was = await clips(page)
+      const count = (await state(page)).versions.length
+      await page.locator('.creation-shots summary').click()
+      await page.locator('.creation-shots li').nth(2).getByRole('button').click()
+      await expect.poll(async () => (await state(page)).versions.length, { timeout: 60_000 }).toBe(count + 1)
+      await ready(page)
+      const now = await clips(page)
+      expect(now.map(c => [c.t_start_us, c.t_end_us])).toEqual(was.map(c => [c.t_start_us, c.t_end_us]))
+      expect(now.filter((_, i) => i !== 2)).toEqual(was.filter((_, i) => i !== 2))
+      expect(now[2]!.id).not.toBe(was[2]!.id)
+      await page.locator('.creation-shots summary').click()
+      await shoot(page, 'create-shots')
+      await page.locator('.creation-versions li').first().getByRole('button', { name: 'Copy this version' }).click()
+      await expect.poll(async () => (await state(page)).versions.length).toBe(count + 2)
+    })
+
     await test.step('an exact length, then an earlier version', async () => {
       await page.getByRole('button', { name: '15 s', exact: true }).click()
       await expect.poll(async () => (await state(page)).versions[0]!.length_us, { timeout: 180_000 }).toBe(15_000_000)

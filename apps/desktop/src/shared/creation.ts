@@ -26,6 +26,7 @@ export const CreationOptions = z.strictObject({
   pace: z.number().int().min(-3).max(3).default(0),
   people: z.boolean().default(false),
   music: z.boolean().default(true),
+  captions: z.boolean().default(false),
   seed: z.number().int().min(0).max(1_000_000).default(0),
 })
 export type CreationOptions = z.infer<typeof CreationOptions>
@@ -36,6 +37,7 @@ export const RefineInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('length'), length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S) }),
   z.strictObject({ kind: z.literal('shape'), shape: z.enum(SHAPES) }),
   z.strictObject({ kind: z.literal('music'), on: z.boolean() }),
+  z.strictObject({ kind: z.literal('captions'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('replace'), clip: z.string().min(1).max(64) }),
 ])
 export type RefineInput = z.infer<typeof RefineInput>
@@ -72,6 +74,16 @@ export interface CreationVersion {
   type: ProjectType | null
 }
 
+export interface CreationShot {
+  id: string
+  label: string
+  t_start_us: number
+  length_us: number
+  /** The user made or changed this clip. */
+  edited: boolean
+  locked: boolean
+}
+
 export interface CreationJobView {
   id: string
   state: CreationJobState
@@ -99,6 +111,9 @@ export interface CreationState {
   notes: CreationNote[]
   options: CreationOptions
   has_music: boolean
+  has_speech: boolean
+  /** The clips on the timeline. Empty while the app works. */
+  shots: CreationShot[]
   /** The app learned something from the favourites and exports of the user. */
   learned: boolean
   /** Jobs of other projects that stopped before the end. */

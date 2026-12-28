@@ -6,6 +6,7 @@ import { CREATION_STAGES, type CreationStage } from '../../shared/creation'
 import { editorAdapter, type EditorAdapter } from '../assistant/adapter'
 import { AssistantStore } from '../assistant/store'
 import type { FootageLibrary } from '../library/library'
+import type { Phrase } from '../ai/speech'
 import { createActor, type ActorHandle } from '../state/actor'
 import { seededGen } from '../state/ids'
 import { blankProject, type Project } from '../state/model'
@@ -20,6 +21,7 @@ const hash = (n: number) => n.toString(16).padStart(64, '0')
 const idOf = (n: number) => `${n.toString(16).padStart(8, '0')}-0000-7000-8000-000000000000`
 
 let dir: string, actor: ActorHandle, editor: EditorAdapter, provenance: AssistantStore, open: boolean, facts: PreviewFacts, files: string[]
+let speech: Phrase[] = []
 const engines: CreationEngine[] = []
 const ids = seededGen()
 
@@ -38,7 +40,7 @@ function put(file: string): string {
   return id
 }
 const library = () => ({
-  analyze: vi.fn(), resume: vi.fn(), progress: () => ({ done: 1, total: 1 }), failures: () => new Map(), notesOf: () => ({ speech: [], moments: [] }), focus: async () => [],
+  analyze: vi.fn(), resume: vi.fn(), progress: () => ({ done: 1, total: 1 }), failures: () => new Map(), notesOf: () => ({ speech, moments: [] }), focus: async () => [],
   music: () => Object.values(actor.snapshot().media_pool).filter(m => m.kind === 'Audio'), beats: async () => ({ beats_us: Array.from({ length: 120 }, (_, i) => i * S / 2) }),
   segments: (id: string) => {
     const n = parseInt(id.slice(0, 8), 16)
@@ -62,6 +64,7 @@ function engine(over: Partial<EngineDeps> = {}): CreationEngine {
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'creation-'))
   open = false
+  speech = []
   facts = { length_us: 10 * S, black: [], lufs: -14, peak_db: -3 }
   actor = createActor({ initial: blankProject(ids, 'demo'), idGen: ids })
   provenance = new AssistantStore(path.join(dir, 'assistant.db'))
@@ -72,6 +75,7 @@ beforeEach(() => {
 afterEach(() => { for (const e of engines.splice(0)) e.close(); provenance.close() })
 
 const layers = () => Object.values(actor.snapshot().compositions).flatMap(c => c.tracks.flatMap(t => t.layers))
+const rootTracks = () => actor.snapshot().compositions[actor.snapshot().root_id]!.tracks
 const spans = () => editor.getClips().map(c => [c.id, c.t_start_us, c.t_end_us])
 const make = async (e: CreationEngine, input = files) => { await e.start(input); await e.settled(); return e.state() }
 const call = (name: string, args: object) => { const a = actor.mcpCall(name, JSON.stringify(args)); if (!a.ok) throw new Error(a.error.message) }
@@ -174,6 +178,68 @@ describe('changes by the user', () => {
     for (const l of before.layers) if (l.t_start_us >= before.opening.t_end_us) expect(layers()).toContainEqual(l)
     const state = e.state()
     expect(state.versions.map(v => v.kind)).toEqual(['refined', 'yours', 'draft'])
+  })
+
+  it('replaces one named shot and leaves all others', async () => {
+    const e = engine()
+    await make(e)
+    const before = editor.getClips()
+    expect(e.state().shots.map(s => s.id)).toEqual(before.map(c => c.id))
+    e.refine({ kind: 'replace', clip: before[2]!.id })
+    await e.settled()
+    const now = editor.getClips()
+    expect(now[2]!.id).not.toBe(before[2]!.id)
+    expect(now.map(c => [c.t_start_us, c.t_end_us])).toEqual(before.map(c => [c.t_start_us, c.t_end_us]))
+    expect(now.filter((_, i) => i !== 2)).toEqual(before.filter((_, i) => i !== 2))
+  })
+
+  it('adds captions without a new cut, keeps them right after a replaced shot, and removes them', async () => {
+    speech = [{ start_us: 0, end_us: 6 * S, text: 'one two three four five six' }]
+    const e = engine()
+    await make(e)
+    const before = spans()
+    const captions = () => rootTracks().filter(t => t.role === 'Caption').flatMap(t => t.layers)
+    e.refine({ kind: 'captions', on: true })
+    await e.settled()
+    expect(e.state().job).toMatchObject({ state: 'ready', error: null })
+    expect(spans()).toEqual(before)
+    expect(captions().length).toBeGreaterThan(0)
+    const [first] = editor.getClips()
+    e.refine({ kind: 'replace', clip: first!.id })
+    await e.settled()
+    for (const c of captions()) expect(editor.getClips().filter(k => k.t_start_us <= c.t_start_us && k.t_end_us >= c.t_end_us), 'a caption stays inside one shot').toHaveLength(1)
+    expect(captions().filter(c => c.t_start_us < first!.t_end_us).length).toBeGreaterThan(0)
+    e.refine({ kind: 'length', length_s: 15 })
+    await e.settled()
+    expect(Math.max(...captions().map(c => c.t_end_us)), 'the captions follow the new cut').toBeGreaterThan(12 * S)
+    e.refine({ kind: 'captions', on: false })
+    await e.settled()
+    expect(captions()).toEqual([])
+  })
+
+  it('copies a version, and the copy has its own name', async () => {
+    const e = engine()
+    await make(e)
+    const [first] = e.state().versions
+    const [copy] = e.duplicate(first!.id).versions
+    e.rename(copy!.id, 'Second idea')
+    const state = e.state()
+    expect(state.versions.map(v => v.name)).toEqual(['Second idea', null])
+    await e.restore(copy!.id)
+    expect(editor.getClips()).toHaveLength(first!.clips)
+  })
+
+  it('gives the assistant the result, or the reason', async () => {
+    const e = engine()
+    await expect(e.changeFor({ kind: 'opening' }, new AbortController().signal)).rejects.toThrow()
+    await make(e)
+    const done = await e.changeFor({ kind: 'length', length_s: 8 }, new AbortController().signal)
+    expect(done).toMatchObject({ length_s: 8, no_better_shot: false, edit: { changes: { added: expect.any(Number) as number } } })
+    const stop = new AbortController()
+    const waits = e.changeFor({ kind: 'length', length_s: 12 }, stop.signal)
+    stop.abort()
+    await expect(waits).rejects.toThrow()
+    expect(e.state().job?.state).toBe('cancelled')
   })
 
   it('says so when no better opening exists, and changes nothing', async () => {

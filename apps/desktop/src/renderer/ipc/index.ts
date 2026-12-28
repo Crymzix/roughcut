@@ -871,6 +871,7 @@ export const creationCancel = (id?: string): Promise<CreationState> => invoke<Cr
 export const creationResume = (id?: string): Promise<CreationState> => invoke<CreationState>("creation_resume", { id });
 export const creationPreview = (): Promise<CreationState> => invoke<CreationState>("creation_preview");
 export const creationRestore = (id: string): Promise<CreationState> => invoke<CreationState>("creation_restore", { id });
+export const creationDuplicate = (id: string): Promise<CreationState> => invoke<CreationState>("creation_duplicate", { id });
 export const creationSave = (): Promise<CreationState> => invoke<CreationState>("creation_save");
 export const creationRename = (id: string, name: string): Promise<CreationState> => invoke<CreationState>("creation_rename", { id, name });
 export const creationFavourite = (id: string, on: boolean): Promise<CreationState> => invoke<CreationState>("creation_favourite", { id, on });

@@ -51,7 +51,10 @@ export interface CutShot {
   zoom?: number
   brightness?: number
   sound_db?: number
+  /** Speech in this shot, with times from the start of the shot. */
+  captions?: CaptionLine[]
 }
+export interface CaptionLine { start_us: number; end_us: number; text: string }
 export interface Cut {
   width: number
   height: number
@@ -69,6 +72,8 @@ export interface EditorAdapter {
   recut(title: string, cut: Cut): EditOutcome
   /** Put other pictures in the place of one clip. Its length and all other layers stay the same. */
   swap(title: string, clip: string, shot: CutShot): EditOutcome
+  /** Replace the captions that the app laid. The times are timeline times. */
+  caption(title: string, lines: readonly CaptionLine[]): EditOutcome
   /** Change the level of the sound that the app laid. */
   level(title: string, delta_db: number): EditOutcome
   restore(title: string, cutting: Cutting): void
@@ -139,6 +144,8 @@ function shotRange(moment: Moment, durationUs: number, from: 'start' | 'middle' 
     : from === 'best' && moment.best_us !== undefined ? Math.min(spare, Math.max(0, Math.round(moment.best_us - moment.src_start_us - duration_us / 2))) : Math.round(spare / 2)
   return { src_in_us: moment.src_start_us + before, duration_us }
 }
+
+const captionsAt = (shot: CutShot, at: number): CaptionLine[] => (shot.captions ?? []).map(l => ({ text: l.text, start_us: at + l.start_us, end_us: at + l.end_us }))
 
 /** One batch of edits on a private copy of the project. */
 class Rehearsal {
@@ -344,6 +351,21 @@ class Rehearsal {
     const last = this.storyClips().at(-1)
     if (last && this.made.has(last.id) && cut.fade_out_us) this.call('update_layer_params', { layer_id: last.id, patch: { kind: last.params.kind, fade_out_us: Math.min(cut.fade_out_us, Math.floor((last.t_end_us - last.t_start_us) / 2)) } })
     if (cut.music && !everyLayer(this.root()).some(({ layer }) => isMusic(layer))) this.layBed(cut.music, t, cut.fade_out_us)
+    this.caption(spans.flatMap(s => captionsAt(s, s.start)))
+  }
+
+  /** Lay captions in place of the ones that the app laid. A caption that the user changed stays. */
+  caption(lines: readonly CaptionLine[], from = 0, to = Infinity): void {
+    const inside = (l: { t_start_us: number; t_end_us: number }) => l.t_start_us < to && l.t_end_us > from
+    const now = () => this.root().tracks.filter(t => t.role === 'Caption').flatMap(track => track.layers.filter(inside).map(layer => ({ layer, track })))
+    const old = now().filter(({ layer, track }) => !layerEditLock(layer, track) && (this.made.has(layer.id) || this.mine(layer)))
+    if (old.length) this.call('delete_layers', { layer_ids: old.map(o => o.layer.id) })
+    const stay = now().map(o => o.layer)
+    const segments = lines.map(l => ({ text: l.text, t_start_us: this.grid(l.start_us), t_end_us: this.grid(l.end_us), words: [] }))
+      .filter(s => s.t_end_us > s.t_start_us && !stay.some(l => l.t_start_us < s.t_end_us && l.t_end_us > s.t_start_us))
+    if (!segments.length) return
+    const { cue_layer_ids } = this.call<{ cue_layer_ids: string[] }>('apply_transcripts', { transcripts: [{ word_timing: 'none', segments }] })
+    for (const id of cue_layer_ids) this.made.add(id)
   }
 
   private layBed(music: NonNullable<Cut['music']>, end: number, fade: number): void {
@@ -407,6 +429,7 @@ class Rehearsal {
     this.call('delete_layers', { layer_ids: [clip.id, ...this.partners(clip)] })
     const [id] = this.place([{ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start: clip.t_start_us, end: clip.t_end_us }], track)
     this.dress(id!, shot)
+    this.caption(captionsAt(shot, clip.t_start_us), clip.t_start_us, clip.t_end_us)
   }
 
   level(delta: number): void {
@@ -705,6 +728,7 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
     },
     recut: (title, cut) => commit(title, r => { r.recut(cut) }, { allowProtected: false }),
     swap: (title, clip, shot) => commit(title, r => { r.swap(clip, shot) }, { allowProtected: true }, false),
+    caption: (title, lines) => commit(title, r => { r.caption(lines) }, { allowProtected: false }, false),
     level: (title, delta_db) => commit(title, r => { r.level(delta_db) }, { allowProtected: false }, false),
     restore(title, cutting) {
       const actor = deps.actor()

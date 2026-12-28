@@ -76,9 +76,11 @@ export function reviewTimeline(project: Project, segments: (mediaId: string) => 
     }
   })
 
+  // A caption is on the screen as long as the person speaks.
+  const captions = new Set(project.compositions[project.root_id]!.tracks.filter(t => t.role === 'Caption').flatMap(t => t.layers.map(l => l.id)))
   for (const layer of live) {
     if (!layer.enabled) continue
-    if (layer.params.kind === 'Text') {
+    if (layer.params.kind === 'Text' && !captions.has(layer.id)) {
       const needed = layer.params.content.trim().length / READING_CHARS_PER_S + READING_START_S
       if ((layer.t_end_us - layer.t_start_us) / 1e6 < needed) add('text_fast', layer.t_start_us, layer, Math.ceil(needed * 10) / 10)
     }

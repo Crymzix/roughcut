@@ -9,7 +9,7 @@ import { smallVideo } from '../video/small'
 import { VideoWatcher } from '../video/watcher'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { editorAdapter, type EditorAdapter } from './adapter'
-import { Assistant } from './assistant'
+import { Assistant, type AssistantDeps } from './assistant'
 import type { LocalModels } from '../ai/local-models'
 import { compatibleProvider, openProvider } from './providers'
 import { cleanStill, readPhoto, stillWidth } from './pictures'
@@ -43,9 +43,10 @@ async function renderTimeline(host: Pick<TsActorHost, 'exportJobs'>, folder: str
   return renderHidden(host, { output_path: path.join(folder, `${BRAND.name} check.mp4`), range: { t_start_us: start_us, t_end_us: end_us } }, signal)
 }
 
-export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, library, local, frame, send }: {
+export function openAssistant({ dir, scratch, refine, videoUrl = GEMINI_URL, host, library, local, frame, send }: {
   dir: string
   scratch: string
+  refine: AssistantDeps['refine']
   /** Only a test changes it. */
   videoUrl?: string
   host: Pick<TsActorHost, 'actor' | 'agent' | 'openedProject' | 'exportJobs'>
@@ -69,7 +70,7 @@ export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, libra
   })
   const editor = editorAdapter({ actor: () => host.actor, client: BRAND.name, provenance: store })
   const assistant = new Assistant({
-    store, library, send, project, videos, editor,
+    store, library, send, project, videos, editor, refine,
     localModel: () => local()?.chatModel() ?? null,
     provider: (settings, key) => settings.provider !== 'local' ? openProvider(settings, key) : {
       id: 'local',

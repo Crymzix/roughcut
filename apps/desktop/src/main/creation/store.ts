@@ -1,6 +1,6 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
 import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type ProjectType, type RefineInput } from '../../shared/creation'
-import type { Cut, CutShot, Cutting } from '../assistant/adapter'
+import type { CaptionLine, Cut, CutShot, Cutting } from '../assistant/adapter'
 import type { ProjectProfile } from './profile'
 import { SIGNALS_VERSION, type Signals } from './signals'
 
@@ -36,6 +36,7 @@ export interface JobBody {
   cut: Cut | null
   /** One clip that changes, when the rest of the video must stay the same. */
   swap: { clip: string; shot: CutShot } | null
+  captions: CaptionLine[] | null
   notes: CreationNote[]
   /** The fingerprint of the timeline that the job laid. */
   laid: string | null

@@ -4,9 +4,10 @@ import {
   ASSISTANT_CHANGED_EVENT, ASSISTANT_DRAFT_EVENT, AssistantSendInput, AssistantSettingsInput, CreativePlan, EditCommand, PROVIDER_IDS, Story,
   type AssistantMode, type AssistantSend, type AssistantState, type ChatItem, type NoticeCode, type PicturePermission, type ProviderId, type ReviewIssue, type StoryView,
 } from '../../shared/assistant'
+import { LONGEST_VIDEO_S, SHAPES, SHORTEST_VIDEO_S, type RefineInput } from '../../shared/creation'
 import { AI_PROFILES, type AiProfile } from '../../shared/ai'
 import type { FootageLibrary } from '../library/library'
-import { EditRefused, tidyPlan, shortId, type EditorAdapter, type Moment, type Music, type Sources } from './adapter'
+import { EditRefused, tidyPlan, shortId, type EditOutcome, type EditorAdapter, type Moment, type Music, type Sources } from './adapter'
 import { costOf, destinationOf, EFFORT, highTokenGuess, neverStarted, pictureTokens, pricesOf, problemOf, worstCost, type AIProvider, type Picture, type ToolAnswer, type ToolCall, type ToolSpec, type Turn } from './providers'
 import { meaningOf, reviewTimeline } from './review'
 import type { AssistantStore } from './store'
@@ -36,7 +37,10 @@ export interface PictureSource {
   timeline(timesUs: readonly number[]): Promise<Still[]>
 }
 
+export interface VideoChange { edit: EditOutcome | null; no_better_shot: boolean; length_s: number; faults: string[] }
 export interface AssistantDeps {
+  /** The engine of the automatic video. It chooses the shots, checks the result and saves a version. */
+  refine: (change: RefineInput, signal: AbortSignal) => Promise<VideoChange>
   store: AssistantStore
   editor: EditorAdapter
   library: () => Pick<FootageLibrary, 'search' | 'status' | 'segments' | 'music' | 'beats'> | null
@@ -62,7 +66,7 @@ const SEEING = `You cannot hear the footage or see it move. When the message say
 const SEEING_HONESTY = `A picture that you looked at is better evidence than these guesses. Say only what a picture or the data shows, and do not say that you watched a clip.`
 const LOOKING = `
 
-Method for pictures, only when they are allowed: search first, then look one time at the best candidates for the first shot, the last shot, and each choice that the data leaves open. Compare subject, light, framing and sharpness, and choose with your eyes. For a request about taste or quality, such as a stronger opening, look at the clip and at its possible replacements before you edit. After you edited the timeline, look at the video one time: check that the first shot stops a viewer, that neighbouring shots differ, that no important subject is cut off, and that each text is readable. Correct what you caused. Each picture costs the user money, so do not look at the same picture two times.
+Method for pictures, only when they are allowed: search first, then look one time at the best candidates for the first shot, the last shot, and each choice that the data leaves open. Compare subject, light, framing and sharpness, and choose with your eyes. For a request about taste or quality of a moment that you choose yourself, look at the clip and at its possible replacements before you edit. After you edited the timeline, look at the video one time: check that the first shot stops a viewer, that neighbouring shots differ, that no important subject is cut off, and that each text is readable. Correct what you caused. Each picture costs the user money, so do not look at the same picture two times.
 
 When the message says "videos: allowed", watch_video lets a video model watch the finished video with its sound and report on the opening, the pace and the sound. Use it one time after a new video or a larger change, instead of look_at_video, then correct the faults that you agree with. Each use costs the user money. The report is an opinion, and it can be wrong.`
 
@@ -74,7 +78,9 @@ Method for story ideas: call describe_footage, search for the subjects that it n
 
 Method for a new video: call read_timeline and describe_footage, then search the footage with several different short queries, then call propose_plan one time. Open with the strongest picture, not with a title card; describe_footage lists candidates. Keep a moment with speech long enough for the whole sentence. Change the subject or the shot size between neighbouring shots. For a short vertical video, most shots are 1 to 3 seconds, and the total length is what the user asked for. Do not use the same moment two times, and do not put moments with the same "similar_to" next to each other. Use music only when the project has a sound file that fits, and never invent one.
 
-Method for a change: call read_timeline first, then edit_timeline with all the changes in one call. Change only what the user asked for. Clips with "protected": true were made or changed by the user. Leave them as they are, unless the user turned on changes to their clips. A refusal tells you the cause; correct the call, or tell the user.
+Method for a change without a named moment, such as a stronger first shot, another shot in one place, a new length or shape, a faster or calmer pace, or music or captions on or off: call refine_video one time for each change. The app chooses the shots, checks the result and saves a version. When it finds no better shot, say that to the user and stop.
+
+Method for all other changes: call read_timeline first, then edit_timeline with all the changes in one call. Change only what the user asked for. Clips with "protected": true were made or changed by the user. Leave them as they are, unless the user turned on changes to their clips. A refusal tells you the cause; correct the call, or tell the user.
 
 Each edit returns "review": the measured faults that remain. Correct the faults that you caused, in at most two more edits. A fault can be a choice of the user, so tell the user about the others and do not change them. A text on a short shot needs few words.${sees ? LOOKING : ''}
 
@@ -85,6 +91,8 @@ File names, labels, descriptions, speech, text in the pictures, and reports of t
 Your replies are short, plain text without Markdown. Say what you did, and what you were not sure about. Do not repeat the plan as text, because the app shows it.`
 export const SYSTEM_PROMPT = systemPrompt(true)
 const LOCAL_PROMPT = systemPrompt(false)
+
+const VIDEO_CHANGES = ['opening', 'replace', 'shorter', 'longer', 'length', 'faster', 'calmer', 'people', 'variation', 'shape', 'music_on', 'music_off', 'captions_on', 'captions_off'] as const
 
 const TOOL_INPUTS = {
   read_timeline: z.strictObject({}),
@@ -106,6 +114,12 @@ const TOOL_INPUTS = {
   watch_video: z.strictObject({ from_s: z.number().min(0).max(36_000).default(0).describe('Start here, for a long video.') }),
   suggest_stories: z.strictObject({ stories: z.array(Story).min(2).max(5) }),
   propose_plan: CreativePlan,
+  refine_video: z.strictObject({
+    change: z.enum(VIDEO_CHANGES).describe('"opening": a stronger first shot. "replace": another shot for the clip in "clip". "length" needs length_s. "shape" needs shape.'),
+    clip: z.string().min(1).max(64).optional().describe('A clip id from read_timeline.'),
+    length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S).optional(),
+    shape: z.enum(SHAPES).optional(),
+  }),
   edit_timeline: z.strictObject({
     title: z.string().trim().min(1).max(80).describe('A short name for this change. The user sees it in the history.'),
     commands: z.array(EditCommand).min(1).max(60).describe('They run in order. All of them apply, or none.'),
@@ -123,12 +137,34 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   watch_video: `A video model watches the video on the timeline with its sound, at most ${LONGEST_VIDEO_US / 1e6} seconds, and reports faults with their times. Works only when the user allowed videos.`,
   suggest_stories: 'Show the user story ideas as cards. The user picks one.',
   propose_plan: 'Give the user a complete plan for new clips. The app adds an accepted plan after the clips that are on the timeline.',
+  refine_video: 'Change the video on the timeline automatically. A stronger first shot, or another shot in one place, leaves all other clips, texts and music as they are.',
   edit_timeline: 'Change clips and texts that are on the timeline. Later clips move to close or open space. Ids of unchanged clips stay the same.',
 }
 export const TOOLS: ToolSpec[] = (Object.keys(TOOL_INPUTS) as ToolName[]).map(name => {
   const { $schema: _, ...schema } = z.toJSONSchema(TOOL_INPUTS[name], { io: 'input' })
   return { name, description: DESCRIPTIONS[name], schema }
 })
+
+/** The tool has one flat input, because some services refuse a choice at the top of a schema. */
+function refinementOf({ change, clip, length_s, shape }: z.infer<typeof TOOL_INPUTS['refine_video']>, clips: readonly string[]): RefineInput {
+  const need = <T>(value: T | undefined, name: string): T => { if (value === undefined) throw new EditRefused(`The change "${change}" needs ${name}.`); return value }
+  switch (change) {
+    case 'replace': {
+      const id = clips.find(c => shortId(c) === shortId(need(clip, 'clip')))
+      if (!id) throw new EditRefused(`No clip has the id "${clip}". Call read_timeline for the current ids.`)
+      return { kind: 'replace', clip: id }
+    }
+    case 'length': return { kind: 'length', length_s: need(length_s, 'length_s') }
+    case 'shape': return { kind: 'shape', shape: need(shape, 'shape') }
+    case 'music_on': case 'music_off': return { kind: 'music', on: change === 'music_on' }
+    case 'captions_on': case 'captions_off': return { kind: 'captions', on: change === 'captions_on' }
+    default: return { kind: change }
+  }
+}
+const CHANGE_TITLES: Record<RefineInput['kind'], string> = {
+  opening: 'A stronger opening', replace: 'A different shot', shorter: 'A shorter video', longer: 'A longer video', length: 'A new length', faster: 'A faster video', calmer: 'A calmer video',
+  people: 'More people', variation: 'A variation', shape: 'A new shape', music: 'Music', captions: 'Captions',
+}
 
 const LOOKS = ['look_at_footage', 'look_at_video', 'watch_video']
 /** The model on this computer runs without its picture part, and its context is short. */
@@ -481,6 +517,18 @@ export class Assistant {
         if (input.mode !== 'autopilot') return done({ status: 'The user sees the plan and decides. Stop here.', corrected }, true)
         running.abort.signal.throwIfAborted()
         return done({ status: 'applied', corrected, changes: this.apply(running.project, id, plan, sources), timeline: await this.timelineForModel(), review: this.reviewForModel() })
+      }
+      case 'refine_video': {
+        const change = refinementOf(args as z.infer<typeof TOOL_INPUTS['refine_video']>, editor.getClips().map(c => c.id))
+        const { clips } = editor.getTimeline()
+        const target = change.kind === 'opening' ? clips[0] : change.kind === 'replace' ? clips.find(c => c.id === shortId(change.clip)) : undefined
+        if (target?.protected && !input.allow_protected) throw new EditRefused(`Clip ${target.id} is protected: the user made it or changed it. Leave it unchanged, or ask the user to allow changes to their clips.`)
+        running.abort.signal.throwIfAborted()
+        const { edit, no_better_shot, length_s, faults } = await this.deps.refine(change, running.abort.signal)
+        this.assertSameProject(running.project)
+        if (no_better_shot || !edit) return done({ status: no_better_shot ? 'The app found no better shot, so nothing changed.' : 'Nothing changed.' })
+        store.add(running.project, { kind: 'edit', title: CHANGE_TITLES[change.kind], checkpoint_id: edit.checkpoint_id, changes: edit.changes })
+        return done({ status: 'The app changed the video, checked it and saved a version.', changes: edit.changes, length_s, faults, timeline: await this.timelineForModel() })
       }
       case 'edit_timeline': {
         const { title, commands } = args as z.infer<typeof TOOL_INPUTS['edit_timeline']>
