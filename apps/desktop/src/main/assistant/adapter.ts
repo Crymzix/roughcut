@@ -75,6 +75,8 @@ export interface StoryClip { id: string; media_id: string; still: boolean; src_i
 /** The only way from the assistant to the project. */
 export interface EditorAdapter {
   getClips(): StoryClip[]
+  /** The layers that the user made, changed or moved. */
+  getEdited(): Set<string>
   recut(title: string, cut: Cut): EditOutcome
   /** Put other pictures in the place of one clip. Its length and all other layers stay the same. */
   swap(title: string, clip: string, shot: CutShot): EditOutcome
@@ -106,13 +108,13 @@ const secondsOf = (us: number) => Math.round(us / 10_000) / 100
 const microseconds = (s: number) => Math.round(s * 1_000_000)
 
 const rootOf = (p: Project): Composition => p.compositions[p.root_id]!
-const isMusic = (l: Layer) => l.params.kind === 'Audio' && l.params.role === 'music'
+export const isMusic = (l: Layer) => l.params.kind === 'Audio' && l.params.role === 'music'
 const isVisual = (l: Layer) => l.params.kind === 'VideoClip' || l.params.kind === 'ImageOverlay'
-const visuals = (t: Track) => t.layers.filter(isVisual).sort((a, b) => a.t_start_us - b.t_start_us)
+export const visuals = (t: Track) => t.layers.filter(isVisual).sort((a, b) => a.t_start_us - b.t_start_us)
 const everyLayer = (c: Composition) => c.tracks.flatMap(track => track.layers.map(layer => ({ layer, track })))
 
 /** The track that tells the story: the one with the most video clips and pictures. */
-function storyTrack(c: Composition): Track | undefined {
+export function storyTrack(c: Composition): Track | undefined {
   return c.tracks.filter(t => visuals(t).length).sort((a, b) => visuals(b).length - visuals(a).length)[0]
 }
 
@@ -766,6 +768,11 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
         const p = l.params as { media: string; src_in_us?: number }
         return { id: l.id, media_id: p.media, still: l.params.kind === 'ImageOverlay', src_in_us: p.src_in_us ?? 0, t_start_us: l.t_start_us, t_end_us: l.t_end_us, mine: whole(l).every(mine), placed: moved.has(l.id), locked: layerEditLock(l, track!) != null }
       })
+    },
+    getEdited() {
+      const project = deps.actor().snapshot()
+      const mine = ownership(project)
+      return new Set(everyLayer(rootOf(project)).filter(({ layer }) => !mine(layer)).map(({ layer }) => layer.id))
     },
     recut: (title, cut) => commit(title, r => { r.recut(cut) }, { allowProtected: false }),
     swap: (title, clip, shot) => commit(title, r => { r.swap(clip, shot) }, { allowProtected: true }, false),

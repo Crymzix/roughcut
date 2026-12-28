@@ -2,6 +2,7 @@ import type { ProjectType } from '../../shared/creation'
 import type { FootageEvent } from './events'
 import type { EditorialMoment, MomentScores } from './moments'
 import type { ProjectProfile } from './profile'
+import { inRhythm, type Rhythm } from './reference'
 
 export type Role = 'opening' | 'setting' | 'build' | 'highlight' | 'closing'
 export interface Section {
@@ -15,7 +16,7 @@ export interface Section {
 }
 export type Need = 'required' | 'preferred' | 'optional' | 'unavailable'
 export interface Coverage { event: number; need: Need }
-export interface StoryBlueprint { type: ProjectType; sections: Section[]; coverage: Coverage[]; chronological: boolean }
+export interface StoryBlueprint { type: ProjectType; sections: Section[]; coverage: Coverage[]; chronological: boolean; rhythm?: Rhythm }
 
 const OPENING: Section = { role: 'opening', share: 0, tempo: 0.85, wants: { hook: 1 } }
 const CLOSING: Section = { role: 'closing', share: 0, tempo: 1.35, wants: { closing: 0.8 } }
@@ -46,7 +47,8 @@ export function blueprintOf(profile: ProjectProfile, events: readonly FootageEve
   })
   const required = new Set([...rated].filter(r => r.usable && r.worth >= WORTH_IT).sort((a, b) => b.worth - a.worth || b.usable - a.usable).slice(0, Math.max(1, Math.floor(shots * 0.75))).map(r => r.event))
   return {
-    type: profile.type, sections: SECTIONS[profile.type], chronological: profile.chronological,
+    type: profile.type, sections: SECTIONS[profile.type].map(s => s.role === 'opening' ? { ...s, wants: { ...s.wants, ...profile.opening } } : s),
+    ...(profile.rhythm ? { rhythm: profile.rhythm } : {}), chronological: profile.chronological,
     coverage: rated.map(r => ({ event: r.event, need: !r.usable ? 'unavailable' : required.has(r.event) ? 'required' : r.worth >= WORTH_IT ? 'preferred' : 'optional' })),
   }
 }
@@ -54,7 +56,7 @@ export function blueprintOf(profile: ProjectProfile, events: readonly FootageEve
 export function sectionsFor(blueprint: StoryBlueprint, shots: number): Section[] {
   const [opening, ...rest] = blueprint.sections as [Section, ...Section[]]
   const closing = rest.pop()!
-  if (shots <= 1) return shots ? [opening] : []
+  if (shots <= 1) return shots ? inRhythm([opening], blueprint.rhythm) : []
   const inner = shots - 2
   const total = rest.reduce((n, s) => n + s.share, 0)
   let done = 0
@@ -66,5 +68,5 @@ export function sectionsFor(blueprint: StoryBlueprint, shots: number): Section[]
     done = Math.max(done, upTo)
     return part
   })
-  return [opening, ...middle, closing]
+  return inRhythm([opening, ...middle, closing], blueprint.rhythm)
 }

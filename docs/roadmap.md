@@ -18,7 +18,7 @@
 | 2. Choice of moments and story | Complete in code. Open: the judgment of a person on real footage |
 | 3. Review, repair, versions | Complete. The review measures faults and does not judge the art |
 | 4. Finish | Music start, sound level, lower music under speech, reframe, light correction and captions work. Open: stabilization, looks, speed, dissolves, titles, sound that starts before its picture |
-| 5. Personal style | The app learns the pace from favourites and exports, and can forget it. Open: reference videos, a learned length |
+| 5. Personal style | The app follows the rhythm of a reference video, and learns from repeated changes of the user. Open: the colors of a reference |
 | 6. Production | Recovery works. Open: import without a copy, more than 100 files, a signature |
 
 **Next steps, in this order:**

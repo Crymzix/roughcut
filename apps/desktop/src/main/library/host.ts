@@ -9,10 +9,13 @@ import { withSmallCopy } from './small-copy'
 import { LibraryStore } from './store'
 import type { Vision } from './vision'
 
-interface Native {
+export interface ShotScanner {
   analyzeShotsFloor(mediaJson: string): Promise<string>
   shotDefaultOpts(): string
   reduceShotReport(report: string, sensitivity: number, minShotUs: number, inUs: number, outUs: number): string
+}
+
+interface Native extends ShotScanner {
   attachShotStats(mediaJson: string, spansJson: string): Promise<string>
   mcpReadResource(uri: string, injection?: string): Promise<string>
 }
@@ -26,6 +29,13 @@ interface LibraryHost extends Pick<LibraryDeps, 'pool' | 'busy' | 'send'> {
 }
 
 const FRAMES_AT_ONCE = 3
+
+export async function findShots(backend: ShotScanner, item: MediaItem, shortest_us?: number): Promise<Span[]> {
+  const { sensitivity, min_shot_us } = JSON.parse(backend.shotDefaultOpts()) as { sensitivity: number; min_shot_us: number }
+  const scan = await backend.analyzeShotsFloor(JSON.stringify(item))
+  const { shots } = JSON.parse(backend.reduceShotReport(scan, sensitivity, shortest_us ?? min_shot_us, 0, item.metadata.duration_us ?? 0)) as { shots: Array<{ t_start_us: number; t_end_us: number }> }
+  return shots.map(s => ({ start_us: s.t_start_us, end_us: s.t_end_us }))
+}
 
 export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): FootageLibrary {
   mkdirSync(dir, { recursive: true })
@@ -42,13 +52,7 @@ export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): Fo
   return new FootageLibrary({
     ...rest,
     store: new LibraryStore(path.join(dir, 'library.db')),
-    shots: async (item): Promise<Span[]> => {
-      const end = item.metadata.duration_us ?? 0
-      const { sensitivity, min_shot_us } = JSON.parse(backend.shotDefaultOpts()) as { sensitivity: number; min_shot_us: number }
-      const scan = await backend.analyzeShotsFloor(JSON.stringify(await withSmallCopy(item, rest.pool)))
-      const { shots } = JSON.parse(backend.reduceShotReport(scan, sensitivity, min_shot_us, 0, end)) as { shots: Array<{ t_start_us: number; t_end_us: number }> }
-      return shots.map(s => ({ start_us: s.t_start_us, end_us: s.t_end_us }))
-    },
+    shots: async item => findShots(backend, await withSmallCopy(item, rest.pool)),
     sound: item => decodeMono(item.path_abs),
     stats: async (item, spans) => JSON.parse(await backend.attachShotStats(JSON.stringify(item),
       JSON.stringify(spans.map(s => ({ t_start_us: s.start_us, t_end_us: s.end_us }))))) as Awaited<ReturnType<LibraryDeps['stats']>>,

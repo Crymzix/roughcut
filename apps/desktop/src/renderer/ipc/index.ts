@@ -875,8 +875,11 @@ export const creationDuplicate = (id: string): Promise<CreationState> => invoke<
 export const creationSave = (): Promise<CreationState> => invoke<CreationState>("creation_save");
 export const creationRename = (id: string, name: string): Promise<CreationState> => invoke<CreationState>("creation_rename", { id, name });
 export const creationFavourite = (id: string, on: boolean): Promise<CreationState> => invoke<CreationState>("creation_favourite", { id, on });
-export const creationForgetTaste = (): Promise<CreationState> => invoke<CreationState>("creation_forget_taste");
-export const creationExported = (): Promise<void> => invoke<void>("creation_exported");
+export const creationStyleAdd = (path: string): Promise<CreationState> => invoke<CreationState>("creation_style_add", { path });
+export const creationStyleRename = (id: string, name: string): Promise<CreationState> => invoke<CreationState>("creation_style_rename", { id, name });
+export const creationStyleDelete = (id: string): Promise<CreationState> => invoke<CreationState>("creation_style_delete", { id });
+export const creationLearning = (on: boolean): Promise<CreationState> => invoke<CreationState>("creation_learning", { on });
+export const creationLearningReset = (): Promise<CreationState> => invoke<CreationState>("creation_learning_reset");
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
 export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");

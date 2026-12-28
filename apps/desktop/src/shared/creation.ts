@@ -28,6 +28,8 @@ export const CreationOptions = z.strictObject({
   music: z.boolean().default(true),
   captions: z.boolean().default(false),
   seed: z.number().int().min(0).max(1_000_000).default(0),
+  /** The rhythm of a reference video. Without it, the app decides. */
+  style: z.strictObject({ id: z.string().min(1).max(64), intensity: z.number().min(0).max(1) }).optional(),
 })
 export type CreationOptions = z.infer<typeof CreationOptions>
 
@@ -39,10 +41,12 @@ export const RefineInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('music'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('captions'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('replace'), clip: z.string().min(1).max(64) }),
+  z.strictObject({ kind: z.literal('style'), id: z.string().min(1).max(64).nullable(), intensity: z.number().min(0).max(1).default(1) }),
 ])
 export type RefineInput = z.infer<typeof RefineInput>
 
 export const PathsInput = z.array(z.string().min(1).max(4096)).min(1).max(5000)
+export const PathInput = z.string().min(1).max(4096)
 export const VersionNameInput = z.string().trim().min(1).max(80)
 
 export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short'
@@ -97,6 +101,20 @@ export interface CreationJobView {
   dir: string | null
 }
 
+/** A saved rhythm. It holds measurements only, and nothing of the picture or the sound. */
+export interface StyleView { id: string; name: string; shots: number; shot_us: number; opening_us: number }
+
+export type LearnedTopic = 'pace' | 'length' | 'music' | 'captions' | 'opening_people' | 'opening_motion' | `shape:${Shape}`
+/** Something that the app learned and uses. A null type counts for all types. */
+export interface LearnedFact {
+  type: ProjectType | null
+  topic: LearnedTopic
+  more: boolean
+  times: number
+  /** A part comes from an older version of the app, which did not count. */
+  earlier: boolean
+}
+
 export interface CreationState {
   project_id: string | null
   name: string | null
@@ -116,8 +134,11 @@ export interface CreationState {
   has_speech: boolean
   /** The clips on the timeline. Empty while the app works. */
   shots: CreationShot[]
-  /** The app learned something from the favourites and exports of the user. */
-  learned: boolean
+  /** The current version uses a style, also when that style is deleted now. */
+  styled: boolean
+  styles: StyleView[]
+  /** `changes` is the number of saved changes, also when they are too few to use. */
+  learning: { on: boolean; changes: number; facts: LearnedFact[] }
   /** Jobs of other projects that stopped before the end. */
   unfinished: CreationJobView[]
 }

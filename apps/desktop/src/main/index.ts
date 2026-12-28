@@ -1442,7 +1442,7 @@ void app.whenReady().then(async () => {
   if (appEditor) try {
     const { openCreation } = await import('./creation/host.js')
     creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => app.getPath('documents'),
-      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer })
+      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, backend: backend! })
   } catch (error) { console.warn('[creation] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
@@ -1986,7 +1986,11 @@ void app.whenReady().then(async () => {
       if (_e.sender !== mainWindow?.webContents) throw new Error('Export jobs require the editor window');
       const a = args ?? {};
       switch (channel) {
-        case 'export_job_start': return exportJobs.start(a, false);
+        case 'export_job_start': {
+          const job = await exportJobs.start(a, false);
+          try { creation?.exported(); } catch (error) { console.warn('[creation] the export taught nothing', error); }
+          return job;
+        }
         case 'export_job_ready': return exportJobs.rendererReady(a.renderer_token, a.root_id, a.generation);
         case 'export_job_session': return exportJobs.rendererSession();
         case 'export_job_stills': return exportJobs.stillsResult(a as Parameters<ExportJobs['stillsResult']>[0]);
@@ -2107,8 +2111,11 @@ void app.whenReady().then(async () => {
         case 'creation_save': return creation.save(typeof args.name === 'string' ? args.name : undefined)
         case 'creation_rename': return creation.rename(String(args.id), args.name as string)
         case 'creation_favourite': return creation.favourite(String(args.id), args.on === true)
-        case 'creation_exported': return creation.exported()
-        case 'creation_forget_taste': return creation.forgetTaste()
+        case 'creation_style_add': return creation.addStyle(args.path)
+        case 'creation_style_rename': return creation.renameStyle(String(args.id), args.name)
+        case 'creation_style_delete': return creation.deleteStyle(String(args.id))
+        case 'creation_learning': return creation.setLearning(args.on === true)
+        case 'creation_learning_reset': return creation.forgetLearned()
       }
     }
     if (channel.startsWith('assistant_')) {

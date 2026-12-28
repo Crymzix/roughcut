@@ -52,7 +52,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The check of the finished video uses the normal export**, so the progress window locks the editor for that time. It covers at most 120 seconds for each use.
 - **The notes of Gemini match by word only**, not by meaning.
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.
-- **The automatic video has no** stabilization, looks, speed changes, dissolves, titles, reference videos or import without a copy. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
+- **The automatic video has no** stabilization, looks, speed changes, dissolves, titles, colors from a reference video or import without a copy. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
 - **No real footage and no real song yet.** Tests use generated clips, some from openly licensed photos and videos of Thailand. The quality on the footage of the owner is not known.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, so a project needs that much free disk space.

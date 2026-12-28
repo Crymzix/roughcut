@@ -12,8 +12,9 @@ import { CREATION_STAGES, REFINEMENTS, SHAPES, type CreationJobView, type Creati
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
-  creationAdd, creationCancel, creationDuplicate, creationExported, creationFavourite, creationForgetTaste, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave,
+  creationAdd, creationCancel, creationDuplicate, creationFavourite, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave,
 } from "../ipc";
+import { LearnedPart, StylePart } from "./CreationStyle";
 import { creationShown, errorText, followCreation, useCreationStore } from "./creationStore";
 
 const LENGTHS = [15, 30, 60] as const;
@@ -130,7 +131,6 @@ function Results({ state }: { state: CreationState }) {
       if (!state.dir) return;
       try {
         await invoke("export_job_start", { preset_id: "builtin:match", output_path: await join(state.dir, "output", `${state.name ?? "video"}.mp4`), on_conflict: "rename" });
-        await creationExported();
       } catch (e) {
         await run(Promise.reject(e));
       }
@@ -212,6 +212,7 @@ function Results({ state }: { state: CreationState }) {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>{t("creation.add_files")}</Button>
           </section>
         )}
+        {(isCurrent || state.edited) && !looked && <StylePart state={state} disabled={busy} onUse={refine} />}
         {(isCurrent || state.edited) && !looked && state.shots.length > 0 && (
           <details className="creation-shots">
             <summary>{t("creation.shots", { count: state.shots.length })}</summary>
@@ -232,8 +233,8 @@ function Results({ state }: { state: CreationState }) {
               <VersionRow key={v.id} version={v} current={v.id === current} looked={v.id === version?.id} disabled={busy} onLook={() => setLooked(v.id === current ? null : v.id)} />
             ))}
           </ul>
-          {state.learned && <Button size="sm" variant="ghost" onClick={() => void run(creationForgetTaste())}>{t("creation.forget")}</Button>}
         </section>
+        <LearnedPart learning={state.learning} />
       </aside>
     </main>
   );

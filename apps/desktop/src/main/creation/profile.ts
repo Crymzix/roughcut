@@ -3,6 +3,9 @@ import { alike } from '../library/similar'
 import type { FootageEvent } from './events'
 import type { Fps } from './frames'
 import type { EditorialMoment } from './moments'
+import type { Preferences } from './preferences'
+import { rhythmOf, shotLength, type AppliedStyle, type Rhythm, type StyleColor } from './reference'
+import type { Section } from './story'
 
 export interface ProjectProfile {
   type: ProjectType
@@ -17,6 +20,12 @@ export interface ProjectProfile {
   shot_us: number
   distinct: number
   chronological: boolean
+  rhythm?: Rhythm
+  /** The colors of the reference video, for a finishing step. This engine does not apply them. */
+  look?: StyleColor & { strength: number }
+  /** What the user prefers in the first shot. */
+  opening?: Section['wants']
+  music_db?: number
 }
 
 const WORDS: Partial<Record<ProjectType, readonly string[]>> = {
@@ -45,7 +54,7 @@ export function distinctOf(moments: readonly EditorialMoment[]): EditorialMoment
   return out
 }
 
-function typeOf(moments: readonly EditorialMoment[]): { type: ProjectType; confidence: number } {
+export function typeOf(moments: readonly EditorialMoment[]): { type: ProjectType; confidence: number } {
   const talks = moments.filter(m => m.faces > 0 && m.speech.length).length / Math.max(1, moments.length)
   if (talks >= 0.4) return { type: 'vlog', confidence: talks }
   const shares = (Object.entries(WORDS) as Array<[ProjectType, readonly string[]]>).map(([type, words]) => ({
@@ -71,19 +80,21 @@ export function shapeOf(moments: readonly EditorialMoment[]): Shape {
   return n('landscape') > n('portrait') ? '16:9' : '9:16'
 }
 
-export function profileOf({ moments, events, dated, rates, options, taste = { pace: 0, length: 0 } }: {
+export function profileOf({ moments, events, dated, rates, options, style, preferences }: {
   moments: readonly EditorialMoment[]; events: readonly FootageEvent[]; dated: boolean; rates: readonly number[]
-  options: CreationOptions; taste?: { pace: number; length: number }
+  options: CreationOptions; style?: AppliedStyle | null; preferences?: Preferences
 }): ProjectProfile {
   const usable = moments.filter(m => m.usable)
   const { type, confidence } = typeOf(usable)
   const shape = SHAPES.find(s => s === options.shape) ?? shapeOf(usable)
   const [width, height] = CANVAS[shape]
   const distinct = distinctOf(usable)
-  const shot_us = Math.round(Math.min(5_000_000, Math.max(900_000, SHOT_US[type] * 0.8 ** (options.pace + taste.pace))))
+  const shot_us = Math.round(Math.min(5_000_000, Math.max(900_000, shotLength(SHOT_US[type] * 0.8 ** (preferences?.pace ?? 0), style) * 0.8 ** options.pace)))
   const room = distinct.reduce((n, m) => n + (m.still ? 2_500_000 : Math.min(shot_us * 1.6, m.room.end_us - m.room.start_us)), 0)
   const [low, high] = distinct.length <= 5 ? [10, 20] : distinct.length <= 25 ? [15, 45] : [30, 90]
-  const wanted = Math.min(high, Math.max(low, 0.8 * distinct.length * (SHOT_US[type] / 1e6) * 1.25 ** taste.length))
+  const wanted = Math.min(high, Math.max(low, 0.8 * distinct.length * (SHOT_US[type] / 1e6) * 1.25 ** (preferences?.length ?? 0)))
   const target_us = options.length_s !== undefined ? Math.round(options.length_s * 1e6) : Math.round(Math.max(3, Math.min(wanted, room / 1e6)) * 2) * 500_000
-  return { type, confidence: Math.round(confidence * 100) / 100, shape, width, height, fps: rateOf(rates), target_us, shot_us, distinct: distinct.length, chronological: dated && events.length > 1 && type !== 'scenic' && type !== 'product' }
+  return { type, confidence: Math.round(confidence * 100) / 100, shape, width, height, fps: rateOf(rates), target_us, shot_us, distinct: distinct.length, chronological: dated && events.length > 1 && type !== 'scenic' && type !== 'product',
+    ...(style ? { rhythm: rhythmOf(style), ...(style.facts.color ? { look: { ...style.facts.color, strength: style.intensity } } : {}) } : {}),
+    ...(preferences ? { opening: preferences.opening, music_db: preferences.music_db } : {}) }
 }

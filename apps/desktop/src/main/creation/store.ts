@@ -2,7 +2,9 @@ import type { DatabaseSync as Database } from 'node:sqlite'
 import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type ProjectType, type RefineInput } from '../../shared/creation'
 import type { CaptionLine, Cut, CutShot, Cutting } from '../assistant/adapter'
 import type { CoverageResult, Requirement } from './coverage'
+import type { Asked, Edits, Evidence } from './preferences'
 import type { ProjectProfile } from './profile'
+import type { StyleFacts } from './reference'
 import { SIGNALS_VERSION, type Signals } from './signals'
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
@@ -23,6 +25,15 @@ const MIGRATIONS = [`
   CREATE TABLE signals (hash TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (hash, version));
   CREATE TABLE captured (hash TEXT PRIMARY KEY, ms INTEGER);
   CREATE TABLE facts (name TEXT PRIMARY KEY, body TEXT NOT NULL);
+`, `
+  CREATE TABLE styles (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, name TEXT NOT NULL, made_at TEXT NOT NULL, body TEXT NOT NULL);
+  CREATE TABLE evidence (
+    project TEXT NOT NULL, about TEXT NOT NULL, topic TEXT NOT NULL, version TEXT NOT NULL, type TEXT, value REAL NOT NULL,
+    source TEXT NOT NULL, weight REAL NOT NULL, times INTEGER NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (project, about, topic)
+  );
+  INSERT INTO evidence SELECT 'earlier', 'earlier', j.key, 'earlier', NULL, j.value, 'earlier', 4, 3, CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM facts, json_each(facts.body) j WHERE facts.name = 'taste' AND j.key IN ('pace', 'length') AND j.value <> 0;
+  DELETE FROM facts WHERE name = 'taste';
 `]
 
 export interface JobBody {
@@ -50,6 +61,7 @@ export interface JobBody {
   review: CreationReview | null
   /** The media of the project at the start, by content. */
   media: string[]
+  asked?: Asked
   took_ms: Partial<Record<CreationStage, number>>
 }
 export interface CreationJob {
@@ -62,8 +74,10 @@ export interface VersionInfo {
   /** Absent in the versions of an older app. */
   story?: Requirement[]
   coverage?: CoverageResult
+  asked?: Asked
+  edits?: Edits
 }
-export interface Taste { pace: number; length: number }
+export interface SavedStyle { id: string; name: string; facts: StyleFacts }
 
 type JobRow = Omit<CreationJob, 'body'> & { body: string }
 type VersionRow = { id: string; project_id: string; number: number; name: string | null; kind: CreationVersion['kind']; favourite: number; made_at: string; info: string }
@@ -143,14 +157,29 @@ export class CreationStore {
   }
   setCaptured(hash: string, ms: number | null): void { this.db.prepare('INSERT OR REPLACE INTO captured (hash, ms) VALUES (?, ?)').run(hash, ms) }
 
-  /** What the choices of the user on this computer say about pace and length. */
-  taste(): Taste {
-    const row = this.db.prepare(`SELECT body FROM facts WHERE name = 'taste'`).get() as { body: string } | undefined
-    return row ? JSON.parse(row.body) as Taste : { pace: 0, length: 0 }
+  styles(): SavedStyle[] {
+    return (this.db.prepare('SELECT id, name, body FROM styles ORDER BY seq DESC').all() as Array<{ id: string; name: string; body: string }>)
+      .map(({ body, ...r }) => ({ ...r, facts: JSON.parse(body) as StyleFacts }))
   }
-  setTaste(taste: Taste): void {
-    this.db.prepare(`INSERT INTO facts (name, body) VALUES ('taste', ?) ON CONFLICT (name) DO UPDATE SET body = excluded.body`).run(JSON.stringify(taste))
+  addStyle({ id, name, facts }: SavedStyle): void {
+    this.db.prepare('INSERT INTO styles (id, seq, name, made_at, body) VALUES (?, (SELECT coalesce(max(seq), 0) + 1 FROM styles), ?, ?, ?)').run(id, name, new Date().toISOString(), JSON.stringify(facts))
   }
+  renameStyle(id: string, name: string): void { this.db.prepare('UPDATE styles SET name = ? WHERE id = ?').run(name, id) }
+  deleteStyle(id: string): void { this.db.prepare('DELETE FROM styles WHERE id = ?').run(id) }
+
+  learning(): boolean { return this.db.prepare(`SELECT 1 FROM facts WHERE name = 'learning_off'`).get() === undefined }
+  setLearning(on: boolean): void {
+    this.db.prepare(on ? `DELETE FROM facts WHERE name = 'learning_off'` : `INSERT OR IGNORE INTO facts (name, body) VALUES ('learning_off', 'true')`).run()
+  }
+  evidence(): Evidence[] { return this.db.prepare('SELECT * FROM evidence').all() as unknown as Evidence[] }
+  /** The same change counts one time, with its strongest source. */
+  addEvidence(list: readonly Evidence[]): void {
+    const add = this.db.prepare(`INSERT INTO evidence (project, about, topic, version, type, value, source, weight, times, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (project, about, topic) DO UPDATE SET version = excluded.version, type = excluded.type, value = excluded.value, source = excluded.source, weight = excluded.weight, at_ms = excluded.at_ms WHERE excluded.weight >= weight`)
+    this.transaction(() => { for (const e of list) add.run(e.project, e.about, e.topic, e.version, e.type, e.value, e.source, e.weight, e.times, e.at_ms) })
+  }
+  dropFavourite(version: string): void { this.db.prepare(`DELETE FROM evidence WHERE version = ? AND source = 'favourite'`).run(version) }
+  forgetEvidence(): void { this.db.exec('DELETE FROM evidence') }
 
   private transaction(work: () => void): void {
     this.db.exec('BEGIN IMMEDIATE')

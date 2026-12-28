@@ -4,15 +4,20 @@ import type { EditorAdapter } from '../assistant/adapter'
 import { renderHidden } from '../assistant/host'
 import { decodeMono } from '../library/beats'
 import { withSmallCopy } from '../library/small-copy'
+import { findShots, type ShotScanner } from '../library/host'
 import type { FootageLibrary } from '../library/library'
+import type { MediaItem } from '../state/model'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { capturedAt } from './capture'
 import { CreationEngine } from './engine'
+import { measureReference } from './reference'
 import { measurePreview } from './review'
 import { measureVideo } from './signals'
 import { CreationStore } from './store'
 
-export function openCreation({ dir, previews, documents, host, library, editor, send }: {
+const SHORTEST_REFERENCE_SHOT_US = 200_000
+
+export function openCreation({ dir, previews, documents, host, library, editor, send, backend }: {
   dir: string
   previews: string
   documents: () => string
@@ -20,6 +25,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   library: () => FootageLibrary | null
   editor: EditorAdapter
   send: (event: string, payload: unknown) => void
+  backend: ShotScanner & { probeMedia(file: string): Promise<string>; hashMediaSource(file: string): Promise<string> }
 }): CreationEngine {
   mkdirSync(dir, { recursive: true })
   mkdirSync(previews, { recursive: true })
@@ -40,6 +46,9 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       const small = r.route === 'bypass' ? null : r.quick_proxy
       return measureVideo(small && existsSync(small) ? small : path_abs, metadata.audio ? path_abs : null, signal)
     },
+    measureReference: (file, signal) => measureReference(file, {
+      probe: async f => JSON.parse(await backend.probeMedia(f)) as MediaItem, hash: f => backend.hashMediaSource(f), shots: item => findShots(backend, item, SHORTEST_REFERENCE_SHOT_US),
+    }, signal),
     captured: capturedAt, sound: item => decodeMono(item.path_abs), check: measurePreview,
     render: async (file, height, signal, progress) => {
       await fs.mkdir(path.dirname(file), { recursive: true })

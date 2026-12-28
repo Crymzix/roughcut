@@ -24,7 +24,7 @@ export interface Signals {
   sound: number[] | null
 }
 
-function pipe(args: string[], signal: AbortSignal, take: (chunk: Buffer) => Promise<void> | void): Promise<void> {
+export function pipe(args: string[], signal: AbortSignal, take: (chunk: Buffer) => Promise<void> | void): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn('ffmpeg', ['-v', 'error', '-nostdin', ...args], { stdio: ['ignore', 'pipe', 'pipe'], signal })
     let problem = ''
@@ -39,7 +39,7 @@ function pipe(args: string[], signal: AbortSignal, take: (chunk: Buffer) => Prom
 }
 
 /** Cuts a stream into pieces of `size` bytes. */
-function pieces(size: number, each: (piece: Buffer) => Promise<void> | void) {
+export function pieces(size: number, each: (piece: Buffer) => Promise<void> | void) {
   let rest: Buffer = Buffer.alloc(0)
   return async (chunk: Buffer) => {
     rest = rest.length ? Buffer.concat([rest, chunk]) : chunk

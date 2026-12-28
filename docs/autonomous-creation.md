@@ -38,7 +38,24 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 - Captions use only the words that the speech model wrote down. The app never invents a name, a place or a date.
 - A file that cannot be used is in a list with its reason.
 
+## Reference style
+
+The user can choose a finished video with a good rhythm. The app measures it on this computer: the length of the shots, the opening, the pace and the energy over time, the camera movement and the colors. It saves only these numbers with a name. The file does not enter the project, and nothing of its picture or sound goes into the video.
+
+A style changes the usual shot length, the difference between shots, the opening, the pace of each part and the wish for movement. The strength goes from 0 to 100 %. The normal limits of the app stay: a shot is between 0.7 and 5.5 seconds. The colors are in `profile.look`, and no step applies them yet. After a delete, the next cut is automatic.
+
+## What the app learns
+
+- **Evidence:** a changed shot length, a new first shot, or a changed music level in a version that the user saves, exports or marks as a favourite. Also the pace, length, shape and captions that the user asked for with the buttons in an exported or favourite version.
+- **No evidence:** the work of the app, repairs, an undo, a version that the app saved by itself, and changes of the assistant.
+- **Limits:** a preference needs the same change at least 3 times, and most of the changes must agree. One project has a limited weight. The weight halves in 180 days.
+- **Types:** each project type has its own preferences. A general value needs evidence from two or more types.
+- **Control:** the user sees each preference with its number, can turn the function off, and can forget all. The buttons of a project win over a preference.
+
 ## Limits
+
+- **A reference needs hard cuts.** The app does not measure dissolves, or the balance of speech and music. It gives no colors for an HDR file. A reference has at least 3 shots and at most 20 minutes.
+- **A deleted shot teaches nothing**, because the app cannot tell who deleted it. A change that an outside agent makes over MCP looks like a change of the user.
 
 - **Captions need the speech model** from Settings. A phrase that a cut divides gets its words by their share of the time, so a word can be early or late.
 - **The subject finder can fail.** In one of 22 real shots, the vertical crop lost a diver at the edge of the picture.
@@ -46,4 +63,4 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 - **An import copies the files** into the project folder.
 - **The score of a version** compares versions of one project. It is not a grade of the art.
 
-Not built: stabilization, color looks, speed changes, dissolves, sound that starts before or after its picture, titles, reference videos, a watch of the draft by a video model without a click, and import without a copy. [roadmap.md](roadmap.md) has the order.
+Not built: stabilization, color looks, speed changes, dissolves, sound that starts before or after its picture, titles, the colors of a reference video, a watch of the draft by a video model without a click, and import without a copy. [roadmap.md](roadmap.md) has the order.

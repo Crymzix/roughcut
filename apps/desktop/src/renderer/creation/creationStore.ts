@@ -4,7 +4,7 @@ import { listen } from "@/bridge/events";
 import { CREATION_CHANGED_EVENT, type CreationState } from "../../shared/creation";
 import { creationState } from "../ipc";
 
-const REFUSALS = ["no_media", "no_usable", "no_project", "no_video", "no_version", "no_job", "busy", "export", "locked"] as const;
+const REFUSALS = ["no_media", "no_usable", "no_project", "no_video", "no_version", "no_job", "busy", "export", "locked", "no_style", "no_reference", "no_rhythm", "long_reference"] as const;
 
 interface CreationStore {
   state: CreationState | null;

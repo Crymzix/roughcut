@@ -12,6 +12,8 @@ import { seededGen } from '../state/ids'
 import { blankProject, type Project } from '../state/model'
 import { mediaItemTemplate } from '../state/mutations/media'
 import { CreationEngine, type EngineDeps } from './engine'
+import { usToFrames } from './frames'
+import type { StyleFacts } from './reference'
 import type { PreviewFacts } from './review'
 import { dice } from './sequence'
 import { CreationStore } from './store'
@@ -56,7 +58,7 @@ function engine(over: Partial<EngineDeps> = {}): CreationEngine {
     createProject: async () => { open = true; return { dir: '/projects/demo' } },
     setCanvas: patch => { const a = actor.mcpCall('update_composition', JSON.stringify({ patch })); if (!a.ok) throw new Error(a.error.message) },
     importFile: async file => put(file), measure: async () => { throw new Error('no video here') }, captured: async file => Date.UTC(2024, 0, 1, Number(/(\d+)\./.exec(file)![1])),
-    sound: async () => new Float32Array(11025 * 60).fill(0.1), render: async file => { writeFileSync(file, 'video') }, check: async () => facts, removeFile: async () => {}, exists: () => true, ...over,
+    measureReference: async () => { throw new Error('no reference here') }, sound: async () => new Float32Array(11025 * 60).fill(0.1), render: async file => { writeFileSync(file, 'video') }, check: async () => facts, removeFile: async () => {}, exists: () => true, ...over,
   })
   engines.push(e)
   return e
@@ -472,5 +474,161 @@ describe('the check of the finished video', () => {
     expect(renders).toBeLessThanOrEqual(4)
     expect(state.job!.state).toBe('ready')
     expect(state.versions[0]!.review!.issues.map(i => i.code)).toContain('black')
+  })
+})
+
+const FAST: StyleFacts = { length_us: 20 * S, shots: 25, shot_us: 800_000, short_us: 700_000, long_us: 900_000, spread: 0.1, opening_us: 800_000, pacing: null, energy: null, camera: null, color: null }
+const SLOW: StyleFacts = { ...FAST, shots: 5, shot_us: 4 * S, short_us: 4 * S, long_us: 4 * S, opening_us: 3 * S }
+
+describe('a reference style', () => {
+  const usual = () => editor.getClips().map(c => c.t_end_us - c.t_start_us).sort((a, b) => a - b)[Math.floor(editor.getClips().length / 2)]!
+
+  it('changes the cut, keeps an edited clip and never enters the project', async () => {
+    const e = engine({ measureReference: async file => file.includes('fast') ? FAST : SLOW })
+    await make(e)
+    const mine = editor.getClips()[1]!
+    call('trim_layer', { layer_id: mine.id, edge: 'out', t_edge_us: mine.t_end_us - 300_000 })
+    const kept = editor.getClips()[1]!
+    const pool = Object.keys(actor.snapshot().media_pool)
+    await e.addStyle('/home/u/slow one.mp4')
+    const state = await e.addStyle('/home/u/fast one.mp4')
+    expect(state.styles.map(s => s.name)).toEqual(['fast one', 'slow one'])
+    const lengths: number[] = []
+    for (const { id } of state.styles) {
+      e.refine({ kind: 'style', id })
+      await e.settled()
+      expect(e.state().job).toMatchObject({ state: 'ready', error: null })
+      expect(e.state().options.style).toEqual({ id, intensity: 1 })
+      lengths.push(usual())
+      const now = editor.getClips().find(c => c.id === mine.id)!
+      const frames = (c: typeof now) => usToFrames(c.t_end_us - c.t_start_us, { num: 30, den: 1 })
+      expect([now.src_in_us, frames(now)]).toEqual([kept.src_in_us, frames(kept)])
+    }
+    expect(lengths[0]!).toBeLessThan(lengths[1]!)
+    expect(Object.keys(actor.snapshot().media_pool)).toEqual(pool)
+    expect(JSON.stringify(actor.snapshot())).not.toMatch(/fast one|slow one/)
+  })
+
+  it('goes back to automatic after a delete, and stays after a restart', async () => {
+    const e = engine({ measureReference: async () => FAST })
+    await make(e)
+    const { styles: [style] } = await e.addStyle('/home/u/fast.mp4')
+    e.renameStyle(style!.id, 'My rhythm')
+    e.refine({ kind: 'style', id: style!.id, intensity: 0.5 })
+    await e.settled()
+    e.close()
+    engines.length = 0
+    const next = engine()
+    expect(next.state()).toMatchObject({ styles: [{ name: 'My rhythm' }], options: { style: { id: style!.id, intensity: 0.5 } } })
+    const gone = next.deleteStyle(style!.id)
+    expect(gone.styles).toEqual([])
+    expect(gone.options.style).toBeUndefined()
+    expect(gone.styled).toBe(true)
+    expect(() => next.refine({ kind: 'style', id: style!.id })).toThrow('no_style')
+    next.refine({ kind: 'variation' })
+    await next.settled()
+    expect(next.state()).toMatchObject({ job: { state: 'ready' }, styled: false })
+  })
+})
+
+describe('what the app learns from the user', () => {
+  /** A new project with the same files. */
+  const another = () => { const p = blankProject(ids, 'demo'); actor.replaceState(p); open = false }
+  const evidence = () => { const s = new CreationStore(path.join(dir, 'creation.db')); const all = s.evidence(); s.close(); return all }
+  const trimAll = () => { for (const c of [...editor.getClips()].reverse()) call('trim_layer', { layer_id: c.id, edge: 'out', t_edge_us: Math.round(c.t_start_us + (c.t_end_us - c.t_start_us) * 0.7) }) }
+
+  it('learns shorter shots from repeated edits by hand, uses them in the next project, and survives a restart', async () => {
+    const e = engine()
+    const first = await make(e)
+    const before = first.versions[0]!.clips / first.versions[0]!.length_us
+    trimAll()
+    e.save()
+    expect(e.state().learning.facts).toEqual([])
+    for (let i = 0; i < 2; i++) { another(); await make(e); trimAll(); e.save(); e.exported() }
+    expect(e.state().learning.facts).toMatchObject([{ type: 'mixed', topic: 'pace', more: true, times: 3 }])
+    e.close()
+    engines.length = 0
+    const next = engine()
+    another()
+    const [made] = (await make(next)).versions
+    expect(made!.clips / made!.length_us).toBeGreaterThan(before)
+    expect(next.setLearning(false).learning).toMatchObject({ on: false, facts: [] })
+    another()
+    const [plain] = (await make(next)).versions
+    expect(plain!.clips / plain!.length_us).toBe(before)
+    trimAll()
+    next.save()
+    expect(evidence(), 'nothing is saved while it is off').toHaveLength(3)
+    next.setLearning(true)
+    expect(next.forgetLearned().learning).toEqual({ on: true, changes: 0, facts: [] })
+  })
+
+  it('learns captions and the shape from the buttons, and the project can still change them', async () => {
+    speech = [{ start_us: 0, end_us: 6 * S, text: 'one two three four five six' }]
+    const e = engine()
+    for (let i = 0; i < 3; i++) {
+      another()
+      await make(e)
+      for (const change of [{ kind: 'shape', shape: '1:1' }, { kind: 'captions', on: true }]) { e.refine(change); await e.settled() }
+      e.favourite(e.state().current!, true)
+    }
+    another()
+    const made = await make(e)
+    expect(made.versions[0]).toMatchObject({ width: 1080, height: 1080 })
+    expect(made.options.captions).toBe(true)
+    e.refine({ kind: 'shape', shape: '9:16' })
+    await e.settled()
+    expect(e.state().versions[0]).toMatchObject({ width: 1080, height: 1920 })
+  })
+
+  it('does not learn from its own work, the assistant, an undo or a version that the app saved', async () => {
+    facts = { ...facts, lufs: -22, peak_db: -12 }
+    const e = engine()
+    await make(e)
+    const draft = e.state().current!
+    e.save()
+    e.favourite(draft, true)
+    e.exported()
+    const clip = editor.getClips()[1]!
+    editor.executeCommands('Shorter', [{ op: 'trim', clip: clip.id, from_start_s: 0, from_end_s: 0.6 }], { moment: () => undefined, music: () => undefined }, { allowProtected: false })
+    e.save()
+    await e.changeFor({ kind: 'faster' }, new AbortController().signal)
+    e.exported()
+    trimAll()
+    await e.restore(draft)
+    e.exported()
+    expect(e.state().learning.changes).toBe(0)
+  })
+
+  it('learns the level of the music, and lays the next music louder', async () => {
+    const song = path.join(dir, 'song-9.m4a')
+    writeFileSync(song, 'x')
+    const e = engine()
+    const music = () => layers().find(l => l.params.kind === 'Audio' && l.params.role === 'music')!
+    const gain = () => { const p = music().params; return p.kind === 'Audio' && p.gain_db.mode === 'Static' ? p.gain_db.value : NaN }
+    const levels: number[] = []
+    for (let i = 0; i < 4; i++) {
+      another()
+      await make(e, [...files, song])
+      levels.push(gain())
+      call('update_layer_params', { layer_id: music().id, patch: { kind: 'Audio', gain_db: gain() + 6 } })
+      e.save()
+    }
+    expect(levels[2]).toBe(levels[0])
+    expect(levels[3]!).toBeGreaterThan(levels[0]!)
+  })
+
+  it('learns a person in the first shot', async () => {
+    const people = [6, 7, 8].map(n => idOf(n + 1))
+    const plain = library()
+    const e = engine({ library: () => ({ ...plain, segments: (id: string) => plain.segments(id).map(s => ({ ...s, faces: people.includes(id) ? 1 : 0 })) }) as unknown as FootageLibrary })
+    await make(e)
+    const [first] = editor.getClips()
+    const track = rootTracks().find(t => t.layers.some(l => l.id === first!.id))!
+    const media_id = people.find(id => !editor.getClips().some(c => c.media_id === id)) ?? people[0]!
+    call('delete_layers', { layer_ids: [first!.id] })
+    call('add_layers', { layers: [{ track_id: track.id, t_start_us: 0, t_end_us: first!.t_end_us, content: { kind: 'video', media_id, src_in_us: 0, audio: 'none' } }] })
+    e.save()
+    expect(evidence()).toMatchObject([{ topic: 'opening_people', value: 1 }])
   })
 })

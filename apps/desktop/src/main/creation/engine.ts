@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
-  CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
+  CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, PathInput, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
   type CreationJobView, type CreationNote, type CreationStage, type CreationState, type CreationVersion,
 } from '../../shared/creation'
 import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter } from '../assistant/adapter'
@@ -10,17 +10,20 @@ import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
 import type { MediaItem, Project } from '../state/model'
 import { coverageOf, requirementsOf, type Requirement, type ShownPart } from './coverage'
+import { editsBetween, nearestTo } from './edit-diff'
 import { eventsOf } from './events'
 import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
 import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { musicStart } from './music'
-import { profileOf, type ProjectProfile } from './profile'
+import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type Edits, type SOURCE_WEIGHT } from './preferences'
+import { profileOf, typeOf, type ProjectProfile } from './profile'
+import type { AppliedStyle, StyleFacts } from './reference'
 import { levelChange, scoreOf, type PreviewFacts } from './review'
 import { makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
-import { MAX_ATTEMPTS, type CreationJob, type CreationStore, type JobBody, type VersionInfo } from './store'
+import { MAX_ATTEMPTS, type CreationJob, type CreationStore, type JobBody } from './store'
 import { blueprintOf, sectionsFor, type Role } from './story'
 
 const HASH = /^[0-9a-f]{64}$/
@@ -57,6 +60,8 @@ export interface EngineDeps {
   setCanvas: (patch: { width: number; height: number; fps: { num: number; den: number } }) => void
   importFile: (file: string) => Promise<string>
   measure: (item: MediaItem, signal: AbortSignal) => Promise<Signals>
+  /** Measures a video that the user likes. The file does not enter the project. */
+  measureReference: (file: string, signal: AbortSignal) => Promise<StyleFacts>
   captured: (file: string, image: boolean) => Promise<number | null>
   sound: (item: MediaItem) => Promise<Float32Array>
   /** Writes the timeline as a small video. */
@@ -98,6 +103,7 @@ export class CreationEngine {
   private active: { job: CreationJob; abort: AbortController; done: Promise<void> } | null = null
   private progress: { done: number; total: number } | null = null
   private closed = false
+  private readonly stop = new AbortController()
   private lastEdit: EditOutcome | null = null
 
   constructor(private readonly deps: EngineDeps) {}
@@ -126,7 +132,9 @@ export class CreationEngine {
       has_music: !!project && Object.values(project.media_pool).some(m => m.kind === 'Audio'),
       has_speech: clips.some(c => { const hash = project!.media_pool[c.media_id]?.file_hash_blake3; return !!hash && !!this.deps.library()?.notesOf(hash).speech.length }),
       shots: clips.map(c => ({ id: c.id, label: nameOf(project!.media_pool[c.media_id]), t_start_us: c.t_start_us, length_us: c.t_end_us - c.t_start_us, edited: !c.mine, locked: c.locked })),
-      learned: Object.values(store.taste()).some(v => v !== 0),
+      styled: this.latest(versions, current)?.info.options.style !== undefined,
+      styles: store.styles().map(({ id, name, facts }) => ({ id, name, shots: facts.shots, shot_us: facts.shot_us, opening_us: facts.opening_us })),
+      learning: { on: store.learning(), changes: store.evidence().length, facts: store.learning() ? learnedFrom(store.evidence(), Date.now()) : [] },
       unfinished: store.unfinished().filter(j => j.id !== job?.id && (j.project_id === null || j.project_id !== id)).map(j => this.view(j)),
     }
   }
@@ -150,15 +158,16 @@ export class CreationEngine {
     if (!files.length && !this.pictures(project).length) throw new CreationRefused('no_media')
     this.refuseLocked()
     this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing',
-      body: this.newBody({ paths: files, name: project.metadata.name, options: this.state().options, skipped: skippedFiles(unsupported) }) })
+      body: this.newBody({ paths: files, name: project.metadata.name, options: this.state().options, asked: this.askedNow(), skipped: skippedFiles(unsupported) }) })
     return this.state()
   }
 
-  refine(input: unknown): CreationState {
+  refine(input: unknown, by_user = true): CreationState {
     const change = RefineInput.parse(input)
     const project = this.needProject()
     this.refuseWhileBusy()
     if (!hasContent(project)) throw new CreationRefused('no_video')
+    if (change.kind === 'style' && change.id && !this.deps.store.styles().some(s => s.id === change.id)) throw new CreationRefused('no_style')
     if (change.kind !== 'opening' && change.kind !== 'replace' && change.kind !== 'captions') this.refuseLocked()
     const root = rootOf(project)
     const length = Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))) / 1e6
@@ -175,7 +184,8 @@ export class CreationEngine {
     if (change.kind === 'shape') options.shape = change.shape
     if (change.kind === 'music') options.music = change.on
     if (change.kind === 'captions') options.captions = change.on
-    this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: change }) })
+    if (change.kind === 'style') { delete options.style; if (change.id) options.style = { id: change.id, intensity: change.intensity } }
+    this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: change, asked: askedAfter(this.askedNow(), change, by_user, randomUUID()) }) })
     return this.state()
   }
 
@@ -183,7 +193,7 @@ export class CreationEngine {
   async changeFor(input: unknown, signal: AbortSignal): Promise<VideoChange> {
     signal.throwIfAborted()
     this.lastEdit = null
-    try { this.refine(input) } catch (e) { throw e instanceof CreationRefused ? new CreationRefused(FOR_THE_ASSISTANT[e.message] ?? e.message) : e }
+    try { this.refine(input, false) } catch (e) { throw e instanceof CreationRefused ? new CreationRefused(FOR_THE_ASSISTANT[e.message] ?? e.message) : e }
     const { job } = this.active!
     const stop = () => { void this.cancel(job.id) }
     signal.addEventListener('abort', stop, { once: true })
@@ -252,7 +262,7 @@ export class CreationEngine {
   save(name?: string): CreationState {
     const project = this.needProject()
     if (!hasContent(project)) throw new CreationRefused('no_video')
-    this.keep(project, 'yours', { name: name === undefined ? null : VersionNameInput.parse(name) })
+    this.learn(this.keep(project, 'yours', { name: name === undefined ? null : VersionNameInput.parse(name) }), 'save')
     this.changed()
     return this.state()
   }
@@ -278,33 +288,75 @@ export class CreationEngine {
   favourite(id: string, on: boolean): CreationState {
     const project = this.needProject().project_id
     this.deps.store.setFavourite(project, id, on === true)
-    if (on) this.learn(this.deps.store.versions(project).find(v => v.id === id)?.info)
+    if (on) this.learn(id, 'favourite')
+    else this.deps.store.dropFavourite(id)
     this.changed()
     return this.state()
   }
 
   /** An export says that the user likes this version. */
   exported(): void {
-    const { current, project_id } = this.state()
-    if (project_id && current) this.learn(this.deps.store.versions(project_id).find(v => v.id === current)?.info)
+    const project = this.deps.project()
+    if (!project || this.active || !this.deps.store.versions(project.project_id).length) return
+    this.saveYours(project)
+    const { current } = this.state()
+    if (current) this.learn(current, 'export')
+    this.changed()
   }
 
-  forgetTaste(): CreationState { this.deps.store.setTaste({ pace: 0, length: 0 }); this.changed(); return this.state() }
+  async addStyle(input: unknown): Promise<CreationState> {
+    const file = PathInput.parse(input)
+    const facts = await this.deps.measureReference(file, this.stop.signal)
+    if (this.closed) throw new Interrupted()
+    this.deps.store.addStyle({ id: randomUUID(), name: path.parse(file).name.trim().slice(0, 80) || 'Style', facts })
+    this.changed()
+    return this.state()
+  }
+  renameStyle(id: string, name: unknown): CreationState { this.deps.store.renameStyle(id, VersionNameInput.parse(name)); this.changed(); return this.state() }
+  /** The versions that used this style stay. The next cut is automatic. */
+  deleteStyle(id: string): CreationState { this.deps.store.deleteStyle(id); this.changed(); return this.state() }
+
+  setLearning(on: boolean): CreationState { this.deps.store.setLearning(on); this.changed(); return this.state() }
+  forgetLearned(): CreationState { this.deps.store.forgetEvidence(); this.changed(); return this.state() }
 
   close(): void {
     if (this.closed) return
     this.closed = true
+    this.stop.abort()
     this.active?.abort.abort()
     this.deps.store.close()
   }
 
   settled(): Promise<void> { return this.active?.done ?? Promise.resolve() }
 
-  private learn(info: VersionInfo | undefined): void {
-    if (!info || !info.options.pace) return
-    const taste = this.deps.store.taste()
-    const pace = taste.pace + 0.3 * (Math.sign(info.options.pace) - taste.pace)
-    this.deps.store.setTaste({ ...taste, pace: Math.round(pace * 100) / 100 })
+  private learn(id: string, source: keyof typeof SOURCE_WEIGHT): void {
+    const { store } = this.deps
+    if (!store.learning()) return
+    const versions = store.versions(this.needProject().project_id)
+    const version = versions.find(v => v.id === id)
+    if (version) store.addEvidence(evidenceOf(version, versions, source, Date.now()))
+  }
+
+  /** The changes of the user since the app version below them. */
+  private editsNow(project: Project): Edits | undefined {
+    const { store, editor } = this.deps
+    const after = { compositions: project.compositions, root_id: project.root_id }
+    const made = store.versions(project.project_id).filter(v => v.kind !== 'yours').map(v => ({ id: v.id, cutting: store.cutting(project.project_id, v.id)! }))
+    const base = nearestTo(after, made)
+    if (!base) return undefined
+    let moments: EditorialMoment[] | undefined
+    const changes = editsBetween(base.cutting, after, editor.getEdited(), (media_id, at_us) => {
+      if (!this.deps.library()) return null
+      moments ??= this.material().moments
+      const m = moments.find(o => o.media_id === media_id && (o.still || (at_us >= o.room.start_us && at_us <= o.room.end_us)))
+      return m ? { people: m.faces > 0, motion: m.scores.motion } : null
+    })
+    return { about: base.id, changes }
+  }
+
+  private styleFor({ style }: CreationOptions): AppliedStyle | null {
+    const saved = style && this.deps.store.styles().find(s => s.id === style.id)
+    return saved ? { facts: saved.facts, intensity: style.intensity } : null
   }
 
   private needProject(): Project {
@@ -340,8 +392,17 @@ export class CreationEngine {
   }
 
   private optionsNow(versions: ReturnType<CreationStore['versions']>, current: string | null): CreationOptions {
-    const from = versions.find(v => v.id === current) ?? versions.find(v => v.kind !== 'yours')
-    return CreationOptions.parse(from?.info.options ?? {})
+    const { style, ...options } = CreationOptions.parse(this.latest(versions, current)?.info.options ?? {})
+    return style && this.deps.store.styles().some(s => s.id === style.id) ? { ...options, style } : options
+  }
+  private latest(versions: ReturnType<CreationStore['versions']>, current: string | null) {
+    return versions.find(v => v.id === current) ?? versions.find(v => v.kind !== 'yours')
+  }
+  private askedNow(): Asked {
+    const project = this.needProject()
+    const versions = this.deps.store.versions(project.project_id)
+    const mark = timelineMark(project)
+    return this.latest(versions, versions.find(v => v.info.fingerprint === mark)?.id ?? null)?.info.asked ?? {}
   }
 
   private newBody(more: Partial<JobBody> & Pick<JobBody, 'paths' | 'name'>): JobBody {
@@ -557,8 +618,14 @@ export class CreationEngine {
     const filled = hasContent(project)
     const root = rootOf(project)
     const rates = this.pictures(project).flatMap(m => m.metadata.video?.fps_num && m.kind === 'Video' ? [m.metadata.video.fps_num / (m.metadata.video.fps_den ?? 1)] : [])
+    const usable = moments.filter(m => m.usable)
+    // The options of this project already hold its own changes, so its evidence would count two times.
+    const preferences = this.deps.store.learning() ? preferencesFor(this.deps.store.evidence().filter(e => e.project !== project.project_id), typeOf(usable).type, Date.now()) : undefined
+    if (preferences && !filled && !body.refine && !this.deps.store.versions(project.project_id).length) {
+      body.options = { ...body.options, captions: body.options.captions || preferences.captions, ...(preferences.shape && !body.options.shape ? { shape: preferences.shape } : {}) }
+    }
     const options = filled && !body.options.shape ? { ...body.options, shape: shapeOfCanvas(root.width, root.height)! } : body.options
-    const profile = profileOf({ moments, events, dated, rates, options, taste: this.deps.store.taste() })
+    const profile = profileOf({ moments, events, dated, rates, options, style: this.styleFor(options), ...(preferences ? { preferences } : {}) })
     if (filled) {
       profile.fps = root.fps
       if (profile.shape === shapeOfCanvas(root.width, root.height)) Object.assign(profile, { width: root.width, height: root.height })
@@ -650,7 +717,7 @@ export class CreationEngine {
       shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions), ...(s.start === undefined ? {} : { start_us }) })
     }
     return { width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
-      music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4, duck } }
+      music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4 + (profile.music_db ?? 0), duck } }
   }
 
   private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean): Promise<CutShot> {
@@ -860,19 +927,22 @@ export class CreationEngine {
     this.keep(project, 'yours', { name: null })
   }
 
-  private keep(project: Project, kind: CreationVersion['kind'], { id = randomUUID(), name, body }: { id?: string; name: string | null; body?: JobBody }): void {
+  private keep(project: Project, kind: CreationVersion['kind'], { id = randomUUID(), name, body }: { id?: string; name: string | null; body?: JobBody }): string {
     const root = rootOf(project)
     const notes: CreationNote[] = body?.notes ?? []
     const { current } = this.state()
     const options = body?.options ?? this.optionsNow(this.deps.store.versions(project.project_id), current)
     const story = body?.story ?? this.storyNow(project.project_id)
+    const edits = kind === 'yours' && this.deps.store.learning() ? this.editsNow(project) : undefined
     this.deps.store.addVersion({
       id, project_id: project.project_id, name, kind, cutting: { compositions: project.compositions, root_id: project.root_id },
       info: {
         length_us: Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))), width: root.width, height: root.height, clips: this.deps.editor.getClips().length,
         preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [], story, coverage: this.covers(story, this.deps.editor.getClips()),
+        asked: body ? body.asked ?? {} : this.askedNow(), ...(edits ? { edits } : {}),
       },
     })
+    return id
   }
 }
 

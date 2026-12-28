@@ -12,7 +12,7 @@ The job is saved before and after each stage. A job has one state: `running`, `p
 |---|---|
 | `engine.ts` | The jobs, the stages, the versions, the public commands |
 | `host.ts` | The connection to the app |
-| `store.ts` | `creation.db`: jobs, versions, measurements, recording dates, preferences |
+| `store.ts` | `creation.db`: jobs, versions, measurements, recording dates, styles, evidence |
 | `files.ts`, `capture.ts` | The files of a folder, the project name, the recording date |
 | `signals.ts` | Light, sharpness, change, camera movement and sound at eight points per second, from one pass of `ffmpeg` |
 | `moments.ts` | The best range in each segment, scores and faults with their reasons |
@@ -22,6 +22,9 @@ The job is saved before and after each stage. A job has one state: `running`, `p
 | `sequence.ts` | The search for the best order of shots, and the search for another shot in one place |
 | `frames.ts` | Whole-frame arithmetic, also for 23.976 and 29.97 |
 | `music.ts`, `captions.ts` | The start point in a song, and the words of a shot |
+| `reference.ts` | Measures a reference video, and gives its rhythm to the sections |
+| `edit-diff.ts` | What the user changed by hand since the version of the app |
+| `preferences.ts` | Evidence, its weight, and the preferences for each project type |
 | `review.ts` | The measurements of the finished preview, the sound level, the score |
 
 ## How the app chooses shots
