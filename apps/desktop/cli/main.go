@@ -65,7 +65,7 @@ func info(h host) int {
 	a := readAuth(userData)
 	missing := ""
 	if a == nil {
-		missing = " (missing — launch WeftCut once)"
+		missing = " (missing — launch Roughcut once)"
 	}
 	fmt.Printf("userData:  %s\n", userData)
 	fmt.Printf("auth file: %s%s\n", filepath.Join(userData, authFileName), missing)
@@ -82,7 +82,7 @@ func info(h host) int {
 		fmt.Println("running:   yes")
 		return 0
 	case outcome.mismatch != nil:
-		fmt.Printf("running:   yes, but it answered MCP protocol %s where this CLI asked for %s; open WeftCut once to refresh the CLI\n",
+		fmt.Printf("running:   yes, but it answered MCP protocol %s where this CLI asked for %s; open Roughcut once to refresh the CLI\n",
 			outcome.mismatch.answered, outcome.mismatch.asked)
 	default:
 		fmt.Println("running:   no")
@@ -96,12 +96,12 @@ func listTools(h host) int {
 	if outcome.session == nil {
 		switch a := readAuth(userData); {
 		case outcome.mismatch != nil:
-			fmt.Fprintf(os.Stderr, "WeftCut is running at %s, but it answered MCP protocol %s where this CLI asked for %s. Open WeftCut once to refresh the CLI.\n",
+			fmt.Fprintf(os.Stderr, "Roughcut is running at %s, but it answered MCP protocol %s where this CLI asked for %s. Open Roughcut once to refresh the CLI.\n",
 				outcome.mismatch.endpoint, outcome.mismatch.answered, outcome.mismatch.asked)
 		case a == nil:
-			fmt.Fprintf(os.Stderr, "WeftCut has never been launched on this machine (no mcp_auth.json under %s).\n", userData)
+			fmt.Fprintf(os.Stderr, "Roughcut has never been launched on this machine (no mcp_auth.json under %s).\n", userData)
 		default:
-			fmt.Fprintf(os.Stderr, "WeftCut is not running (nothing answering at %s). Launch the app and retry.\n", a.endpoint())
+			fmt.Fprintf(os.Stderr, "Roughcut is not running (nothing answering at %s). Launch the app and retry.\n", a.endpoint())
 		}
 		return 3
 	}
@@ -117,7 +117,7 @@ func listTools(h host) int {
 		}
 		response, err := session.call(ctx, fmt.Sprintf("%slist:%d", ownIDPrefix, page), methodToolsList, params)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "WeftCut stopped answering:", err)
+			fmt.Fprintln(os.Stderr, "Roughcut stopped answering:", err)
 			return 1
 		}
 		var listed struct {
@@ -137,7 +137,7 @@ func listTools(h host) int {
 			if listed.Error != nil {
 				message = listed.Error.Message
 			}
-			fmt.Fprintln(os.Stderr, "WeftCut refused tools/list:", message)
+			fmt.Fprintln(os.Stderr, "Roughcut refused tools/list:", message)
 			return 1
 		}
 		for _, tool := range listed.Result.Tools {

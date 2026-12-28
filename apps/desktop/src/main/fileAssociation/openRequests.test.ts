@@ -57,7 +57,7 @@ describe('open request inbox', () => {
 })
 
 describe('receiveOpenRequests', () => {
-  function setup(argv: string[] = ['/opt/WeftCut/weftcut']) {
+  function setup(argv: string[] = ['/opt/Roughcut/weftcut']) {
     const app = new EventEmitter()
     const inbox = createOpenRequestInbox()
     receiveOpenRequests(app as unknown as Pick<App, 'on'>, { argv, cwd: '/home/u', platform: 'linux' }, inbox)
@@ -65,7 +65,7 @@ describe('receiveOpenRequests', () => {
   }
 
   it('offers the launch\'s own target before any event arrives', () => {
-    const { inbox } = setup(['/opt/WeftCut/weftcut', '/home/u/Trip/project.wcpr'])
+    const { inbox } = setup(['/opt/Roughcut/weftcut', '/home/u/Trip/project.wcpr'])
     expect(inbox.take()).toBe('/home/u/Trip/project.wcpr')
   })
 
@@ -81,7 +81,7 @@ describe('receiveOpenRequests', () => {
     expect(inbox.take()).toBe('/home/u/Trip/trip.wcpk')
   })
 
-  it('offers nothing for an open-file of a type WeftCut does not own', () => {
+  it('offers nothing for an open-file of a type Roughcut does not own', () => {
     const { app, inbox } = setup()
     app.emit('open-file', { preventDefault: vi.fn() }, '/home/u/clip.mp4')
     expect(inbox.pending()).toBe(false)
@@ -89,18 +89,18 @@ describe('receiveOpenRequests', () => {
 
   it('offers the target a second launch hands over', () => {
     const { app, inbox } = setup()
-    app.emit('second-instance', {}, ['/opt/WeftCut/weftcut'], '/home/u', openHandoff('/home/u/Trip/project.wcpr'))
+    app.emit('second-instance', {}, ['/opt/Roughcut/weftcut'], '/home/u', openHandoff('/home/u/Trip/project.wcpr'))
     expect(inbox.take()).toBe('/home/u/Trip/project.wcpr')
   })
 
   it.each([
     ['no handoff', undefined],
     ['a relative path', { open: 'Trip/project.wcpr' }],
-    ['a type WeftCut does not own', { open: '/home/u/clip.mp4' }],
+    ['a type Roughcut does not own', { open: '/home/u/clip.mp4' }],
   ])('offers nothing for a second launch with %s', (_label, data) => {
     const { app, inbox } = setup()
     // The argv names a target, but only the handoff counts: Chromium has parsed the argv.
-    app.emit('second-instance', {}, ['/opt/WeftCut/weftcut', '/home/u/Trip/project.wcpr'], '/home/u', data)
+    app.emit('second-instance', {}, ['/opt/Roughcut/weftcut', '/home/u/Trip/project.wcpr'], '/home/u', data)
     expect(inbox.pending()).toBe(false)
   })
 })

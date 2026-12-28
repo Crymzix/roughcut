@@ -35,28 +35,28 @@ window.__ModuleLoader__.load({
     const ALLOW = 'clipboard-write; picture-in-picture'
 
     const en = {
-      tab: 'WeftCut',
-      guideTitle: 'WeftCut side preview',
+      tab: 'Roughcut',
+      guideTitle: 'Roughcut side preview',
       guideDescription: 'Timeline, player and live picture of the edit',
-      connectTitle: 'WeftCut side preview',
-      connectHint: 'The timeline, player and live picture of the edit, beside the chat. Starts WeftCut if it is closed.',
-      connectButton: 'Open WeftCut',
+      connectTitle: 'Roughcut side preview',
+      connectHint: 'The timeline, player and live picture of the edit, beside the chat. Starts Roughcut if it is closed.',
+      connectButton: 'Open Roughcut',
       connecting: 'Opening…',
       row: 'Side preview',
       open: 'Open',
-      frame: 'WeftCut side preview',
+      frame: 'Roughcut side preview',
     }
     const zh = {
-      tab: 'WeftCut',
-      guideTitle: 'WeftCut 侧边预览',
+      tab: 'Roughcut',
+      guideTitle: 'Roughcut 侧边预览',
       guideDescription: '剪辑的时间线、播放控制和实时画面',
-      connectTitle: 'WeftCut 侧边预览',
-      connectHint: '在对话旁边显示剪辑的时间线、播放控制和实时画面。WeftCut 没开时会先启动它。',
-      connectButton: '打开 WeftCut',
+      connectTitle: 'Roughcut 侧边预览',
+      connectHint: '在对话旁边显示剪辑的时间线、播放控制和实时画面。Roughcut 没开时会先启动它。',
+      connectButton: '打开 Roughcut',
       connecting: '正在打开…',
       row: '侧边预览',
       open: '打开',
-      frame: 'WeftCut 侧边预览',
+      frame: 'Roughcut 侧边预览',
     }
 
     /** The link in a successful result, or undefined. WeftCut answers

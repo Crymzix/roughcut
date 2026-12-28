@@ -226,7 +226,7 @@ test(`Motif pre-bake survives a cold app restart and captures only missing frame
 test('a quit after reading stored Motif frames leaves no failure for the next start @serial', async () => {
   test.skip(process.platform === 'win32', 'Windows reads Motif frames through the texture lane, not the reader utility')
   test.setTimeout(120_000)
-  const READER = 'WeftCut Motif reader'
+  const READER = 'Roughcut Motif reader'
   const userDataDir = tmpDir('weftcut-bake-quit-hold-user-')
   let running = await launchApp({ userDataDir, env: { WEFTCUT_MOTIF_CAPTURE: 'bitmap' } })
   try {

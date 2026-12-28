@@ -291,8 +291,8 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       expect((await callTool(client, 'add_marker')).error).toEqual({
         code: ErrorCode.InternalError,
         message:
-          `WeftCut is not running (nothing answering at http://127.0.0.1:${port}/mcp). ` +
-          'Call the launch_weftcut tool to start it, or ask the user to open WeftCut; ' +
+          `Roughcut is not running (nothing answering at http://127.0.0.1:${port}/mcp). ` +
+          'Call the launch_weftcut tool to start it, or ask the user to open Roughcut; ' +
           'the full tool catalog appears in this session automatically once the app is up.',
       })
     })
@@ -321,7 +321,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       mark = client.received.items.length
       await app.kill()
       const failed = await callTool(client, 'add_marker')
-      expect(failed.error?.message).toContain('WeftCut is not running')
+      expect(failed.error?.message).toContain('Roughcut is not running')
       await catalogChanged(client, mark)
       expect(await toolNames(client)).toEqual(SYNTHETIC)
     })
@@ -333,7 +333,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       const beside = open(target, profile(other.port))
       await beside.initialize()
       expect(textOf(await callTool(beside, 'weftcut_status')).split('\n')).toEqual([
-        'WeftCut is running (weftcut 0.0.1-other).',
+        'Roughcut is running (weftcut 0.0.1-other).',
         `Endpoint: http://127.0.0.1:${other.port}/mcp`,
         `This weftcut CLI is version ${target.stamp}, not the running app's 0.0.1-other.`,
         `Project: ${OPEN_PROJECT.name} (${OPEN_PROJECT.dir})`,
@@ -343,7 +343,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       const matching = open(target, profile(same.port))
       await matching.initialize()
       expect(textOf(await callTool(matching, 'weftcut_status')).split('\n')).toEqual([
-        `WeftCut is running (weftcut ${target.stamp}).`,
+        `Roughcut is running (weftcut ${target.stamp}).`,
         `Endpoint: http://127.0.0.1:${same.port}/mcp`,
         `Project: ${OPEN_PROJECT.name} (${OPEN_PROJECT.dir})`,
         'The full tool catalog is available in this session.',
@@ -430,21 +430,21 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       },
     )
 
-    it.skipIf(besideAnApp())('with no app recorded or beside it, says to install WeftCut or open it once', async () => {
+    it.skipIf(besideAnApp())('with no app recorded or beside it, says to install Roughcut or open it once', async () => {
       const client = open(target, profile(await unusedPort()))
       await client.initialize()
       const answer = await callTool(client, 'launch_weftcut')
       expect(answer.result.isError).toBe(true)
       expect(textOf(answer)).toBe(
-        'This weftcut CLI does not know where WeftCut is installed. ' +
-          'Ask the user to install WeftCut (https://weftcut.com) or, if it is installed, to open it once.',
+        'This weftcut CLI does not know where Roughcut is installed. ' +
+          'Ask the user to install Roughcut or, if it is installed, to open it once.',
       )
     })
 
     // The profile outlives an uninstall: its record still names the app.
     it('with the recorded app gone, says it is not installed there, at once', async () => {
       const userData = profile(await unusedPort())
-      const gone = path.join(userData, process.platform === 'win32' ? 'WeftCut.exe' : 'WeftCut')
+      const gone = path.join(userData, process.platform === 'win32' ? 'Roughcut.exe' : 'Roughcut')
       installCli({
         source: path.join(userData, 'no-binary'),
         userDataDir: userData,
@@ -456,8 +456,8 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       const answer = await callTool(client, 'launch_weftcut')
       expect(answer.result.isError).toBe(true)
       expect(textOf(answer)).toBe(
-        `WeftCut is not installed at ${gone} any more. ` +
-          'Ask the user to install WeftCut (https://weftcut.com) or, if they moved it, to open it once from its new place.',
+        `Roughcut is not installed at ${gone} any more. ` +
+          'Ask the user to install Roughcut or, if they moved it, to open it once from its new place.',
       )
     })
 
@@ -494,7 +494,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       const answer = await callTool(client, 'slow')
       expect(answer.result.isError).toBe(true)
       const message = textOf(answer)
-      expect(message).toContain('WeftCut is running')
+      expect(message).toContain('Roughcut is running')
       expect(message).toContain('slow is still working inside the app')
       expect(message).toContain(`${SHORT_IDLE_MS} ms of no progress`)
       expect(message).toContain('joins the in-flight job')
@@ -599,7 +599,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       })
       const answer = await slow.answer()
       expect(answer.error?.code).toBe(ErrorCode.InternalError)
-      expect(answer.error?.message).toContain(`WeftCut is not running (nothing answering at http://127.0.0.1:${app.port}/mcp)`)
+      expect(answer.error?.message).toContain(`Roughcut is not running (nothing answering at http://127.0.0.1:${app.port}/mcp)`)
       await catalogChanged(client, mark)
     })
 
@@ -623,7 +623,7 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       for (const call of calls) {
         const answer = await call.answer()
         expect(answer.error?.code).toBe(ErrorCode.InternalError)
-        expect(answer.error?.message).toContain(`WeftCut is not running (nothing answering at http://127.0.0.1:${app.port}/mcp)`)
+        expect(answer.error?.message).toContain(`Roughcut is not running (nothing answering at http://127.0.0.1:${app.port}/mcp)`)
       }
       await catalogChanged(client, mark)
     })
@@ -708,20 +708,20 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       await client.initialize()
       expect(await toolNames(client)).toEqual(SYNTHETIC)
       const said =
-        `WeftCut is running at http://127.0.0.1:${foreign.port}/mcp, but it answered MCP protocol 1999-01-01 ` +
+        `Roughcut is running at http://127.0.0.1:${foreign.port}/mcp, but it answered MCP protocol 1999-01-01 ` +
         `where this session uses ${LATEST_PROTOCOL_VERSION}: the app and this weftcut CLI come from different versions. ` +
-        'Ask the user to open WeftCut once so it refreshes the CLI, then restart this MCP server.'
+        'Ask the user to open Roughcut once so it refreshes the CLI, then restart this MCP server.'
       expect(textOf(await callTool(client, 'weftcut_status'))).toBe(said)
       // A request that needs the app says the same, not that the app is not running.
       expect((await callTool(client, 'add_marker')).error).toEqual({ code: ErrorCode.InternalError, message: said })
       const info = await run(target, ['info'], shimEnv(userData))
       expect(info.status).toBe(3)
       expect(info.stdout).toMatch(
-        new RegExp(`^running:   yes, but it answered MCP protocol 1999-01-01 where this CLI asked for ${LATEST_PROTOCOL_VERSION}; open WeftCut once to refresh the CLI$`, 'm'),
+        new RegExp(`^running:   yes, but it answered MCP protocol 1999-01-01 where this CLI asked for ${LATEST_PROTOCOL_VERSION}; open Roughcut once to refresh the CLI$`, 'm'),
       )
       const listed = await run(target, ['list-tools'], shimEnv(userData))
       expect(listed.status).toBe(3)
-      expect(listed.stderr).toContain('Open WeftCut once to refresh the CLI.')
+      expect(listed.stderr).toContain('Open Roughcut once to refresh the CLI.')
     })
 
     it('is ended with a DELETE when the client closes stdin, and the process exits 0', async () => {
@@ -840,14 +840,14 @@ describe('weftcut mcp over real stdio + HTTP', () => {
       expect(info.stdout).toMatch(/^running:\s+no$/m)
       const listed = await run(target, ['list-tools'], env)
       expect(listed.status).toBe(3)
-      expect(listed.stderr).toContain(`WeftCut is not running (nothing answering at http://127.0.0.1:${port}/mcp)`)
+      expect(listed.stderr).toContain(`Roughcut is not running (nothing answering at http://127.0.0.1:${port}/mcp)`)
     })
 
     it('info and list-tools exit 3 on a machine where the app never ran', async () => {
       const env = shimEnv(profile(null))
       const info = await run(target, ['info'], env)
       expect(info.status).toBe(3)
-      expect(info.stdout).toContain('launch WeftCut once')
+      expect(info.stdout).toContain('launch Roughcut once')
       const listed = await run(target, ['list-tools'], env)
       expect(listed.status).toBe(3)
       expect(listed.stderr).toContain('never been launched')

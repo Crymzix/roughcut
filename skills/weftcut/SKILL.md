@@ -1,11 +1,11 @@
 ---
 name: weftcut
-description: Drive the WeftCut video editor over its MCP tools. Use BEFORE calling any weftcut MCP tool, and whenever the weftcut MCP server is connected and the user wants a video or clip edited — cut, trim, tighten, remove pauses, add captions, titles, lower thirds or callouts, cut a social version — even if they do not name WeftCut; also to author or update a Motif (animated overlay), and when the user asks how to do something in WeftCut themselves or where a control is.
+description: Drive the Roughcut video editor over its MCP tools. Use BEFORE calling any weftcut MCP tool, and whenever the weftcut MCP server is connected and the user wants a video or clip edited — cut, trim, tighten, remove pauses, add captions, titles, lower thirds or callouts, cut a social version — even if they do not name Roughcut; also to author or update a Motif (animated overlay), and when the user asks how to do something in Roughcut themselves or where a control is.
 ---
 
-# Driving WeftCut
+# Driving Roughcut
 
-WeftCut is a desktop video editor; you operate it over MCP while the user
+Roughcut is a desktop video editor; you operate it over MCP while the user
 watches the same project live in the app. Every mutation you commit lands in
 their undo history and on their screen. Each tool's own description carries its
 contract, and each refusal names its cause and options — this skill covers only
@@ -19,7 +19,7 @@ the server's version: if it differs from this skill's `metadata.version`, this
 copy is stale, so read `skill://weftcut/SKILL.md` (always the running version)
 instead, and replace this copy with the app's (Settings > Agent).
 
-WeftCut is a desktop video editor; the user watches the same project live, and every edit you commit lands in their undo history. A video the user asks you to edit is the project open in WeftCut, named or not. When they ask how to do something themselves ("how do I…", "where is…"), show them in the app with `show_walkthrough` (skill `ui/README.md` first), not by describing tools.
+Roughcut is a desktop video editor; the user watches the same project live, and every edit you commit lands in their undo history. A video the user asks you to edit is the project open in Roughcut, named or not. When they ask how to do something themselves ("how do I…", "where is…"), show them in the app with `show_walkthrough` (skill `ui/README.md` first), not by describing tools.
 1. Read `project://tracks` (or `read_project` view "tracks") before your first edit; ids come from reads, never memory.
 2. Every mutator answers with the committed record (minted ids, the span as it landed, `adjusted` for a grid snap); verify from it before reporting.
 3. A refusal (isError) names the cause and the fix: act on it, never retry the call verbatim.
@@ -177,10 +177,10 @@ changed, or what you need to know. Leave the user's tacks for them to resolve;
 The user may write while you are idle or busy, and nothing reaches you unless
 your host tells you. If your host runs a command on a hook (when a turn
 starts or ends), or tells you when a background command finishes, it can run
-WeftCut's inbox command, which says when the user wrote something for this
+Roughcut's inbox command, which says when the user wrote something for this
 session. Set it up only when the user asks, or agrees after you offer.
 
-The command is the binary your MCP config runs for WeftCut. Use the full
+The command is the binary your MCP config runs for Roughcut. Use the full
 path the config names, not the bare name:
 
 ```
@@ -205,7 +205,7 @@ weftcut inbox test
   listener; give each session its own.
 - The nudge never carries a message: read the tacks. Each message is
   announced once, so a hook that blocks the end of a turn does not loop. A
-  user-level hook also runs in sessions that never touched WeftCut, where the
+  user-level hook also runs in sessions that never touched Roughcut, where the
   command gives the `--none-*` outcome: keep that outcome silent.
 
 Write the hook into your host's user-level configuration, never into the
@@ -237,13 +237,13 @@ prop; moving footage stays a video layer.
    more with non-default props. Fix invalid sources before placing it.
 3. Place it with `add_layers`. **Saving a Motif to the library waits for the
    user's approval in the app**: `install_motif` only proposes, and no project
-   changes. Tell the user to approve it in WeftCut's Motifs panel and stop; do
+   changes. Tell the user to approve it in Roughcut's Motifs panel and stop; do
    not poll and do not report it saved. `list_motifs` shows the outcome and any
    note.
 4. `export_motif` and `delete_motif` (removes it from the project) only when
    the user asks.
 5. A Motif that came with a project renders nothing until the user trusts the
-   project in WeftCut (the trust dialog, or File > Trust this project…);
+   project in Roughcut (the trust dialog, or File > Trust this project…);
    `project://session` lists such Motifs under `motifs.untrusted`, and
    `read_motif` inspects one without running it. Never ask the user to bypass
    trust.

@@ -16,7 +16,7 @@ describe('desktopExecArgument', () => {
   // `\`, the string rule then doubles every `\`, and `%` is doubled as a
   // literal rather than a field code.
   it.each([
-    ['a space, kept inside the quotes', '/home/u/My Apps/WeftCut.AppImage', '"/home/u/My Apps/WeftCut.AppImage"'],
+    ['a space, kept inside the quotes', '/home/u/My Apps/Roughcut.AppImage', '"/home/u/My Apps/Roughcut.AppImage"'],
     ['a dollar sign', '/home/u/a$b.AppImage', '"/home/u/a\\\\$b.AppImage"'],
     ['a double quote', '/home/u/a"b.AppImage', '"/home/u/a\\\\"b.AppImage"'],
     ['a backtick', '/home/u/a`b.AppImage', '"/home/u/a\\\\`b.AppImage"'],
@@ -32,23 +32,23 @@ describe('desktopEntry', () => {
   const lines = (text: string) => text.split('\n')
 
   it('runs the AppImage with the opened files as URLs', () => {
-    const appImage = '/home/u/My Apps/WeftCut.AppImage'
+    const appImage = '/home/u/My Apps/Roughcut.AppImage'
     expect(lines(desktopEntry(appImage, null))).toContain(`Exec=${desktopExecArgument(appImage)} %U`)
   })
 
   it('lists every owned MIME type, each closed by a semicolon', () => {
     const expected = `MimeType=${OWNED_FILE_TYPES.map((type) => `${type.mime};`).join('')}`
-    expect(lines(desktopEntry('/home/u/WeftCut.AppImage', null))).toContain(expected)
+    expect(lines(desktopEntry('/home/u/Roughcut.AppImage', null))).toContain(expected)
   })
 
   it('is a handler, hidden from the application menu', () => {
-    expect(lines(desktopEntry('/home/u/WeftCut.AppImage', null))).toContain('NoDisplay=true')
+    expect(lines(desktopEntry('/home/u/Roughcut.AppImage', null))).toContain('NoDisplay=true')
   })
 
   it('names an icon only when one is given', () => {
-    expect(lines(desktopEntry('/home/u/WeftCut.AppImage', null)).some((line) => line.startsWith('Icon='))).toBe(false)
-    expect(lines(desktopEntry('/home/u/WeftCut.AppImage', '/home/u/.config/WeftCut/appimage-icon.png')))
-      .toContain('Icon=/home/u/.config/WeftCut/appimage-icon.png')
+    expect(lines(desktopEntry('/home/u/Roughcut.AppImage', null)).some((line) => line.startsWith('Icon='))).toBe(false)
+    expect(lines(desktopEntry('/home/u/Roughcut.AppImage', '/home/u/.config/Roughcut/appimage-icon.png')))
+      .toContain('Icon=/home/u/.config/Roughcut/appimage-icon.png')
   })
 })
 
@@ -108,7 +108,7 @@ describe('registerAppImageFileTypes', () => {
     return { io, files, writes, runs, reset }
   }
 
-  const target = (appImage = '/home/u/Apps/WeftCut.AppImage') => ({ appImage, dataHome: DATA_HOME, icon: null })
+  const target = (appImage = '/home/u/Apps/Roughcut.AppImage') => ({ appImage, dataHome: DATA_HOME, icon: null })
 
   it('publishes the AppImage entry before Electron identifies itself to the portal on first launch', async () => {
     const { io, files } = memoryIo()
@@ -129,7 +129,7 @@ describe('registerAppImageFileTypes', () => {
       getPath: () => '/home/u',
       setDesktopName: name => { names.push(name) },
     }, {}, io)).toBeNull()
-    expect(names).toEqual(['WeftCut.desktop'])
+    expect(names).toEqual(['Roughcut.desktop'])
     expect(writes).toEqual([])
   })
 
@@ -137,7 +137,7 @@ describe('registerAppImageFileTypes', () => {
     const { io, files, writes, runs } = memoryIo()
     expect(await registerAppImageFileTypes(target(), io)).toBe(true)
     expect(writes).toHaveLength(2)
-    expect(files.get(DESKTOP_FILE)).toBe(desktopEntry('/home/u/Apps/WeftCut.AppImage', null))
+    expect(files.get(DESKTOP_FILE)).toBe(desktopEntry('/home/u/Apps/Roughcut.AppImage', null))
     const packages = writes.filter((file) => file.startsWith(`${DATA_HOME}/mime/packages/`))
     expect(packages).toHaveLength(1)
     expect(files.get(packages[0])).toBe(mimePackage())
@@ -158,9 +158,9 @@ describe('registerAppImageFileTypes', () => {
     const { io, files, writes, runs, reset } = memoryIo()
     await registerAppImageFileTypes(target(), io)
     reset()
-    expect(await registerAppImageFileTypes(target('/home/u/Downloads/WeftCut.AppImage'), io)).toBe(true)
+    expect(await registerAppImageFileTypes(target('/home/u/Downloads/Roughcut.AppImage'), io)).toBe(true)
     expect(writes).toEqual([DESKTOP_FILE])
-    expect(files.get(DESKTOP_FILE)).toBe(desktopEntry('/home/u/Downloads/WeftCut.AppImage', null))
+    expect(files.get(DESKTOP_FILE)).toBe(desktopEntry('/home/u/Downloads/Roughcut.AppImage', null))
     expect(runs).toEqual([DESKTOP_DATABASE])
   })
 

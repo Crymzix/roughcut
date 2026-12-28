@@ -42,10 +42,10 @@ const manifestOf = (binary = cliPath) => JSON.parse(claudeExtensionFiles({ cliPa
 
 describe('claudeExtensionPath', () => {
   it('is weftcut.mcpb in the claude-desktop folder beside the binary\'s cli folder, in either separator', () => {
-    expect(claudeExtensionPath('/home/u/.config/WeftCut/cli/weftcut'))
-      .toBe('/home/u/.config/WeftCut/claude-desktop/weftcut.mcpb')
-    expect(claudeExtensionPath('C:\\Users\\u\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe'))
-      .toBe('C:\\Users\\u\\AppData\\Roaming\\WeftCut\\claude-desktop\\weftcut.mcpb')
+    expect(claudeExtensionPath('/home/u/.config/Roughcut/cli/weftcut'))
+      .toBe('/home/u/.config/Roughcut/claude-desktop/weftcut.mcpb')
+    expect(claudeExtensionPath('C:\\Users\\u\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe'))
+      .toBe('C:\\Users\\u\\AppData\\Roaming\\Roughcut\\claude-desktop\\weftcut.mcpb')
   })
 })
 
@@ -62,12 +62,12 @@ describe('the manifest', () => {
     // offering an update to it.
     const m = manifestOf()
     expect(m.name).toBe('weftcut')
-    expect(m.author.name).toBe('WeftCut')
-    expect(CLAUDE_EXTENSION_AUTHOR).toBe('WeftCut')
+    expect(m.author.name).toBe('Roughcut')
+    expect(CLAUDE_EXTENSION_AUTHOR).toBe('Roughcut')
   })
 
   it('runs this profile\'s binary with mcp, and sets no environment', () => {
-    for (const binary of [cliPath, 'C:\\Users\\u\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe']) {
+    for (const binary of [cliPath, 'C:\\Users\\u\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe']) {
       const { server } = manifestOf(binary)
       expect(server.type).toBe('binary')
       expect(server.mcp_config).toEqual({ command: stdioEntry(binary).command, args: [...stdioEntry(binary).args] })

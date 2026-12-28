@@ -14,7 +14,7 @@ afterEach(() => {
   for (const d of tmps.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-const LAUNCH: LaunchRecord = { exec: '/opt/WeftCut/weftcut', args: [], version: '1.2.3' }
+const LAUNCH: LaunchRecord = { exec: '/opt/Roughcut/weftcut', args: [], version: '1.2.3' }
 
 /// A shipped binary holding `bytes`, and a profile to install it into.
 function fixture(platform: NodeJS.Platform, bytes = 'binary v1') {
@@ -72,7 +72,7 @@ describe.each(['linux', 'darwin', 'win32'] as const)('installCli on %s', (platfo
   it('writes the launch record whole, replacing the one before it', () => {
     const { opts, cli } = fixture(platform)
     installCli(opts)
-    const next: LaunchRecord = { exec: '/Applications/WeftCut.app/Contents/MacOS/WeftCut', args: ['--user-data-dir=/home/u/p'], version: '1.2.4', bundle: '/Applications/WeftCut.app' }
+    const next: LaunchRecord = { exec: '/Applications/Roughcut.app/Contents/MacOS/Roughcut', args: ['--user-data-dir=/home/u/p'], version: '1.2.4', bundle: '/Applications/Roughcut.app' }
     installCli({ ...opts, launch: next })
     expect(JSON.parse(fs.readFileSync(path.join(cli, 'launch.json'), 'utf8'))).toEqual(next)
   })
@@ -98,23 +98,23 @@ describe('installCli', () => {
 
 describe('launchRecord', () => {
   const base = {
-    execPath: '/opt/WeftCut/weftcut',
+    execPath: '/opt/Roughcut/weftcut',
     appImage: undefined,
     platform: 'linux' as NodeJS.Platform,
     isPackaged: true,
-    appPath: '/opt/WeftCut/resources/app.asar',
-    userDataDir: '/home/u/.config/WeftCut',
+    appPath: '/opt/Roughcut/resources/app.asar',
+    userDataDir: '/home/u/.config/Roughcut',
     userDataSwitch: false,
     version: '1.2.3',
   }
 
   it('a packaged app on its default profile starts again with no arguments', () => {
-    expect(launchRecord(base)).toEqual({ exec: '/opt/WeftCut/weftcut', args: [], version: '1.2.3' })
+    expect(launchRecord(base)).toEqual({ exec: '/opt/Roughcut/weftcut', args: [], version: '1.2.3' })
   })
 
   it('names the AppImage file, not the executable inside its mount', () => {
-    const record = launchRecord({ ...base, execPath: '/tmp/.mount_WeftCuAbCdEf/weftcut', appImage: '/home/u/Apps/WeftCut.AppImage' })
-    expect(record.exec).toBe('/home/u/Apps/WeftCut.AppImage')
+    const record = launchRecord({ ...base, execPath: '/tmp/.mount_WeftCuAbCdEf/weftcut', appImage: '/home/u/Apps/Roughcut.AppImage' })
+    expect(record.exec).toBe('/home/u/Apps/Roughcut.AppImage')
   })
 
   it('carries --user-data-dir only when the app was started with it', () => {
@@ -138,8 +138,8 @@ describe('launchRecord', () => {
   })
 
   it('a packaged macOS app records its bundle; an unpackaged one and other platforms record none', () => {
-    const mac = { ...base, platform: 'darwin' as NodeJS.Platform, execPath: '/Applications/WeftCut.app/Contents/MacOS/WeftCut' }
-    expect(launchRecord(mac).bundle).toBe('/Applications/WeftCut.app')
+    const mac = { ...base, platform: 'darwin' as NodeJS.Platform, execPath: '/Applications/Roughcut.app/Contents/MacOS/Roughcut' }
+    expect(launchRecord(mac).bundle).toBe('/Applications/Roughcut.app')
     const dev = { ...mac, isPackaged: false, execPath: '/Users/u/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron' }
     expect('bundle' in launchRecord(dev)).toBe(false)
     expect('bundle' in launchRecord(base)).toBe(false)

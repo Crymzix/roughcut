@@ -70,7 +70,7 @@ export function desktopEntry(appImage: string, icon: string | null, types: reado
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=WeftCut',
+    'Name=Roughcut',
     `Exec=${desktopExecArgument(appImage)} %U`,
     ...(icon === null ? [] : [`Icon=${desktopString(icon)}`]),
     `MimeType=${types.map((type) => `${type.mime};`).join('')}`,
@@ -128,7 +128,7 @@ export function configureLinuxDesktop(
 ): Promise<boolean> | null {
   const appImage = env.APPIMAGE
   if (!appImage || !path.posix.isAbsolute(appImage)) {
-    app.setDesktopName('WeftCut.desktop')
+    app.setDesktopName('Roughcut.desktop')
     return null
   }
   const refresh = registerAppImageFileTypes({

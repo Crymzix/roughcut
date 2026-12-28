@@ -49,7 +49,7 @@ export const PROJECT_MACHINE_LOCAL: readonly string[] = [
 
 /** The `.gitignore` a project gets when it has none. */
 export const DEFAULT_GITIGNORE =
-  `# This machine's files: WeftCut rebuilds or keeps them for this machine alone.\n${PROJECT_MACHINE_LOCAL.join('\n')}\n`
+  `# This machine's files: Roughcut rebuilds or keeps them for this machine alone.\n${PROJECT_MACHINE_LOCAL.join('\n')}\n`
 
 /** Writes `DEFAULT_GITIGNORE` into the project folder `dir` when it holds no
  *  `.gitignore`; one already there is the user's and stays. */

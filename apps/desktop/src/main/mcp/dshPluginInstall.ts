@@ -35,7 +35,7 @@ function manifest(version: string): string {
   const pkg = {
     name: DSH_PLUGIN_NAME,
     version,
-    description: "WeftCut's MCP server and side preview for DeepSeek Harness, written by WeftCut into its profile.",
+    description: "Roughcut's MCP server and side preview for DeepSeek Harness, written by Roughcut into its profile.",
     type: 'module',
     license: 'MIT',
     homepage: 'https://weftcut.com',

@@ -35,7 +35,7 @@ function makeFootage(dir: string): string[] {
 
 async function agent(page: Page) {
   const info = await page.evaluate(() => window.api.mcp.getInfo()) as McpInfoView
-  const client = new Client({ name: 'travel-library', version: '1' }, { capabilities: {} })
+  const client = new Client({ name: 'roughcut-library', version: '1' }, { capabilities: {} })
   await client.connect(new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${info.bearer_token}` } } }))
   return {
     client,
@@ -51,10 +51,10 @@ const status = (page: Page) => invokeCmd<LibraryStatus>(page, 'library_status')
 
 test('footage analysis survives a crash, answers searches, places a moment, and serves a second project', async () => {
   test.setTimeout(180_000)
-  const sources = makeFootage(tmpDir('travel-library-src-'))
+  const sources = makeFootage(tmpDir('roughcut-library-src-'))
   const before = sources.map(digest)
-  const userDataDir = tmpDir('travel-library-profile-')
-  const projects = tmpDir('travel-library-projects-')
+  const userDataDir = tmpDir('roughcut-library-profile-')
+  const projects = tmpDir('roughcut-library-projects-')
   let app: ElectronApplication, page: Page
   ;({ app, page } = await launchApp({ userDataDir }))
   try {
@@ -94,9 +94,9 @@ test('footage analysis survives a crash, answers searches, places a moment, and 
     const moments = page.getByTestId('library-moment')
     await expect(moments).toHaveCount(3)
     await expect(moments.locator('img')).toHaveCount(3)
-    if (process.env.TRAVEL_SHOTS_DIR) {
-      mkdirSync(process.env.TRAVEL_SHOTS_DIR, { recursive: true })
-      await page.screenshot({ path: path.join(process.env.TRAVEL_SHOTS_DIR, 'library.png') })
+    if (process.env.ROUGHCUT_SHOTS_DIR) {
+      mkdirSync(process.env.ROUGHCUT_SHOTS_DIR, { recursive: true })
+      await page.screenshot({ path: path.join(process.env.ROUGHCUT_SHOTS_DIR, 'library.png') })
     }
     const similar = page.getByRole('checkbox', { name: 'Hide similar shots' })
     await similar.check()

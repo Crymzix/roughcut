@@ -24,5 +24,5 @@ The same clips, `library_analyze` until the queue is empty. Each clip is one seg
 Run it in `apps/desktop`:
 
 ```bash
-TRAVEL_BENCH=10,50 npx playwright test --project=parallel --workers=1 travel-bench
+ROUGHCUT_BENCH=10,50 npx playwright test --project=parallel --workers=1 roughcut-bench
 ```

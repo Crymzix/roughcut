@@ -91,11 +91,11 @@ func openExit(exited *func(error, string)) func(launchCmd, func(error, string)) 
 }
 
 func TestLaunchOfAMissingAppSaysItIsNotInstalled(t *testing.T) {
-	bundle := "/Applications/WeftCut.app"
+	bundle := "/Applications/Roughcut.app"
 
 	t.Run("macOS: open -b found no app", func(t *testing.T) {
 		var exited func(error, string)
-		f := newLaunchFixture(t, machine("darwin", nil, "", nil, nil), appTarget{exec: bundle + "/Contents/MacOS/WeftCut", bundle: bundle}, openExit(&exited))
+		f := newLaunchFixture(t, machine("darwin", nil, "", nil, nil), appTarget{exec: bundle + "/Contents/MacOS/Roughcut", bundle: bundle}, openExit(&exited))
 		exited(errors.New("exit status 1"), "LSCopyApplicationURLsForBundleIdentifier() failed")
 		f.s.handle(<-f.s.events)
 		if text, isError, _ := f.answer(t); text != appMissingText(bundle) || !isError {
@@ -104,7 +104,7 @@ func TestLaunchOfAMissingAppSaysItIsNotInstalled(t *testing.T) {
 	})
 
 	t.Run("elsewhere: nothing at the recorded path", func(t *testing.T) {
-		gone := "/opt/WeftCut/weftcut"
+		gone := "/opt/Roughcut/weftcut"
 		f := newLaunchFixture(t, machine("linux", nil, "", nil, nil), appTarget{exec: gone}, func(launchCmd, func(error, string)) error {
 			return &fs.PathError{Op: "fork/exec", Path: gone, Err: fs.ErrNotExist}
 		})
@@ -115,11 +115,11 @@ func TestLaunchOfAMissingAppSaysItIsNotInstalled(t *testing.T) {
 }
 
 func TestLaunchThatFailsForAnotherReasonSaysWhy(t *testing.T) {
-	bundle := "/Applications/WeftCut.app"
+	bundle := "/Applications/Roughcut.app"
 
 	t.Run("macOS: open -a on a bundle that is there", func(t *testing.T) {
 		var exited func(error, string)
-		f := newLaunchFixture(t, machine("darwin", nil, "", nil, []string{bundle}), appTarget{exec: bundle + "/Contents/MacOS/WeftCut", bundle: bundle}, openExit(&exited))
+		f := newLaunchFixture(t, machine("darwin", nil, "", nil, []string{bundle}), appTarget{exec: bundle + "/Contents/MacOS/Roughcut", bundle: bundle}, openExit(&exited))
 		exited(errors.New("exit status 1"), "The application cannot be opened")
 		f.s.handle(<-f.s.events)
 		want := launchFailedText(bundle, errors.New("The application cannot be opened"))
@@ -129,7 +129,7 @@ func TestLaunchThatFailsForAnotherReasonSaysWhy(t *testing.T) {
 	})
 
 	t.Run("elsewhere: a start refused", func(t *testing.T) {
-		exe := "/opt/WeftCut/weftcut"
+		exe := "/opt/Roughcut/weftcut"
 		refused := &fs.PathError{Op: "fork/exec", Path: exe, Err: fs.ErrPermission}
 		f := newLaunchFixture(t, machine("linux", nil, "", nil, nil), appTarget{exec: exe}, func(launchCmd, func(error, string)) error { return refused })
 		if text, _, _ := f.answer(t); text != launchFailedText(exe, refused) {
@@ -141,9 +141,9 @@ func TestLaunchThatFailsForAnotherReasonSaysWhy(t *testing.T) {
 // `open` exiting cleanly means LaunchServices took the bundle: the endpoint is
 // still to come. A failure reported for an earlier launch is not this one's.
 func TestLaunchWaitOutlivesACleanOpenAndAnEarlierLaunchsExit(t *testing.T) {
-	bundle := "/Applications/WeftCut.app"
+	bundle := "/Applications/Roughcut.app"
 	var exited func(error, string)
-	f := newLaunchFixture(t, machine("darwin", nil, "", nil, nil), appTarget{exec: bundle + "/Contents/MacOS/WeftCut", bundle: bundle}, openExit(&exited))
+	f := newLaunchFixture(t, machine("darwin", nil, "", nil, nil), appTarget{exec: bundle + "/Contents/MacOS/Roughcut", bundle: bundle}, openExit(&exited))
 	exited(nil, "")
 	f.s.handle(<-f.s.events)
 	f.s.handle(evOpenExited{seq: f.s.launching.seq - 1, err: errors.New("exit status 1")})

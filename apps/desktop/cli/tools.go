@@ -91,17 +91,17 @@ type syntheticTool struct {
 var syntheticTools = []syntheticTool{
 	{toolStatus, concat(
 		`{"name":"weftcut_status","description":`, quote(
-			"Report whether the WeftCut desktop app is currently running and reachable, and which "+
+			"Report whether the Roughcut desktop app is currently running and reachable, and which "+
 				"project it has open. Returns the endpoint state and what to do next when it is not running. "+
-				"Costs nothing; call this first when WeftCut tools appear to be missing or failing."),
+				"Costs nothing; call this first when Roughcut tools appear to be missing or failing."),
 		`,"inputSchema":{"type":"object","properties":{},"additionalProperties":false}`,
 		`,"annotations":{"readOnlyHint":true,"openWorldHint":false}}`,
 	)},
 	// Starts a process on this machine; a second call while it runs reports that.
 	{toolLaunch, concat(
 		`{"name":"launch_weftcut","description":`, quote(
-			"Launch the WeftCut desktop app (opens its GUI window on the user’s machine) and "+
-				"wait until its MCP endpoint is reachable. On success the full WeftCut tool catalog "+
+			"Launch the Roughcut desktop app (opens its GUI window on the user’s machine) and "+
+				"wait until its MCP endpoint is reachable. On success the full Roughcut tool catalog "+
 				"becomes available in this session automatically (tools/list_changed). Safe to call "+
 				"when already running — reports that instead of launching twice. Use after "+
 				"weftcut_status says the app is not running."),
@@ -127,9 +127,9 @@ type mismatch struct {
 
 func (m mismatch) text() string {
 	return fmt.Sprintf(
-		"WeftCut is running at %s, but it answered MCP protocol %s where this session uses %s: "+
+		"Roughcut is running at %s, but it answered MCP protocol %s where this session uses %s: "+
 			"the app and this weftcut CLI come from different versions. "+
-			"Ask the user to open WeftCut once so it refreshes the CLI, then restart this MCP server.",
+			"Ask the user to open Roughcut once so it refreshes the CLI, then restart this MCP server.",
 		m.endpoint, m.answered, m.asked)
 }
 
@@ -147,11 +147,11 @@ func (d downState) errorText() string {
 	case d.mismatch != nil:
 		return d.mismatch.text()
 	case d.auth == nil:
-		return fmt.Sprintf("WeftCut has never been launched on this machine (no mcp_auth.json under %s). ", d.userData) +
-			"Ask the user to open WeftCut once so it creates its MCP endpoint, then call weftcut_status."
+		return fmt.Sprintf("Roughcut has never been launched on this machine (no mcp_auth.json under %s). ", d.userData) +
+			"Ask the user to open Roughcut once so it creates its MCP endpoint, then call weftcut_status."
 	default:
-		return fmt.Sprintf("WeftCut is not running (nothing answering at %s). ", d.auth.endpoint()) +
-			"Call the launch_weftcut tool to start it, or ask the user to open WeftCut; " +
+		return fmt.Sprintf("Roughcut is not running (nothing answering at %s). ", d.auth.endpoint()) +
+			"Call the launch_weftcut tool to start it, or ask the user to open Roughcut; " +
 			"the full tool catalog appears in this session automatically once the app is up."
 	}
 }
@@ -162,11 +162,11 @@ func (d downState) statusText() string {
 	case d.mismatch != nil:
 		return d.mismatch.text()
 	case d.auth == nil:
-		return fmt.Sprintf("WeftCut is not running, and has never been launched on this machine (no mcp_auth.json under %s).\n", d.userData) +
-			"Ask the user to open WeftCut once so it creates its MCP endpoint, then call weftcut_status again."
+		return fmt.Sprintf("Roughcut is not running, and has never been launched on this machine (no mcp_auth.json under %s).\n", d.userData) +
+			"Ask the user to open Roughcut once so it creates its MCP endpoint, then call weftcut_status again."
 	default:
-		return fmt.Sprintf("WeftCut is not running (nothing answering at %s).\n", d.auth.endpoint()) +
-			"Call launch_weftcut to start it, or ask the user to open WeftCut. " +
+		return fmt.Sprintf("Roughcut is not running (nothing answering at %s).\n", d.auth.endpoint()) +
+			"Call launch_weftcut to start it, or ask the user to open Roughcut. " +
 			"The full tool catalog appears automatically once the app is up."
 	}
 }
@@ -174,7 +174,7 @@ func (d downState) statusText() string {
 // statusUpText is what weftcut_status reports while bridged. projectLine is
 // empty when the app's session view could not be read: the status still answers.
 func statusUpText(app serverInfo, endpoint, projectLine string) string {
-	lines := []string{fmt.Sprintf("WeftCut is running (%s %s).", app.Name, app.Version), "Endpoint: " + endpoint}
+	lines := []string{fmt.Sprintf("Roughcut is running (%s %s).", app.Name, app.Version), "Endpoint: " + endpoint}
 	// The instructions this binary sent name its own version; when the app
 	// answering is another one, an agent comparing a skill copy needs both.
 	if app.Version != version {
@@ -248,7 +248,7 @@ func toolTimeoutText(tool string, waited time.Duration, total bool) string {
 	if total {
 		limit = fmt.Sprintf("within the %s total limit set by %s", duration(waited), toolMaxTotalEnv)
 	}
-	return fmt.Sprintf("WeftCut is running, and %s is still working inside the app: it did not finish %s. ", tool, limit) +
+	return fmt.Sprintf("Roughcut is running, and %s is still working inside the app: it did not finish %s. ", tool, limit) +
 		"The call was not cancelled. Call the same tool again with the same arguments to keep waiting — " +
 		"an identical retry joins the in-flight job instead of starting a new one. " +
 		fmt.Sprintf("To wait longer per call, raise %s (milliseconds) in this MCP server's env config.", toolTimeoutEnv)
@@ -257,16 +257,16 @@ func toolTimeoutText(tool string, waited time.Duration, total bool) string {
 // requestTimeoutText is the same for any other request, which the shim does
 // cancel in the app.
 func requestTimeoutText(method string, waited time.Duration) string {
-	return fmt.Sprintf("WeftCut is running, but did not answer %s within %s. ", method, duration(waited)) +
+	return fmt.Sprintf("Roughcut is running, but did not answer %s within %s. ", method, duration(waited)) +
 		"Retry the request; call weftcut_status if it keeps happening."
 }
 
 const (
-	alreadyRunningText = "WeftCut is already running — the full tool catalog is available."
-	launchedText       = "WeftCut launched and its MCP endpoint is up. The full tool catalog is now available " +
+	alreadyRunningText = "Roughcut is already running — the full tool catalog is available."
+	launchedText       = "Roughcut launched and its MCP endpoint is up. The full tool catalog is now available " +
 		"in this session (tools/list_changed was sent)."
-	noAppText = "This weftcut CLI does not know where WeftCut is installed. " +
-		"Ask the user to install WeftCut (https://weftcut.com) or, if it is installed, to open it once."
+	noAppText = "This weftcut CLI does not know where Roughcut is installed. " +
+		"Ask the user to install Roughcut or, if it is installed, to open it once."
 	beforeInitializeText = "The client has not sent initialize: only initialize and ping are answered before it."
 	duplicateIDText      = "A request with this id is still in flight."
 )
@@ -274,20 +274,20 @@ const (
 // appMissingText is the answer when nothing is where the app was recorded, the
 // same on every OS: the CLI cannot tell an uninstalled app from a moved one.
 func appMissingText(app string) string {
-	return fmt.Sprintf("WeftCut is not installed at %s any more. ", app) +
-		"Ask the user to install WeftCut (https://weftcut.com) or, if they moved it, to open it once from its new place."
+	return fmt.Sprintf("Roughcut is not installed at %s any more. ", app) +
+		"Ask the user to install Roughcut or, if they moved it, to open it once from its new place."
 }
 
 func launchFailedText(app string, err error) string {
-	return fmt.Sprintf("Failed to launch WeftCut (%s): %s", app, err)
+	return fmt.Sprintf("Failed to launch Roughcut (%s): %s", app, err)
 }
 
 func launchTimeoutText(app string, waited time.Duration) string {
-	return fmt.Sprintf("WeftCut was launched (%s) but its MCP endpoint did not come up within %ds. ", app, int(waited.Seconds())) +
+	return fmt.Sprintf("Roughcut was launched (%s) but its MCP endpoint did not come up within %ds. ", app, int(waited.Seconds())) +
 		"The app may still be starting — call weftcut_status to re-check."
 }
 
-const helpText = `weftcut — WeftCut on the command line
+const helpText = `weftcut — Roughcut on the command line
 
 usage:
   weftcut mcp             MCP server on stdio (what client configs run)

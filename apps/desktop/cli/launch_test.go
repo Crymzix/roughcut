@@ -10,13 +10,13 @@ import (
 )
 
 func TestParseLaunchRecord(t *testing.T) {
-	got, ok := parseLaunchRecord([]byte(`{"exec":"/opt/WeftCut/weftcut","args":["--flag","two words",""],"version":"1.2.3"}`))
-	want := appTarget{exec: "/opt/WeftCut/weftcut", args: []string{"--flag", "two words", ""}}
+	got, ok := parseLaunchRecord([]byte(`{"exec":"/opt/Roughcut/weftcut","args":["--flag","two words",""],"version":"1.2.3"}`))
+	want := appTarget{exec: "/opt/Roughcut/weftcut", args: []string{"--flag", "two words", ""}}
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("record: %+v %v", got, ok)
 	}
-	got, ok = parseLaunchRecord([]byte(`{"exec":"/Applications/WeftCut.app/Contents/MacOS/WeftCut","args":[],"version":"1.2.3","bundle":"/Applications/WeftCut.app"}`))
-	if !ok || got.bundle != "/Applications/WeftCut.app" || len(got.args) != 0 {
+	got, ok = parseLaunchRecord([]byte(`{"exec":"/Applications/Roughcut.app/Contents/MacOS/Roughcut","args":[],"version":"1.2.3","bundle":"/Applications/Roughcut.app"}`))
+	if !ok || got.bundle != "/Applications/Roughcut.app" || len(got.args) != 0 {
 		t.Errorf("record with a bundle: %+v %v", got, ok)
 	}
 	// Anything short of the whole shape starts nothing.
@@ -42,7 +42,7 @@ func TestParseLaunchRecord(t *testing.T) {
 func TestAppLookupOrder(t *testing.T) {
 	userData := filepath.FromSlash("/profiles/one")
 	record := filepath.Join(userData, "cli", launchRecordName)
-	install := filepath.FromSlash("/opt/WeftCut")
+	install := filepath.FromSlash("/opt/Roughcut")
 	packaged := filepath.Join(install, "resources", "cli", "weftcut")
 	sibling := filepath.Join(install, product.ProductName)
 	read := func(files map[string]string) func(string) ([]byte, error) {
@@ -79,7 +79,7 @@ func TestAppLookupOrder(t *testing.T) {
 }
 
 func TestSiblingApp(t *testing.T) {
-	install := filepath.FromSlash("/opt/WeftCut")
+	install := filepath.FromSlash("/opt/Roughcut")
 	// Linux and Windows: the executable one level above `resources`.
 	h := machine("linux", nil, filepath.Join(install, "resources", "cli", "weftcut"), []string{filepath.Join(install, strings.ToLower(product.ProductName))}, nil)
 	if got, ok := siblingApp(h); !ok || got.exec != filepath.Join(install, strings.ToLower(product.ProductName)) || got.bundle != "" {
@@ -90,7 +90,7 @@ func TestSiblingApp(t *testing.T) {
 		t.Errorf("windows: %+v %v", got, ok)
 	}
 	// macOS: the enclosing bundle, never its executable.
-	bundle := filepath.FromSlash("/Applications/WeftCut.app")
+	bundle := filepath.FromSlash("/Applications/Roughcut.app")
 	h = machine("darwin", nil, filepath.Join(bundle, "Contents", "Resources", "cli", "weftcut"), nil, []string{bundle})
 	if got, ok := siblingApp(h); !ok || got.bundle != bundle {
 		t.Errorf("darwin: %+v %v", got, ok)
@@ -111,8 +111,8 @@ func TestSiblingApp(t *testing.T) {
 }
 
 func TestLaunchCommand(t *testing.T) {
-	bundle := "/Applications/WeftCut.app"
-	exe := bundle + "/Contents/MacOS/WeftCut"
+	bundle := "/Applications/Roughcut.app"
+	exe := bundle + "/Contents/MacOS/Roughcut"
 	cases := []struct {
 		what string
 		h    host
@@ -120,11 +120,11 @@ func TestLaunchCommand(t *testing.T) {
 		want launchCmd
 	}{
 		{"an executable runs as recorded, arguments verbatim",
-			machine("linux", nil, "", nil, nil), appTarget{exec: "/opt/WeftCut/weftcut", args: []string{"--a", "b c"}},
-			launchCmd{name: "/opt/WeftCut/weftcut", args: []string{"--a", "b c"}}},
+			machine("linux", nil, "", nil, nil), appTarget{exec: "/opt/Roughcut/weftcut", args: []string{"--a", "b c"}},
+			launchCmd{name: "/opt/Roughcut/weftcut", args: []string{"--a", "b c"}}},
 		{"a bundle means nothing off macOS",
-			machine("windows", nil, "", nil, []string{bundle}), appTarget{exec: `C:\Program Files\WeftCut\WeftCut.exe`, bundle: bundle},
-			launchCmd{name: `C:\Program Files\WeftCut\WeftCut.exe`}},
+			machine("windows", nil, "", nil, []string{bundle}), appTarget{exec: `C:\Program Files\Roughcut\Roughcut.exe`, bundle: bundle},
+			launchCmd{name: `C:\Program Files\Roughcut\Roughcut.exe`}},
 		{"macOS opens the bundle while its path exists",
 			machine("darwin", nil, "", nil, []string{bundle}), appTarget{exec: exe, bundle: bundle},
 			launchCmd{name: "/usr/bin/open", args: []string{"-a", bundle}, throughOpen: true}},
@@ -148,7 +148,7 @@ func TestLaunchCommand(t *testing.T) {
 // Starting a path with nothing at it is told apart from any other failure to
 // start, by the error this OS gives.
 func TestStartingAMissingAppIsRecognised(t *testing.T) {
-	gone := filepath.Join(t.TempDir(), "WeftCut")
+	gone := filepath.Join(t.TempDir(), "Roughcut")
 	if runtime.GOOS == "windows" {
 		gone += ".exe"
 	}

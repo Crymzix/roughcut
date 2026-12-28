@@ -51,7 +51,7 @@ describe('motifColdStart', () => {
   it.each([
     ['outside a dev build', /dev builds only/, (root: string) => [root, deps({ enabled: false })] as const],
     ['for a relative folder', /absolute/, () => ['some/project', deps()] as const],
-    ['for a folder without project.wcpr', /WeftCut project folder/, (root: string) => { fs.rmSync(path.join(root, 'project.wcpr')); return [root, deps()] as const }],
+    ['for a folder without project.wcpr', /Roughcut project folder/, (root: string) => { fs.rmSync(path.join(root, 'project.wcpr')); return [root, deps()] as const }],
     // Open under another name: a link that resolves to the folder.
     ['for the open project', /Close the project/, (root: string) => {
       const link = path.join(project(), 'Film')

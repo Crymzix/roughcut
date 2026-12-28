@@ -4,16 +4,16 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { importAndPlaceMedia, invokeCmd, launchApp, newProject, rootSummary, tmpDir } from './helpers/driver'
 
-const OUT = process.env.TRAVEL_SHOTS_DIR
+const OUT = process.env.ROUGHCUT_SHOTS_DIR
 const SCENES = [
-  ['sunset-beach', '0x1b2a4e', '0xf0a35e'],
-  ['night-market', '0x2a1030', '0xe0563f'],
-  ['longtail-boat', '0x0b3a4a', '0x7fd1c0'],
-  ['temple-morning', '0x4a3418', '0xf4dca0'],
+  ['product-demo', '0x1b2a4e', '0xf0a35e'],
+  ['street-music', '0x2a1030', '0xe0563f'],
+  ['workshop', '0x0b3a4a', '0x7fd1c0'],
+  ['interview', '0x4a3418', '0xf4dca0'],
 ] as const
 
 function footage(): string[] {
-  const dir = tmpDir('travel-shots-src-')
+  const dir = tmpDir('roughcut-shots-src-')
   return SCENES.map(([name, a, b]) => {
     const file = path.join(dir, `${name}.mp4`)
     execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y',
@@ -28,8 +28,8 @@ test('the dashboard and the editor keep their look', async () => {
   test.skip(process.platform !== 'darwin', 'the baseline images hold macOS font rendering')
   test.setTimeout(120_000)
   if (OUT) mkdirSync(OUT, { recursive: true })
-  const userDataDir = tmpDir('travel-shots-profile-')
-  const parentFolder = tmpDir('travel-shots-projects-')
+  const userDataDir = tmpDir('roughcut-shots-profile-')
+  const parentFolder = tmpDir('roughcut-shots-projects-')
   const resize = (app: ElectronApplication, width: number, height: number) =>
     app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(size[0]!, size[1]!), [width, height])
   const shoot = async (page: Page, name: string) => {
@@ -51,7 +51,7 @@ test('the dashboard and the editor keep their look', async () => {
     await expect(first.page.getByRole('radio', { name: /Vertical/ })).toBeChecked()
     await shoot(first.page, 'new-project')
 
-    await newProject(first.page, { parentFolder, name: 'Thailand Reel', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    await newProject(first.page, { parentFolder, name: 'Studio Reel', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
     const story = (await rootSummary<{ tracks: Array<{ id: string }> }>(first.page)).tracks[0]!.id
     let layer = ''
     for (const [i, file] of footage().entries()) {

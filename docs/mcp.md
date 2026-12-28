@@ -1,6 +1,6 @@
 # MCP Server & Agent UX
 
-WeftCut is an MCP server. External agents (ChatGPT / Codex, Claude Code,
+Roughcut is an MCP server. External agents (ChatGPT / Codex, Claude Code,
 Claude Desktop, DeepSeek Harness, Cursor, custom clients) edit the open project through a structured tool
 surface, over **stdio through the `weftcut` binary** (recommended) or **HTTP-direct**.
 Per-tool arguments, return shapes and refusals live in the advertised catalog
@@ -37,7 +37,7 @@ the agent-facing UX. Agent guidance ships as one skill (ADR 0046).
   configs name that copy, the only path stable across upgrades on all three
   OSes (an AppImage mounts at a random point). The copy is replaced by rename,
   never written in place: a session may be running it. `<userData>` is
-  `<appData>/WeftCut`, named from package.json's `productName`, which must stay
+  `<appData>/Roughcut`, named from package.json's `productName`, which must stay
   set: electron-builder's `productName` is not written into the packaged
   package.json.
 - **The binary finds the profile and the app itself.** The profile is
@@ -162,8 +162,8 @@ and its expected side is the text to paste.
 |---|---|---|---|
 | ChatGPT / Codex | `~/.codex/config.toml` | yes | side panel |
 | Claude Code | `~/.claude.json`; project: `.mcp.json` | yes | side browser |
-| Claude Desktop | none: an extension WeftCut writes | no | none |
-| DeepSeek Harness | none: a plugin WeftCut writes | no | side browser |
+| Claude Desktop | none: an extension Roughcut writes | no | none |
+| DeepSeek Harness | none: a plugin Roughcut writes | no | side browser |
 | Cursor | `~/.cursor/mcp.json`; project: `.cursor/mcp.json` | yes | side browser |
 | Generic | the client's own docs | yes | none |
 
@@ -275,15 +275,15 @@ rewritten Host half from its next start; neither restarts the server.
   in the Harness page's local storage, since a tab's parameters do not survive
   a reload. Each time the tab comes into view, or opens again, it first asks
   the link's `/companion` (no-cors): a link whose app is closed or moved to
-  another port gets the Open WeftCut panel instead of a dead frame. The tab is
-  on the sidebar's new-tab page as WeftCut side preview.
+  another port gets the Open Roughcut panel instead of a dead frame. The tab is
+  on the sidebar's new-tab page as Roughcut side preview.
 - **Opening it.** A fresh result of `mcp__weftcut__open_side_preview` opens the
   tab, and its row keeps an Open button. With no link known, the tab shows
-  Open WeftCut, which runs `/weftcut`: the plugin's Host half calls
+  Open Roughcut, which runs `/weftcut`: the plugin's Host half calls
   `open_side_preview` through the Harness's tool registry, with no model turn
   and no approval;
   when the app is closed it calls `launch_weftcut` and retries until the app's
-  tools arrive (30 s bound). The command answers `WeftCut side preview: <link>`,
+  tools arrive (30 s bound). The command answers `Roughcut side preview: <link>`,
   which the tab, and a `/weftcut` typed in the composer, open.
 - `main/mcp/dshPluginInstall.test.ts` holds the folder, the patch's command,
   rewrite-only-on-change, the names the tool row and command call the tools
@@ -308,7 +308,7 @@ file again.
   than running a second server, and the extension does nothing until that
   entry is removed; the tab says so.
 - **The id and version.** Claude knows the extension as
-  `local.mcpb.<author.name>.<name>` (`WeftCut`, `weftcut`), and offers Update
+  `local.mcpb.<author.name>.<name>` (`Roughcut`, `weftcut`), and offers Update
   for a bundle with the same id and another version. The version is
   `1.0.0-c` and 12 hex digits of a hash over the manifest without its version
   and the icon, so it changes with the content and never with an app release
@@ -333,7 +333,7 @@ has nowhere to show it. Why a page and not a card in the chat: ADR 0168.
   host's browser or gives it to the user. It answers with or without a project
   open, and the same over `weftcut mcp` as over HTTP. The name and description
   start from what the user says ("open the preview") and rule out opening the
-  app: a host that found no match started another WeftCut install on its own.
+  app: a host that found no match started another Roughcut install on its own.
   With the app closed only the binary's two tools are listed; `launch_weftcut`
   brings this one in through `tools/list_changed`.
 - **Served by the app** on the MCP listener (`main/companion/`). The page's
@@ -392,12 +392,12 @@ has nowhere to show it. Why a page and not a card in the chat: ADR 0168.
   nothing until it is under again, and then only from a keyframe. The page
   decodes with WebCodecs; without them it says it cannot show the picture.
 - **What the page says**, first that holds: the link no longer works (`401`);
-  WeftCut is not running (it retries after 1 s, backing off to 5 s); WeftCut
+  Roughcut is not running (it retries after 1 s, backing off to 5 s); Roughcut
   is opening the project; no project is open. Then, over the picture: an
   export runs (no picture until it ends); the picture is off ([Show picture]);
-  the browser cannot show it; WeftCut could not encode it ([Try again]
-  opens it anew); WeftCut is minimized, so the picture updates
-  about once a second ([Show WeftCut]); starting; live. The stage carries the
+  the browser cannot show it; Roughcut could not encode it ([Try again]
+  opens it anew); Roughcut is minimized, so the picture updates
+  about once a second ([Show Roughcut]); starting; live. The stage carries the
   state as `data-picture`. It speaks the app's UI language.
 
 ### Walkthrough
@@ -1037,7 +1037,7 @@ kind the position is the transform anchor's location (ADR 0112).
   unlike the timeline-absolute `t_us` of `set_keyframe` / `set_param_track`;
   the answer echoes them the same way. Keys need only
   `{local_t_us, value}`; nodes need only `{ point }` (handles default to zero,
-  `segment` to `"Line"`, `tangent_mode` to `"Corner"`). WeftCut generates every
+  `segment` to `"Line"`, `tangent_mode` to `"Corner"`). Roughcut generates every
   node and key id; sending `id` is refused. It replaces motion (annotated
   destructive); it does not fit or bake. Bounds: 1–128 nodes, coordinates
   within ±10 million px. A static `update_layer_params` `x`/`y` flattens XY
@@ -1116,7 +1116,7 @@ a `set_param_track` key: a preset `{"preset": "<id>"}` from
 the last key, which has none, the segment arriving at it, so keys authored in
 time order each carry the easing of the move into them. A lone key has no
 segment, and refuses one. Bulk authoring (`set_param_track`, `set_position`)
-refuses caller ids: WeftCut allocates UUIDs because native export requires
+refuses caller ids: Roughcut allocates UUIDs because native export requires
 them, and project load rejects a non-UUID keyframe id rather than
 regenerating it. Every replacement mints fresh ids, so these tools are not
 idempotent. Values are typed by `param_key` (`{r,g,b,a}` for `color`).

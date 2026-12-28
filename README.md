@@ -1,6 +1,6 @@
-# Travel Studio
+# Roughcut
 
-A local-first desktop video editor for travel footage. It is a modified build based on [WeftCut](https://github.com/WeftCut/WeftCut) `v0.9.3`, and it is under development.
+A local-first desktop video editor for any footage, with an AI assistant that builds a real timeline. It is a modified build based on [WeftCut](https://github.com/WeftCut/WeftCut) `v0.9.3`, and it is under development.
 
 - **Start here:** [implementation status](docs/implementation-status.md), [capability matrix](docs/capability-matrix.md), [roadmap](docs/roadmap.md)
 - **Foundation and license:** [upstream.md](docs/upstream.md), [LICENSE](LICENSE), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)

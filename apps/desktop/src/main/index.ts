@@ -147,7 +147,7 @@ const e2eStalledEncoderMs = process.env.WEFTCUT_E2E_BUILD === '1'
 // E2E builds only: a hardware encoder that fails, for the software retry
 // (`e2e_failing_hardware_encoder` in native/src/export/videosink.rs).
 const e2eFailingHardwareEncoder = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.WEFTCUT_E2E_FAILING_HARDWARE_ENCODER === '1'
-const e2eVideoUrl = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.TRAVEL_E2E_VIDEO_URL?.startsWith('http://127.0.0.1:') ? process.env.TRAVEL_E2E_VIDEO_URL : null
+const e2eVideoUrl = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_VIDEO_URL?.startsWith('http://127.0.0.1:') ? process.env.ROUGHCUT_E2E_VIDEO_URL : null
 const useNativeViewer = !app.isPackaged && ['viewer', 'copy'].includes(process.env.WEFTCUT_NATIVE_VIDEO ?? '')
 const sharedViewer = process.platform === 'win32' && process.env.WEFTCUT_NATIVE_VIDEO === 'viewer'
 let mainWindow: BrowserWindow | null = null
@@ -1248,7 +1248,7 @@ void app.whenReady().then(async () => {
     const { openLibrary } = await import('./library/host.js')
     const { visionHelper } = await import('./library/vision.js')
     const { openLocalModels } = await import('./ai/host.js')
-    const vision = visionHelper(app.isPackaged ? path.join(process.resourcesPath, 'vision', 'travel-vision') : path.join(import.meta.dirname, '../vision/travel-vision'))
+    const vision = visionHelper(app.isPackaged ? path.join(process.resourcesPath, 'vision', 'roughcut-vision') : path.join(import.meta.dirname, '../vision/roughcut-vision'))
     localModels = openLocalModels({
       vision, scratch: path.join(dataRoot.cacheDir, 'library-speech'),
       active: family => models?.active(family) ?? null,
@@ -1871,7 +1871,7 @@ void app.whenReady().then(async () => {
   const currentMotifStore = () => wsCache ? motifBakes!.store() : motifFrames
   motifReader = new MotifReaderService({
     fork: () => utilityProcess.fork(path.join(import.meta.dirname, 'motifReader.js'), [motifTuningArgument(motifTuning)], {
-      serviceName: 'WeftCut Motif reader', stdio: 'ignore',
+      serviceName: 'Roughcut Motif reader', stdio: 'ignore',
     }),
     channel: () => new MessageChannelMain(),
     workspace: () => {

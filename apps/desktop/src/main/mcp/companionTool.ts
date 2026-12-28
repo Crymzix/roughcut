@@ -17,7 +17,7 @@ export const OPEN_COMPANION = 'open_side_preview'
 export function runOpenCompanion(link: string | null, args: Record<string, unknown>): ServerResult {
   mcpDef(OPEN_COMPANION).parseDedicated!(args)
   if (link === null) {
-    return toolErrorResult({ code: 'invalid_request', message: 'This WeftCut session serves no companion page.', data: { error: 'CompanionUnavailable' } })
+    return toolErrorResult({ code: 'invalid_request', message: 'This Roughcut session serves no companion page.', data: { error: 'CompanionUnavailable' } })
   }
   return toolRecord({ url: link }) as unknown as ServerResult
 }

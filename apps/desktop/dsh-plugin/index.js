@@ -18,7 +18,7 @@ const RETRY_MS = 250
 export function apply(ctx) {
   ctx.commands.register({
     name: 'weftcut',
-    description: 'Open the WeftCut side preview, starting WeftCut if it is closed',
+    description: 'Open the Roughcut side preview, starting Roughcut if it is closed',
     handler: async ({ agent, signal }) => {
       let seq = 0
       const call = async (tool) => {
@@ -35,7 +35,7 @@ export function apply(ctx) {
         // is not running. `launch_weftcut` is safe on a running app.
         const launched = await call(LAUNCH)
         if (unknown(launched)) {
-          return { kind: 'error', text: 'The weftcut server is not connected. Open WeftCut once, then reload this page.' }
+          return { kind: 'error', text: 'The weftcut server is not connected. Open Roughcut once, then reload this page.' }
         }
         if (launched.isError) return { kind: 'error', text: textOf(launched) }
         const deadline = Date.now() + TOOLS_DEADLINE_MS
@@ -44,13 +44,13 @@ export function apply(ctx) {
           await sleep(RETRY_MS, signal)
           result = await call(OPEN)
         }
-        if (unknown(result)) return { kind: 'error', text: 'WeftCut started, but its tools did not arrive in time. Run /weftcut again.' }
+        if (unknown(result)) return { kind: 'error', text: 'Roughcut started, but its tools did not arrive in time. Run /weftcut again.' }
       }
       if (result.isError) return { kind: 'error', text: textOf(result) }
       const url = urlOf(result)
-      if (url === undefined) return { kind: 'error', text: 'WeftCut answered without a side preview link.' }
+      if (url === undefined) return { kind: 'error', text: 'Roughcut answered without a side preview link.' }
       // client.js reads the link back out of this line.
-      return { kind: 'success', text: `WeftCut side preview: ${url}` }
+      return { kind: 'success', text: `Roughcut side preview: ${url}` }
     },
   })
 }
@@ -70,7 +70,7 @@ function urlOf(result) {
 
 function textOf(result) {
   const text = (result.content ?? []).filter((part) => part.type === 'text').map((part) => part.text).join('\n')
-  return text !== '' ? text : 'WeftCut could not open the side preview.'
+  return text !== '' ? text : 'Roughcut could not open the side preview.'
 }
 
 function sleep(ms, signal) {

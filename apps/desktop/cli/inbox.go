@@ -170,15 +170,15 @@ func hookSession(stdin io.Reader) string {
 
 func nudgeText(a inboxAnswer) string {
 	if a.Kind == "test" {
-		return "WeftCut test nudge: the hook works."
+		return "Roughcut test nudge: the hook works."
 	}
-	return fmt.Sprintf("WeftCut: the user wrote %d new tack message(s). Read them: read_project with view tacks, on the weftcut MCP server.", a.New)
+	return fmt.Sprintf("Roughcut: the user wrote %d new tack message(s). Read them: read_project with view tacks, on the weftcut MCP server.", a.New)
 }
 
 func inboxCmd(args []string, e inboxEnv) int {
 	if len(args) > 0 && args[0] == "test" {
 		if _, err := e.ask(context.Background(), inboxRequest{Op: "test", Chain: e.chain()}); err != nil {
-			fmt.Fprintln(e.stdout, "WeftCut is not running.")
+			fmt.Fprintln(e.stdout, "Roughcut is not running.")
 			return 1
 		}
 		fmt.Fprintln(e.stdout, "Test nudge sent. A hook that works announces it once.")

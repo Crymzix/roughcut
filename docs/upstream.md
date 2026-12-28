@@ -1,6 +1,6 @@
 # Upstream foundation
 
-Travel Studio is a modified build based on [WeftCut](https://github.com/WeftCut/WeftCut).
+Roughcut is a modified build based on [WeftCut](https://github.com/WeftCut/WeftCut).
 
 | Fact | Value |
 |---|---|

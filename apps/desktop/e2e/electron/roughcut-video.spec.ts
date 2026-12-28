@@ -16,7 +16,7 @@ const KEY = 'stand-in-google-key'
 const PLACE = '+07.8804+098.3923/'
 
 function footage(): string[] {
-  const dir = tmpDir('travel-video-src-')
+  const dir = tmpDir('roughcut-video-src-')
   const photo = path.join(dir, 'photo.jpg')
   execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-Z', '1280', COAST, '--out', photo], { stdio: 'ignore' })
   return [0, 400].map((x, i) => {
@@ -29,7 +29,7 @@ function footage(): string[] {
 }
 
 async function shoot(page: Page, name: string) {
-  const dir = process.env.TRAVEL_SHOTS_DIR
+  const dir = process.env.ROUGHCUT_SHOTS_DIR
   if (!dir) return
   mkdirSync(dir, { recursive: true })
   await page.screenshot({ path: path.join(dir, `${name}.png`) })
@@ -78,9 +78,9 @@ async function standIn() {
 }
 
 function probe(mp4: Buffer, name: string) {
-  const file = path.join(tmpDir('travel-video-sent-'), 'sent.mp4')
+  const file = path.join(tmpDir('roughcut-video-sent-'), 'sent.mp4')
   writeFileSync(file, mp4)
-  if (process.env.TRAVEL_SHOTS_DIR) writeFileSync(path.join(process.env.TRAVEL_SHOTS_DIR, `${name}.mp4`), mp4)
+  if (process.env.ROUGHCUT_SHOTS_DIR) writeFileSync(path.join(process.env.ROUGHCUT_SHOTS_DIR, `${name}.mp4`), mp4)
   return JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file], { encoding: 'utf8' })) as
     { streams: Array<{ codec_type: string; width?: number; height?: number }>; format: { duration: string; tags?: Record<string, string> } }
 }
@@ -91,12 +91,12 @@ test('the video service watches small private copies only while the user allows 
   const sources = footage()
   const originals = sources.map(f => readFileSync(f))
   expect(originals[0]!.includes(PLACE), 'the source holds a position').toBe(true)
-  const userDataDir = tmpDir('travel-video-profile-')
-  const { app, page } = await launchApp({ userDataDir, env: { TRAVEL_E2E_VIDEO_URL: service.url } })
+  const userDataDir = tmpDir('roughcut-video-profile-')
+  const { app, page } = await launchApp({ userDataDir, env: { ROUGHCUT_E2E_VIDEO_URL: service.url } })
   const state = () => invokeCmd<VideoState>(page, 'video_watch_state')
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
-    await newProject(page, { parentFolder: tmpDir('travel-video-projects-'), name: 'Boats', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    await newProject(page, { parentFolder: tmpDir('roughcut-video-projects-'), name: 'Boats', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
     for (const file of sources) await invokeCmd(page, 'import_media', { path: file })
     await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).total).toBe(2)
     await invokeCmd(page, 'library_analyze')
@@ -133,7 +133,7 @@ test('the video service watches small private copies only while the user allows 
     for (const [i, sent] of service.videos.entries()) {
       expect(sent).toMatchObject({ key: KEY, path: '/v1beta/models/gemini-helium:generateContent' })
       expect(sent.raw).not.toContain(KEY)
-      expect(sent.raw).not.toMatch(/IMG_000|\/Users\/|travel-video/)
+      expect(sent.raw).not.toMatch(/IMG_000|\/Users\/|roughcut-video/)
       expect(sent.mp4.includes('+07.8804'), 'no position').toBe(false)
       const { streams, format } = probe(sent.mp4, `sent-clip-${i}`)
       expect(streams.map(s => s.codec_type).sort()).toEqual(['audio', 'video'])

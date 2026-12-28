@@ -101,7 +101,7 @@ func TestStatusNamesTheCLIVersionOnlyWhenItDiffersFromTheApps(t *testing.T) {
 	}
 	other := statusUpText(serverInfo{"weftcut", "0.0.1-other"}, "http://127.0.0.1:1/mcp", "Project: Demo (/p/Demo)")
 	want := []string{
-		"WeftCut is running (weftcut 0.0.1-other).",
+		"Roughcut is running (weftcut 0.0.1-other).",
 		"Endpoint: http://127.0.0.1:1/mcp",
 		"This weftcut CLI is version " + version + ", not the running app's 0.0.1-other.",
 		"Project: Demo (/p/Demo)",
@@ -113,7 +113,7 @@ func TestStatusNamesTheCLIVersionOnlyWhenItDiffersFromTheApps(t *testing.T) {
 }
 
 func TestDownTextsSayWhatToDo(t *testing.T) {
-	never := downState{userData: "/home/u/.config/WeftCut"}
+	never := downState{userData: "/home/u/.config/Roughcut"}
 	stopped := downState{userData: never.userData, auth: &auth{Token: "t", Port: 4711}}
 	foreign := downState{userData: never.userData, auth: stopped.auth,
 		mismatch: &mismatch{endpoint: "http://127.0.0.1:4711/mcp", asked: "2025-11-25", answered: "2024-11-05"}}
@@ -123,13 +123,13 @@ func TestDownTextsSayWhatToDo(t *testing.T) {
 		}
 	}
 	for _, text := range []string{stopped.errorText(), stopped.statusText()} {
-		if !strings.Contains(text, "WeftCut is not running (nothing answering at http://127.0.0.1:4711/mcp)") || !strings.Contains(text, "launch_weftcut") {
+		if !strings.Contains(text, "Roughcut is not running (nothing answering at http://127.0.0.1:4711/mcp)") || !strings.Contains(text, "launch_weftcut") {
 			t.Errorf("stopped: %s", text)
 		}
 	}
 	// A mismatch outranks the file: the app is there, and is not the fix.
 	for _, text := range []string{foreign.errorText(), foreign.statusText()} {
-		if !strings.Contains(text, "2024-11-05") || !strings.Contains(text, "2025-11-25") || !strings.Contains(text, "open WeftCut once") || strings.Contains(text, "not running") {
+		if !strings.Contains(text, "2024-11-05") || !strings.Contains(text, "2025-11-25") || !strings.Contains(text, "open Roughcut once") || strings.Contains(text, "not running") {
 			t.Errorf("mismatch: %s", text)
 		}
 	}

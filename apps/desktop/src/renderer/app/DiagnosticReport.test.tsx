@@ -7,7 +7,7 @@ import { DiagnosticReport, PreviousSessionReport, diagnosticIssueUrl } from './D
 import type { DiagnosticSummary } from '../../shared/diagnostics'
 
 const summary: DiagnosticSummary = {
-  available: true, environment: 'WeftCut 1.2.3 | linux x64',
+  available: true, environment: 'Roughcut 1.2.3 | linux x64',
   previousSession: { id: 'test', version: '1.2.2', startedAt: '2026-01-01T00:00:00Z', reason: 'unclean-exit' },
 }
 function stub(value = summary) {
@@ -23,7 +23,7 @@ afterEach(cleanup)
 it('shows the previous-session notice under StrictMode without acknowledging on read', async () => {
   const api = stub()
   render(<React.StrictMode><PreviousSessionReport /></React.StrictMode>)
-  expect(await screen.findByText('Travel Studio did not close normally last time')).toBeTruthy()
+  expect(await screen.findByText('Roughcut did not close normally last time')).toBeTruthy()
   expect(api.diagnostics.dismissPrevious).not.toHaveBeenCalled()
   expect(api.shell.open).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Not Now' }))
@@ -82,8 +82,8 @@ it('prefills previous and current versions into the bug form\'s own fields and a
   // The bundle is attached by hand after review; a body= would bypass the form.
   expect([...url.searchParams.keys()].sort()).toEqual(['logs', 'template', 'title', 'version', 'what'])
   expect(url.searchParams.get('template')).toBe('bug_report.yml')
-  expect(url.searchParams.get('what')).toContain('WeftCut 1.2.2')
-  expect(url.searchParams.get('version')).toContain('WeftCut 1.2.3')
+  expect(url.searchParams.get('what')).toContain('Roughcut 1.2.2')
+  expect(url.searchParams.get('version')).toContain('Roughcut 1.2.3')
   expect(url.searchParams.get('what')).toContain('unclean-exit')
 })
 
@@ -91,7 +91,7 @@ it('names a process failure as such, not as an unclean exit, in the notice and t
   const failed: DiagnosticSummary = { ...summary, previousSession: { ...summary.previousSession!, reason: 'process-failure' } }
   stub(failed)
   render(<PreviousSessionReport />)
-  expect(await screen.findByText('A Travel Studio process failed last time')).toBeTruthy()
+  expect(await screen.findByText('A Roughcut process failed last time')).toBeTruthy()
   expect(screen.queryByText(/did not close normally/)).toBeNull()
   const url = new URL(diagnosticIssueUrl(failed))
   expect(url.searchParams.get('title')).toBe('[Bug] A process failed')

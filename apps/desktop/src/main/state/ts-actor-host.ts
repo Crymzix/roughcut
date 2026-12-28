@@ -462,7 +462,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
       try {
         deps.emitLog?.({
           level: 'info', category: { kind: 'Project' }, source: { kind: 'System' },
-          message: `Motifs changed while WeftCut was closed: ${ids.join(', ')}`,
+          message: `Motifs changed while Roughcut was closed: ${ids.join(', ')}`,
           i18n_key: 'log.motifs_changed_while_closed', i18n_args: { count: ids.length, ids: ids.join(', ') },
           details: { kind: 'TrustedMotifsChangedWhileClosed', motif_ids: [...ids] },
         })

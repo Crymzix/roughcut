@@ -21,7 +21,7 @@ Each video becomes **segments**: one for each shot, and a shot longer than 8 sec
 | Picture score, -1 to 1 | Apple Vision, macOS 15 or later |
 | Fingerprint of the picture, 768 small numbers | Apple Vision, macOS 14 or later |
 
-The helper is `apps/desktop/vision/main.swift`. The build compiles it to `out/vision/travel-vision`. Without it (Windows, Linux), search uses file names and measurements only, and the panel says so.
+The helper is `apps/desktop/vision/main.swift`. The build compiles it to `out/vision/roughcut-vision`. Without it (Windows, Linux), search uses file names and measurements only, and the panel says so.
 
 ## Storage and jobs
 

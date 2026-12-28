@@ -14,4 +14,4 @@ The right column (25%) has the full height: the inspector tabs (36%) above the A
 
 ## Visual regression
 
-`e2e/electron/travel-shots.spec.ts` compares five screens with baseline images on macOS: empty dashboard, new project, editor, editor at 1000×680, and dashboard with a project. [testing.md](testing.md) gives the commands.
+`e2e/electron/roughcut-shots.spec.ts` compares five screens with baseline images on macOS: empty dashboard, new project, editor, editor at 1000×680, and dashboard with a project. [testing.md](testing.md) gives the commands.

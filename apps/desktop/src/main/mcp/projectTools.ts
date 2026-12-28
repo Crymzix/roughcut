@@ -26,14 +26,14 @@ export async function runProjectTool(
 ): Promise<ServerResult> {
   const p = mcpDef(name).parseDedicated!(args)
   if (host.projects.shuttingDown()) {
-    return toolErrorResult({ code: 'invalid_request', message: 'WeftCut is quitting, so no project can be opened now. Nothing was changed.', data: { error: 'AppQuitting' } })
+    return toolErrorResult({ code: 'invalid_request', message: 'Roughcut is quitting, so no project can be opened now. Nothing was changed.', data: { error: 'AppQuitting' } })
   }
   if (name === 'open_project') {
     const dir = p.path as string
     if (dir.toLowerCase().endsWith(`.${PACK_EXTENSION}`)) {
       return toolErrorResult({
         code: 'invalid_params',
-        message: `${dir} is a WeftCut pack, not a project: unpacking it makes a new project folder, which only the user can place. Ask them to open it from WeftCut's Open project. Nothing was changed.`,
+        message: `${dir} is a Roughcut pack, not a project: unpacking it makes a new project folder, which only the user can place. Ask them to open it from Roughcut's Open project. Nothing was changed.`,
         data: { error: 'PackNotProject' },
       })
     }
@@ -44,7 +44,7 @@ export async function runProjectTool(
   if (parent === null) {
     return toolErrorResult({
       code: 'invalid_params',
-      message: 'create_project needs parent_folder: no project has been created in WeftCut yet, so there is no default folder. Ask the user where the project should go. Nothing was changed.',
+      message: 'create_project needs parent_folder: no project has been created in Roughcut yet, so there is no default folder. Ask the user where the project should go. Nothing was changed.',
       data: { field: 'parent_folder' },
     })
   }
@@ -90,12 +90,12 @@ function refusal(e: unknown, dir: string): ServerResult {
 export function workspaceProblem(err: WorkspaceError, dir: string): string {
   switch (err.error) {
     case 'ProjectFolderMissing': return `${dir} does not exist. read_project { view: "session" } lists recent_projects; otherwise ask the user where the project is.`
-    case 'NotProjectFolder': return `${dir} is not a WeftCut project folder (it holds no ${PROJECT_FILE}). Pass the folder that holds ${PROJECT_FILE}, or that file, or create_project for a new one.`
-    case 'ProjectSchemaUnreadable': return `${dir}'s project file is not one this WeftCut recognises (no schema_version).`
-    case 'ProjectSchemaTooNew': return `${dir} was saved by a newer WeftCut (schema ${err.found}; this build reads up to ${err.supported}). Opening it here could drop what the newer version wrote; the user needs a WeftCut that reads schema ${err.found}.`
+    case 'NotProjectFolder': return `${dir} is not a Roughcut project folder (it holds no ${PROJECT_FILE}). Pass the folder that holds ${PROJECT_FILE}, or that file, or create_project for a new one.`
+    case 'ProjectSchemaUnreadable': return `${dir}'s project file is not one this Roughcut recognises (no schema_version).`
+    case 'ProjectSchemaTooNew': return `${dir} was saved by a newer Roughcut (schema ${err.found}; this build reads up to ${err.supported}). Opening it here could drop what the newer version wrote; the user needs a Roughcut that reads schema ${err.found}.`
     case 'ProjectFileUnreadable': return `${dir}'s project file could not be read: ${err.detail}`
     case 'ProjectInvalid': return `${dir}'s project file loaded but failed validation: ${err.detail}`
-    case 'ProjectFolderExists': return `${dir} already exists and is never overwritten. Pick another name, or open_project it if it is a WeftCut project.`
+    case 'ProjectFolderExists': return `${dir} already exists and is never overwritten. Pick another name, or open_project it if it is a Roughcut project.`
     case 'ProjectNameRequired': return 'name is required.'
     case 'InvalidCanvasPreset': return 'width, height, fps num and fps den must each be a whole number above zero (29.97 fps is 30000/1001).'
   }

@@ -39,9 +39,9 @@ function yamlString(yaml: string, key: string): string {
 
 describe('dshPluginDir', () => {
   it('is the dsh-plugin folder beside the binary\'s cli folder, in either separator', () => {
-    expect(dshPluginDir('/home/u/.config/WeftCut/cli/weftcut')).toBe('/home/u/.config/WeftCut/dsh-plugin')
-    expect(dshPluginDir('C:\\Users\\u\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe'))
-      .toBe('C:\\Users\\u\\AppData\\Roaming\\WeftCut\\dsh-plugin')
+    expect(dshPluginDir('/home/u/.config/Roughcut/cli/weftcut')).toBe('/home/u/.config/Roughcut/dsh-plugin')
+    expect(dshPluginDir('C:\\Users\\u\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe'))
+      .toBe('C:\\Users\\u\\AppData\\Roaming\\Roughcut\\dsh-plugin')
   })
 })
 
@@ -70,7 +70,7 @@ describe('installDshPlugin', () => {
 
 describe('the plugin\'s files', () => {
   it('run this profile\'s binary as the weftcut server', () => {
-    for (const binary of [cliPath, 'C:\\Users\\u\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe']) {
+    for (const binary of [cliPath, 'C:\\Users\\u\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe']) {
       const patch = dshPluginFiles({ cliPath: binary, version: '1.2.3' }).get('cordis.patch.yml')!
       expect(yamlString(patch, 'command')).toBe(stdioEntry(binary).command)
       expect(patch).toContain(`args: [${stdioEntry(binary).args.map((a) => JSON.stringify(a)).join(', ')}]`)

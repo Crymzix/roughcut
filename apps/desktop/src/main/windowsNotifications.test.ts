@@ -3,8 +3,8 @@ import type { ShortcutDetails } from 'electron'
 import { DEV_WINDOWS_IDENTITY, PACKAGED_WINDOWS_IDENTITY } from './appIdentity'
 import { installWindowsNotifications, type WindowsNotificationHost } from './windowsNotifications'
 
-const LNK = 'C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\WeftCut.lnk'
-const EXE = 'C:\\Users\\u\\AppData\\Local\\Programs\\WeftCut\\WeftCut.exe'
+const LNK = 'C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Roughcut.lnk'
+const EXE = 'C:\\Users\\u\\AppData\\Local\\Programs\\Roughcut\\Roughcut.exe'
 
 /// A host that records every call in order and keeps one shortcut on disk.
 function fakeHost(shortcut: ShortcutDetails | null, opts: { writeFails?: boolean } = {}) {
@@ -43,7 +43,7 @@ describe('installWindowsNotifications', () => {
     { carrying: 'no CLSID', clsid: {} },
     { carrying: 'a CLSID Electron generated on an earlier run', clsid: { toastActivatorClsid: '{922BE7BE-C794-4A8D-A2F7-FEDBF908BBA7}' } },
   ])('stamps an installer shortcut carrying $carrying with the app CLSID before Electron registers the activator', ({ clsid }) => {
-    const f = fakeHost({ target: EXE, description: 'WeftCut video editor desktop app', ...clsid })
+    const f = fakeHost({ target: EXE, description: 'Roughcut video editor desktop app', ...clsid })
     expect(installWindowsNotifications(f.host, packaged())).toBe('stamped')
     expect(f.log.indexOf(`update ${PACKAGED_WINDOWS_IDENTITY.toastActivatorClsid}`)).toBeLessThan(f.log.indexOf('registerActivator'))
     expect(f.log.indexOf(`clsid ${PACKAGED_WINDOWS_IDENTITY.toastActivatorClsid}`)).toBeLessThan(f.log.indexOf('registerActivator'))

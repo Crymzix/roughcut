@@ -38,7 +38,7 @@ beforeEach(() => {
   file = path.join(mkdtempSync(path.join(tmpdir(), 'assistant-')), 'assistant.db')
   store = new AssistantStore(file)
   actor = createActor({ initial: p, idGen: ids })
-  editor = editorAdapter({ actor: () => actor, client: 'Travel Studio', provenance: store })
+  editor = editorAdapter({ actor: () => actor, client: 'Roughcut', provenance: store })
 })
 afterEach(async () => { for (const close of closers.splice(0)) await close() })
 
@@ -124,7 +124,7 @@ describe('plans and edits', () => {
     const content = fingerprint(clips()[1]!)
     store.close()
     store = new AssistantStore(file)
-    editor = editorAdapter({ actor: () => actor, client: 'Travel Studio', provenance: store })
+    editor = editorAdapter({ actor: () => actor, client: 'Roughcut', provenance: store })
     expect(editor.getTimeline().clips.map(c => c.protected)).toEqual([false, true, false])
     for (const command of [{ op: 'remove', clip: mine }, { op: 'trim', clip: mine, from_start_s: 0.5, from_end_s: 0 }, { op: 'replace', clip: mine, moment: M[0]!, from: 'start' }] as EditCommand[]) {
       expect(() => edit([command]), command.op).toThrow(/protected/)

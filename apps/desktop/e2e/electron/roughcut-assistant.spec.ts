@@ -17,7 +17,7 @@ const KEY = 'stand-in-secret-key'
 const COLORS = [['0x1b2a4e', '0xf0a35e'], ['0x2a1030', '0xe0563f'], ['0x0b3a4a', '0x7fd1c0'], ['0x4a3418', '0xf4dca0'], ['0x123018', '0xa8d060'], ['0x301020', '0xf090b0']]
 
 function footage(): string[] {
-  const dir = tmpDir('travel-assistant-src-')
+  const dir = tmpDir('roughcut-assistant-src-')
   return COLORS.map(([a, b], i) => {
     const file = path.join(dir, `IMG_000${i + 1}.mp4`)
     execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y',
@@ -30,14 +30,14 @@ function footage(): string[] {
 const BPM = 100
 const FIRST_KICK_S = 0.3
 function song(): string {
-  const file = path.join(tmpDir('travel-assistant-song-'), 'island-drums.wav')
+  const file = path.join(tmpDir('roughcut-assistant-song-'), 'island-drums.wav')
   const beat = `mod(t-${FIRST_KICK_S}+${60 / BPM},${60 / BPM})`
   execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='0.7*exp(-${beat}*18)*sin(2*PI*70*${beat})+0.05*sin(2*PI*220*t)':d=30:s=44100`, file], { timeout: 30_000 })
   return file
 }
 
 async function shoot(page: Page, name: string) {
-  const dir = process.env.TRAVEL_SHOTS_DIR
+  const dir = process.env.ROUGHCUT_SHOTS_DIR
   if (!dir) return
   mkdirSync(dir, { recursive: true })
   await page.screenshot({ path: path.join(dir, `${name}.png`) })
@@ -125,9 +125,9 @@ const spans = async (page: Page) => (await clips(page)).map(l => [l.t_start_us /
 const everyLayer = async (page: Page) => (await rootSummary<{ tracks: Array<{ layers: Layer[] }> }>(page)).tracks.flatMap(t => t.layers)
 
 async function exportVideo(page: Page): Promise<string> {
-  const output = path.join(tmpDir('travel-assistant-out-'), 'video.mp4')
+  const output = path.join(tmpDir('roughcut-assistant-out-'), 'video.mp4')
   const info = await page.evaluate(() => window.api.mcp.getInfo()) as McpInfoView
-  const client = new Client({ name: 'travel-assistant', version: '1' }, { capabilities: {} })
+  const client = new Client({ name: 'roughcut-assistant', version: '1' }, { capabilities: {} })
   await client.connect(new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${info.bearer_token}` } } }))
   const call = async <T>(name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })).structuredContent as T
   const { job_id } = await call<{ job_id: string }>('start_export', { request_id: 'video', output_path: output, preset_id: 'builtin:match', settings: { fps: 30 } })
@@ -145,10 +145,10 @@ function cutsOf(file: string): number[] {
 test('a story idea becomes a video that cuts on the beat of real music, and the check needs no service', async () => {
   test.setTimeout(180_000)
   const model = await standIn()
-  const { app, page } = await launchApp({ userDataDir: tmpDir('travel-story-profile-') })
+  const { app, page } = await launchApp({ userDataDir: tmpDir('roughcut-story-profile-') })
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
-    await newProject(page, { parentFolder: tmpDir('travel-story-projects-'), name: 'Story', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    await newProject(page, { parentFolder: tmpDir('roughcut-story-projects-'), name: 'Story', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
     for (const file of [...footage(), song()]) await invokeCmd(page, 'import_media', { path: file })
     await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).total).toBe(6)
     await invokeCmd(page, 'library_analyze')
@@ -214,13 +214,13 @@ test('the assistant plans a reel, the user edits it, and the assistant improves 
   test.setTimeout(180_000)
   const model = await standIn()
   const sources = footage()
-  const userDataDir = tmpDir('travel-assistant-profile-')
+  const userDataDir = tmpDir('roughcut-assistant-profile-')
   let app: ElectronApplication, page: Page
   ;({ app, page } = await launchApp({ userDataDir }))
   const state = () => invokeCmd<AssistantState>(page, 'assistant_state')
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
-    await newProject(page, { parentFolder: tmpDir('travel-assistant-projects-'), name: 'Reel', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    await newProject(page, { parentFolder: tmpDir('roughcut-assistant-projects-'), name: 'Reel', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
     for (const file of sources) await invokeCmd(page, 'import_media', { path: file })
     await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).total).toBe(6)
     await invokeCmd(page, 'library_analyze')
@@ -286,7 +286,7 @@ test('the assistant plans a reel, the user edits it, and the assistant improves 
     const video = streams.find(x => x.codec_type === 'video')!
     expect(video).toMatchObject({ width: 1080, height: 1920 })
     expect(Number(video.duration)).toBeCloseTo(9, 1)
-    if (process.env.TRAVEL_SHOTS_DIR) execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-ss', '0.5', '-i', output, '-frames:v', '1', '-vf', 'scale=360:-1', path.join(process.env.TRAVEL_SHOTS_DIR, 'assistant-export.png')])
+    if (process.env.ROUGHCUT_SHOTS_DIR) execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-ss', '0.5', '-i', output, '-frames:v', '1', '-vf', 'scale=360:-1', path.join(process.env.ROUGHCUT_SHOTS_DIR, 'assistant-export.png')])
 
     await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
     await input.fill('Remove the second clip')
@@ -330,7 +330,7 @@ test('the assistant plans a reel, the user edits it, and the assistant improves 
 
 /** A phone photo: its Exif part holds a private text, and a tag that turns the picture to landscape. */
 function privatePhoto(): string {
-  const file = path.join(tmpDir('travel-assistant-photo-'), 'IMG_0009.jpg')
+  const file = path.join(tmpDir('roughcut-assistant-photo-'), 'IMG_0009.jpg')
   execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'gradients=s=1200x1600:c0=red:c1=blue:seed=3', '-frames:v', '1', file], { timeout: 30_000 })
   const tiff = Buffer.concat([Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\x02\x01\x0e\0\x02\0\0\0\x10\0\0\0\x26\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0', 'latin1'), Buffer.from('SECRET-POSITION\0', 'latin1')])
   const head = Buffer.from([0xff, 0xe1, 0, 0])
@@ -343,11 +343,11 @@ function privatePhoto(): string {
 test('the assistant sees small pictures only while the user allows it', async () => {
   test.setTimeout(120_000)
   const model = await standIn()
-  const { app, page } = await launchApp({ userDataDir: tmpDir('travel-pictures-profile-') })
+  const { app, page } = await launchApp({ userDataDir: tmpDir('roughcut-pictures-profile-') })
   const jpegs = (raw: string) => [...raw.matchAll(/data:image\/jpeg;base64,([^"]+)/g)].map(m => Buffer.from(m[1]!, 'base64'))
   try {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
-    await newProject(page, { parentFolder: tmpDir('travel-pictures-projects-'), name: 'Pictures', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    await newProject(page, { parentFolder: tmpDir('roughcut-pictures-projects-'), name: 'Pictures', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
     const photo = privatePhoto()
     expect(readFileSync(photo).includes('SECRET-POSITION')).toBe(true)
     for (const file of [...footage().slice(0, 2), photo]) await invokeCmd(page, 'import_media', { path: file })
@@ -393,9 +393,9 @@ test('the assistant sees small pictures only while the user allows it', async ()
     const seen = jpegs(model.seen.at(-1)!.raw)
     expect(seen).toHaveLength(6)
     const sizes = seen.map((jpeg, i) => {
-      const file = path.join(tmpDir('travel-pictures-out-'), `${i}.jpg`)
+      const file = path.join(tmpDir('roughcut-pictures-out-'), `${i}.jpg`)
       writeFileSync(file, jpeg)
-      if (process.env.TRAVEL_SHOTS_DIR) writeFileSync(path.join(process.env.TRAVEL_SHOTS_DIR, `sent-${i}.jpg`), jpeg)
+      if (process.env.ROUGHCUT_SHOTS_DIR) writeFileSync(path.join(process.env.ROUGHCUT_SHOTS_DIR, `sent-${i}.jpg`), jpeg)
       expect(jpeg.includes('SECRET-POSITION'), 'no metadata of the photo').toBe(false)
       expect(jpeg.includes('Exif')).toBe(false)
       return execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], { encoding: 'utf8' }).trim()

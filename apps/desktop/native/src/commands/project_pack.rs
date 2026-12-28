@@ -363,7 +363,7 @@ fn read_text<R: Read + Seek>(archive: &mut ZipArchive<R>, name: &str) -> Result<
 /// nothing.
 pub fn inspect(archive: &Path, allowed_top: &[String]) -> Result<PackInspection, PackError> {
     let mut zip = ZipArchive::new(BufReader::new(File::open(archive)?))
-        .map_err(|e| failed(format!("not a WeftCut pack: {e}")))?;
+        .map_err(|e| failed(format!("not a Roughcut pack: {e}")))?;
     let (manifest, project_json) = validate(&mut zip, allowed_top)?;
     let total_bytes = manifest.files.iter().map(|f| f.size).sum();
     Ok(PackInspection {
@@ -448,7 +448,7 @@ pub fn unpack(
         return Err(failed(format!("{} is not a folder", target.display())));
     }
     let mut zip = ZipArchive::new(BufReader::new(File::open(archive)?))
-        .map_err(|e| failed(format!("not a WeftCut pack: {e}")))?;
+        .map_err(|e| failed(format!("not a Roughcut pack: {e}")))?;
     let (manifest, _) = validate(&mut zip, allowed_top)?;
     let staging = part_path(target)?;
     let result = extract(&mut zip, &manifest, &staging, run).and_then(|()| {

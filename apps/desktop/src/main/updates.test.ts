@@ -440,16 +440,16 @@ describe('macOS updates (Squirrel stages the install)', () => {
 })
 
 describe('macSelfUpdateBlocked', () => {
-  const exe = '/Applications/WeftCut.app/Contents/MacOS/WeftCut'
+  const exe = '/Applications/Roughcut.app/Contents/MacOS/Roughcut'
   it('accepts a bundle it can replace in a folder it can write', () => {
     const access = vi.fn()
     expect(macSelfUpdateBlocked(exe, access)).toBeNull()
-    expect(access.mock.calls.map(([file]) => file)).toEqual(['/Applications/WeftCut.app', '/Applications'])
+    expect(access.mock.calls.map(([file]) => file)).toEqual(['/Applications/Roughcut.app', '/Applications'])
   })
   it('refuses a translocated copy, a read-only volume and a folder it cannot write', () => {
-    expect(macSelfUpdateBlocked('/private/var/folders/x/T/AppTranslocation/ABC/d/WeftCut.app/Contents/MacOS/WeftCut', () => {})).toBe('location')
+    expect(macSelfUpdateBlocked('/private/var/folders/x/T/AppTranslocation/ABC/d/Roughcut.app/Contents/MacOS/Roughcut', () => {})).toBe('location')
     const readOnly = () => { throw Object.assign(new Error('EROFS'), { code: 'EROFS' }) }
-    expect(macSelfUpdateBlocked('/Volumes/WeftCut/WeftCut.app/Contents/MacOS/WeftCut', readOnly)).toBe('location')
+    expect(macSelfUpdateBlocked('/Volumes/WeftCut/WeftCut.app/Contents/MacOS/Roughcut', readOnly)).toBe('location')
     const parentDenied = (file: string) => { if (file === '/Applications') throw new Error('EACCES') }
     expect(macSelfUpdateBlocked(exe, parentDenied)).toBe('location')
   })

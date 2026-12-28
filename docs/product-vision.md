@@ -1,6 +1,6 @@
 # Product vision
 
-Travel Studio is a local-first desktop editor for people who return from a trip with too much footage. The user imports the footage, the app understands it, and an AI creative director proposes a story and builds a real timeline. The user can then change every clip by hand.
+Roughcut is a local-first desktop editor for people who have more footage than time. It is general purpose: it does not assume a subject or a type of video. The user imports the footage, the app understands it, and an AI creative director proposes a story and builds a real timeline. The user can then change every clip by hand.
 
 ## Rules that do not change
 

@@ -1,11 +1,13 @@
 # Decisions
 
-Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Travel Studio.
+Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Roughcut.
 
 | Decision | Reason |
 |---|---|
 | Build on WeftCut `v0.9.3` instead of a new editor | It already has the timeline, renderer, export and MCP server, and the foundation test passed. |
 | Keep upstream file types, command names and variables | They are contracts. A rename makes each upstream merge harder and gives the user nothing. |
+| Name the app Roughcut, and use that name wherever the app speaks about itself | The app is for any video, so the name must not point to one subject. |
+| Keep the WeftCut name in file types, the `weftcut` command, links, license text and code identifiers | These are contracts or say where the code comes from. The license note asks a modified build to say its origin. |
 | Use a different bundle id and turn the updater off | The app must not replace, or share settings with, an installed WeftCut. |
 | Put the inspector above the assistant, both always visible | The user must see a clip's properties and the agent's work together. |
 | Give the timeline 34% of the height, not 28% | At 28% only two tracks fit, and clips on a third track were out of view. |

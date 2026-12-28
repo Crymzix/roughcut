@@ -93,11 +93,11 @@ func TestACheckWithSomethingNewPrintsTheCallersTemplateThenAcknowledges(t *testi
 	if got.code != 2 {
 		t.Errorf("exit %d, want the caller's 2", got.code)
 	}
-	if !strings.HasPrefix(got.stderr, "2: WeftCut: the user wrote 2 new tack message(s).") {
+	if !strings.HasPrefix(got.stderr, "2: Roughcut: the user wrote 2 new tack message(s).") {
 		t.Errorf("stderr %q", got.stderr)
 	}
 	var parsed struct{ Msg string }
-	if json.Unmarshal([]byte(got.stdout), &parsed) != nil || !strings.HasPrefix(parsed.Msg, "WeftCut:") {
+	if json.Unmarshal([]byte(got.stdout), &parsed) != nil || !strings.HasPrefix(parsed.Msg, "Roughcut:") {
 		t.Errorf("stdout is not the JSON the template asked for: %q", got.stdout)
 	}
 	if ops := app.ops(); len(ops) != 2 || ops[0] != "check" || ops[1] != "ack" {
@@ -185,7 +185,7 @@ func TestATemplateStartingWithAtIsReadFromThatFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := runInbox(dir, "", "--check", "--unread-stdout", "@"+file)
-	if got.stdout != "{\"systemMessage\":\"WeftCut test nudge: the hook works.\"}\n" {
+	if got.stdout != "{\"systemMessage\":\"Roughcut test nudge: the hook works.\"}\n" {
 		t.Errorf("stdout %q", got.stdout)
 	}
 }

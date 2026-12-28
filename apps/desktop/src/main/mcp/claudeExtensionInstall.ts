@@ -18,7 +18,7 @@ import { SERVER_NAME, claudeExtensionPath, stdioEntry } from '../../shared/agent
 /// second extension beside the first instead of updating it. `name` is
 /// SERVER_NAME: with no `display_name`, Claude keys the server by it, so a
 /// pasted `weftcut` entry takes the same slot instead of running beside it.
-export const CLAUDE_EXTENSION_AUTHOR = 'WeftCut'
+export const CLAUDE_EXTENSION_AUTHOR = 'Roughcut'
 
 /// The icon's PNG bytes, inlined into main as a base64 data URL at build time.
 const ICON = Buffer.from(iconDataUrl.slice(iconDataUrl.indexOf(',') + 1), 'base64')
@@ -41,7 +41,7 @@ function manifest(cliPath: string, version: string | undefined): string {
     manifest_version: '0.3',
     name: SERVER_NAME,
     version,
-    description: 'Edit the project open in WeftCut. Runs the WeftCut installed on this computer, written by WeftCut into its profile.',
+    description: 'Edit the project open in Roughcut. Runs the Roughcut installed on this computer, written by Roughcut into its profile.',
     author: { name: CLAUDE_EXTENSION_AUTHOR },
     icon: 'icon.png',
     server: {

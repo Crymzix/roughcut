@@ -1,7 +1,7 @@
 {
   "name": "weftcut",
-  "version": "0.1.1",
-  "description": "Edit video in the WeftCut desktop editor from your agent. Connect WeftCut's MCP server from the app: Settings > Agent.",
+  "version": "0.1.2",
+  "description": "Edit video in the Roughcut desktop editor from your agent. Connect Roughcut's MCP server from the app: Settings > Agent.",
   "author": {
     "name": "WeftCut",
     "url": "https://weftcut.com"

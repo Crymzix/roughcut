@@ -32,7 +32,7 @@ export async function motifColdStart(dir: unknown, deps: MotifColdStartDeps): Pr
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new Error('Motif cold start needs an absolute project folder')
   const root = canonical(dir)
   if (!fs.statSync(path.join(root, PROJECT_FILE), { throwIfNoEntry: false })?.isFile()) {
-    throw new Error('Motif cold start needs a WeftCut project folder')
+    throw new Error('Motif cold start needs a Roughcut project folder')
   }
   if (deps.transitioning() || deps.openFolders().some(open => open && canonical(open) === root)) {
     throw new Error('Close the project before dropping its Motif cache')

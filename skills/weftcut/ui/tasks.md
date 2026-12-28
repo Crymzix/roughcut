@@ -1,4 +1,4 @@
-# How a person does it in WeftCut
+# How a person does it in Roughcut
 
 What a user does by hand for each common task, so a walkthrough or a "how do I…" answer names the right controls.
 A camelCase word in backticks is a command id, anchored as `{ "command": "splitAtPlayhead" }`; a panel is written as its anchor, e.g. `{ "panel": "timeline" }`. Both are anchor values for `show_walkthrough`.
@@ -133,5 +133,5 @@ Words: the UI calls a layer a **clip**; say clip to the user. A **Group** is a t
 ## Settings
 - `openSettings` (File menu, "Settings…").
 - Keyboard: every action with its scope and binding. Search, Find by key, Presets (Premiere Pro, DaVinci Resolve, Final Cut Pro), Restore all defaults.
-- Agent: connecting an agent to WeftCut's MCP server ("Copy setup prompt", "Copy config") and the path of WeftCut's Skill copy.
+- Agent: connecting an agent to Roughcut's MCP server ("Copy setup prompt", "Copy config") and the path of Roughcut's Skill copy.
 - Also there: Transcription, Video understanding, Voiceover and Recording, and the per-project Project page (canvas size and frame rate).

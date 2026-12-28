@@ -1,8 +1,8 @@
 # appId, productName, executableName and the out/cli filter below are copies of
 # cli/identity.json; scripts/cli-identity.test.mjs holds them to it.
-appId: dev.travelstudio.desktop
-productName: Travel Studio
-executableName: Travel Studio
+appId: dev.roughcut.desktop
+productName: Roughcut
+executableName: Roughcut
 # OS + arch, no version: GitHub's releases/latest/download/<asset> URL then always
 # resolves to the current build, so a download page never embeds a version. An
 # exact build stays addressable through its tag (releases/download/v<version>/
@@ -129,11 +129,11 @@ win:
   fileAssociations: &fileAssociations
     - ext: wcpr
       name: WeftCut.Project
-      description: WeftCut Project
+      description: Roughcut Project
       mimeType: application/x-weftcut-project
     - ext: wcpk
       name: WeftCut.Pack
-      description: WeftCut Pack
+      description: Roughcut Pack
       mimeType: application/x-weftcut-pack
   extraResources:
     # LGPL ffmpeg runtime for @weftcut/native-decode (dynamic linking + separate
@@ -218,16 +218,16 @@ mac:
   # Finder opens them here without asking; the document icon is drawn by macOS
   # from the app icon.
   extendInfo:
-    NSCameraUsageDescription: "WeftCut uses the selected camera for video previews and recordings."
-    NSMicrophoneUsageDescription: "WeftCut uses the selected microphone to show the input level and record sound."
-    NSAudioCaptureUsageDescription: "WeftCut records computer audio when you enable system audio for a recording."
+    NSCameraUsageDescription: "Roughcut uses the selected camera for video previews and recordings."
+    NSMicrophoneUsageDescription: "Roughcut uses the selected microphone to show the input level and record sound."
+    NSAudioCaptureUsageDescription: "Roughcut records computer audio when you enable system audio for a recording."
     CFBundleDocumentTypes:
-      - CFBundleTypeName: WeftCut Project
+      - CFBundleTypeName: Roughcut Project
         CFBundleTypeRole: Editor
         LSHandlerRank: Owner
         LSItemContentTypes: [dev.weftcut.project]
         CFBundleTypeIconSystemGenerated: 1
-      - CFBundleTypeName: WeftCut Pack
+      - CFBundleTypeName: Roughcut Pack
         CFBundleTypeRole: Editor
         LSHandlerRank: Owner
         LSItemContentTypes: [dev.weftcut.pack]
@@ -235,13 +235,13 @@ mac:
     UTExportedTypeDeclarations:
       # JSON underneath, so Quick Look shows its text.
       - UTTypeIdentifier: dev.weftcut.project
-        UTTypeDescription: WeftCut Project
+        UTTypeDescription: Roughcut Project
         UTTypeConformsTo: [public.json]
         UTTypeTagSpecification:
           public.filename-extension: [wcpr]
           public.mime-type: [application/x-weftcut-project]
       - UTTypeIdentifier: dev.weftcut.pack
-        UTTypeDescription: WeftCut Pack
+        UTTypeDescription: Roughcut Pack
         UTTypeConformsTo: [public.data]
         UTTypeTagSpecification:
           public.filename-extension: [wcpk]
@@ -254,7 +254,7 @@ mac:
   extraResources:
     - from: out/vision
       to: vision
-      filter: ["travel-vision"]
+      filter: ["roughcut-vision"]
     # LGPL §6 obligations for @weftcut/native-decode's ffmpeg runtime. The
     # .dylib themselves ride co-located beside the .node (files + asarUnpack
     # above) so @loader_path resolves in the packaged app exactly as in dev;

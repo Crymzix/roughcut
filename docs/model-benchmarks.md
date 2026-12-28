@@ -4,7 +4,7 @@ Measured on 2026-12-28 on one Apple M5 with 10 cores and 16 GB of memory. Other 
 
 ## In the app
 
-50 clips, imported and analyzed through the real window with `travel-eval.spec.ts`. The clips are generated from openly licensed photos and videos of Thailand, and some have computer speech in English, French and Thai. **They are not footage from a phone or a camera of the owner.**
+50 clips, imported and analyzed through the real window with `roughcut-eval.spec.ts`. The clips are generated from openly licensed photos and videos of Thailand, and some have computer speech in English, French and Thai. **They are not footage from a phone or a camera of the owner.**
 
 | Step | Average for one file |
 |---|---|
@@ -32,7 +32,7 @@ The match limits were chosen with these same questions, so this is not an indepe
 
 ## The assistant on this computer
 
-`travel-reel.spec.ts` with Qwen3-VL-4B, three runs of the final code. **The test failed in all three runs**, because of the third line.
+`roughcut-reel.spec.ts` with Qwen3-VL-4B, three runs of the final code. **The test failed in all three runs**, because of the third line.
 
 | Step | Result |
 |---|---|

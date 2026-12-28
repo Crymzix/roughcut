@@ -16,7 +16,7 @@ export interface WindowsAppIdentity {
 /// Windows links a window to its shortcut only when the two match (otherwise a
 /// blank taskbar icon). appIdentity.test.ts pins them.
 export const PACKAGED_WINDOWS_IDENTITY: WindowsAppIdentity = {
-  appUserModelId: 'dev.travelstudio.desktop',
+  appUserModelId: 'dev.roughcut.desktop',
   toastActivatorClsid: '{6C0E2B0B-5D0D-4B1E-9B57-2E0C5B6F41D7}',
 }
 
@@ -25,7 +25,7 @@ export const PACKAGED_WINDOWS_IDENTITY: WindowsAppIdentity = {
 /// bare electron.exe, and two shortcuts claiming one AUMID let Windows route
 /// the installed app's notification clicks through the dev one.
 export const DEV_WINDOWS_IDENTITY: WindowsAppIdentity = {
-  appUserModelId: 'dev.travelstudio.desktop.dev',
+  appUserModelId: 'dev.roughcut.desktop.dev',
   toastActivatorClsid: '{A83B7C15-12F4-4C6A-8E39-7F5D90C1E2B4}',
 }
 

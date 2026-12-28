@@ -261,7 +261,7 @@ test('a received project runs no Motif code until the user trusts it, and asks o
   } finally { await running.app.close() }
 })
 
-test('a trusted project runs Motifs edited while WeftCut was closed, until the user stops trusting it', async () => {
+test('a trusted project runs Motifs edited while Roughcut was closed, until the user stops trusting it', async () => {
   test.setTimeout(300_000)
   const profile = tmpDir('weftcut-trust-folder-')
   let running = await launchApp({ userDataDir: profile })

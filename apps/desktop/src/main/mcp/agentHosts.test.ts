@@ -22,7 +22,7 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..')
 const DOC = path.join(repoRoot, 'docs/mcp.md')
 
-const WIN_PATH = 'C:\\Users\\u\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe'
+const WIN_PATH = 'C:\\Users\\u\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe'
 
 describe('agent host snippets', () => {
   it('a stdio entry is the binary and its `mcp` subcommand, nothing else', () => {
@@ -76,7 +76,7 @@ describe('agent host snippets', () => {
 
   it('DeepSeek Harness is handed the plugin folder the app writes, by path', () => {
     const dsh = AGENT_HOSTS.find((h) => h.format === 'dsh-plugin')!
-    const dir = 'C:\\Users\\u\\AppData\\Roaming\\WeftCut\\dsh-plugin'
+    const dir = 'C:\\Users\\u\\AppData\\Roaming\\Roughcut\\dsh-plugin'
     expect(stdioSnippet(dsh, stdioEntry(WIN_PATH))).toBe(dir)
     expect(dshPluginDir(WIN_PATH)).toBe(dir)
     expect(stdioCommand(dsh, stdioEntry(WIN_PATH))).toBe(`dsh plugin --profile web add '${dir}'`)
@@ -84,7 +84,7 @@ describe('agent host snippets', () => {
 
   it('Claude Desktop is handed the extension the app writes, by path, and no terminal command', () => {
     const claude = AGENT_HOSTS.find((h) => h.format === 'claude-extension')!
-    const file = 'C:\\Users\\u\\AppData\\Roaming\\WeftCut\\claude-desktop\\weftcut.mcpb'
+    const file = 'C:\\Users\\u\\AppData\\Roaming\\Roughcut\\claude-desktop\\weftcut.mcpb'
     expect(stdioSnippet(claude, stdioEntry(WIN_PATH))).toBe(file)
     expect(claudeExtensionPath(WIN_PATH)).toBe(file)
     expect(stdioCommand(claude, stdioEntry(WIN_PATH))).toBeNull()
@@ -100,10 +100,10 @@ describe('one-liners', () => {
   it('keep a path verbatim in PowerShell and a POSIX shell: nothing inside the quotes expands', () => {
     // A profile under a user name with `$` (or a backtick) in it: double quotes
     // would have PowerShell substitute `$review`.
-    expect(stdioCommand(codex, stdioEntry('C:\\Users\\$review\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe')))
-      .toBe("codex mcp add weftcut -- 'C:\\Users\\$review\\AppData\\Roaming\\WeftCut\\cli\\weftcut.exe' mcp")
-    expect(stdioCommand(codex, stdioEntry('/home/u/$HOME `x`/WeftCut/cli/weftcut')))
-      .toBe("codex mcp add weftcut -- '/home/u/$HOME `x`/WeftCut/cli/weftcut' mcp")
+    expect(stdioCommand(codex, stdioEntry('C:\\Users\\$review\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe')))
+      .toBe("codex mcp add weftcut -- 'C:\\Users\\$review\\AppData\\Roaming\\Roughcut\\cli\\weftcut.exe' mcp")
+    expect(stdioCommand(codex, stdioEntry('/home/u/$HOME `x`/Roughcut/cli/weftcut')))
+      .toBe("codex mcp add weftcut -- '/home/u/$HOME `x`/Roughcut/cli/weftcut' mcp")
   })
   it('spell a single quote inside the way the path\'s own shell reads it', () => {
     expect(stdioCommand(codex, stdioEntry("C:\\Users\\o'neil\\cli\\weftcut.exe")))
@@ -112,7 +112,7 @@ describe('one-liners', () => {
       .toBe("codex mcp add weftcut -- '/home/o'\\''neil/cli/weftcut' mcp")
   })
   it('leave a plain path bare', () => {
-    expect(stdioCommand(codex, stdioEntry('/home/u/.config/WeftCut/cli/weftcut'))).toBe('codex mcp add weftcut -- /home/u/.config/WeftCut/cli/weftcut mcp')
+    expect(stdioCommand(codex, stdioEntry('/home/u/.config/Roughcut/cli/weftcut'))).toBe('codex mcp add weftcut -- /home/u/.config/Roughcut/cli/weftcut mcp')
   })
 })
 
@@ -140,8 +140,8 @@ const SURFACE: Record<AgentHostSurface, string> = {
 }
 
 function docPlaces(host: AgentHost): string {
-  if (host.format === 'dsh-plugin') return 'none: a plugin WeftCut writes'
-  if (host.format === 'claude-extension') return 'none: an extension WeftCut writes'
+  if (host.format === 'dsh-plugin') return 'none: a plugin Roughcut writes'
+  if (host.format === 'claude-extension') return 'none: an extension Roughcut writes'
   if (host.places.length === 0) return "the client's own docs"
   return host.places
     .map((place) => (place.scope === 'project' ? `project: \`${place.path}\`` : `\`${place.path}\``))

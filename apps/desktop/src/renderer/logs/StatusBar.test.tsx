@@ -188,6 +188,6 @@ describe("save failed", () => {
     act(() => receiveSaveStatus({ state: "ok", revision: ++revision }));
     expect(pill()).toBeNull();
     act(() => receiveSaveStatus(failing("EACCES")));
-    expect(announced()).toBe("Save failed: Travel Studio is not allowed to write to the project folder.");
+    expect(announced()).toBe("Save failed: Roughcut is not allowed to write to the project folder.");
   });
 });

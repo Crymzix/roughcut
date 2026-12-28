@@ -11,10 +11,10 @@ import { connectMcp } from './helpers/motif'
 
 /**
  * Runs the real models on a labelled folder. See docs/quality-evaluation.md.
- * TRAVEL_EVAL is a folder with the clips and `eval.json`. TRAVEL_EVAL_PROFILE keeps the models and the results between runs.
+ * ROUGHCUT_EVAL is a folder with the clips and `eval.json`. ROUGHCUT_EVAL_PROFILE keeps the models and the results between runs.
  */
-const FOLDER = process.env.TRAVEL_EVAL ?? ''
-const PROFILE = process.env.TRAVEL_EVAL_PROFILE ?? ''
+const FOLDER = process.env.ROUGHCUT_EVAL ?? ''
+const PROFILE = process.env.ROUGHCUT_EVAL_PROFILE ?? ''
 interface Labels { clips: Record<string, string[]>; queries: Array<{ text: string; want: string | null; kind: string }> }
 
 test.describe.configure({ mode: 'serial' })
@@ -34,7 +34,7 @@ function memoryMiB(root: number): number {
   return Math.round(rows.filter(([pid]) => mine.has(pid!)).reduce((n, [, , kb]) => n + kb!, 0) / 1024)
 }
 async function shot(page: Page, name: string) {
-  const dir = process.env.TRAVEL_SHOTS_DIR
+  const dir = process.env.ROUGHCUT_SHOTS_DIR
   if (dir) { mkdirSync(dir, { recursive: true }); await page.screenshot({ path: path.join(dir, `${name}.png`) }) }
 }
 /** The panel stays open between sessions. */
@@ -44,7 +44,7 @@ async function findMoments(page: Page) {
 }
 async function open(): Promise<{ app: ElectronApplication; page: Page; client: Awaited<ReturnType<typeof connectMcp>> }> {
   const { app, page } = await launchApp({ userDataDir: PROFILE })
-  const client = await connectMcp(page, 'travel-eval')
+  const client = await connectMcp(page, 'roughcut-eval')
   const call = await client.callTool(existsSync(project())
     ? { name: 'open_project', arguments: { path: project() } }
     : { name: 'create_project', arguments: { parent_folder: path.dirname(project()), name: path.basename(project()), width: 1080, height: 1920, fps: { num: 30, den: 1 } } })

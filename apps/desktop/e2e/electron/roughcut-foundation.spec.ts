@@ -37,13 +37,13 @@ function makeFootage(dir: string): string[] {
 
 test('phone footage survives import, manual edits, agent edits, reopen and vertical export', async () => {
   test.setTimeout(180_000)
-  const sources = makeFootage(tmpDir('travel-foundation-src-'))
+  const sources = makeFootage(tmpDir('roughcut-foundation-src-'))
   const before = sources.map(digest)
   const { app, page } = await launchApp()
   let client: Client | undefined
   try {
     const info = await page.evaluate(() => window.api.mcp.getInfo()) as McpInfoView
-    client = new Client({ name: 'travel-foundation', version: '1' }, { capabilities: {} })
+    client = new Client({ name: 'roughcut-foundation', version: '1' }, { capabilities: {} })
     await client.connect(new StreamableHTTPClientTransport(new URL(info.url), {
       requestInit: { headers: { Authorization: `Bearer ${info.bearer_token}` } },
     }))
@@ -54,7 +54,7 @@ test('phone footage survives import, manual edits, agent edits, reopen and verti
     }
 
     await call('create_project', {
-      parent_folder: tmpDir('travel-foundation-project-'), name: 'Foundation',
+      parent_folder: tmpDir('roughcut-foundation-project-'), name: 'Foundation',
       width: 1080, height: 1920, fps: { num: 30, den: 1 },
     })
     const { media } = await call<{ media: Array<{ media_id: string }> }>('import_media', { paths: sources })
@@ -87,7 +87,7 @@ test('phone footage survives import, manual edits, agent edits, reopen and verti
     expect((await layerOf(first.layer_id))?.t_end_us).toBe(1_000_000)
     expect(await layerOf(third.layer_id)).toEqual(manual)
 
-    const output = path.join(tmpDir('travel-foundation-out-'), 'reel.mp4')
+    const output = path.join(tmpDir('roughcut-foundation-out-'), 'reel.mp4')
     const { job_id } = await call<{ job_id: string }>('start_export', {
       request_id: 'foundation', output_path: output, preset_id: 'builtin:match', settings: { fps: 30 },
     })

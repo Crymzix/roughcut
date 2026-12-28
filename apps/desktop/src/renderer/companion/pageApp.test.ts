@@ -246,7 +246,7 @@ describe('the picture', () => {
     expect(stage().dataset.picture).toBe('starting')
   })
 
-  it('says a minimized WeftCut updates it slowly, and offers to bring WeftCut forward', () => {
+  it('says a minimized Roughcut updates it slowly, and offers to bring Roughcut forward', () => {
     const { h, stage, button, pictures, sent } = ready()
     button('.cw-show-picture').click()
     pictures[0]!.view.shown()

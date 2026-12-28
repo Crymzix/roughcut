@@ -8,12 +8,12 @@ import { invokeCmd, launchApp, rootSummary, tmpDir } from './helpers/driver'
 import { connectMcp } from './helpers/motif'
 
 /**
- * A real model makes a reel from the analyzed footage of `travel-eval.spec.ts`, and changes it.
- * TRAVEL_REEL holds the assistant settings as JSON. A model does not give the same answer each time, so this spec checks structure and not taste.
+ * A real model makes a reel from the analyzed footage of `roughcut-eval.spec.ts`, and changes it.
+ * ROUGHCUT_REEL holds the assistant settings as JSON. A model does not give the same answer each time, so this spec checks structure and not taste.
  * A weak model can fail a soft check, and the later steps still run.
  */
-const PROFILE = process.env.TRAVEL_EVAL_PROFILE ?? ''
-const SETTINGS = process.env.TRAVEL_REEL ?? ''
+const PROFILE = process.env.ROUGHCUT_EVAL_PROFILE ?? ''
+const SETTINGS = process.env.ROUGHCUT_REEL ?? ''
 test.skip(!PROFILE || !SETTINGS, 'needs an analyzed profile and a model')
 
 interface Layer { id: string; t_start_us: number; t_end_us: number; params: { kind: string; media_id?: string; src_in_us?: number; src_out_us?: number } }
@@ -26,7 +26,7 @@ test('a real model plans a reel, the user edits it, and the model improves it wi
   const { app, page } = await launchApp({ userDataDir: PROFILE })
   const state = () => invokeCmd<AssistantState>(page, 'assistant_state')
   const log: unknown[] = []
-  const client = await connectMcp(page, 'travel-reel')
+  const client = await connectMcp(page, 'roughcut-reel')
   const call = async <T>(name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })).structuredContent as T
   try {
     await call('open_project', { path: path.join(PROFILE, 'projects', 'Eval') })
@@ -47,7 +47,7 @@ test('a real model plans a reel, the user edits it, and the model improves it wi
       return items
     }
     const shot = async (name: string) => {
-      const dir = process.env.TRAVEL_SHOTS_DIR
+      const dir = process.env.ROUGHCUT_SHOTS_DIR
       if (dir) { mkdirSync(dir, { recursive: true }); await page.screenshot({ path: path.join(dir, `${name}.png`) }) }
     }
     try {
@@ -84,7 +84,7 @@ test('a real model plans a reel, the user edits it, and the model improves it wi
       expect(sourceOf((await clips(page)).find(l => l.id === mine.id)!)).toEqual(kept)
       await shot('real-improved')
 
-      const output = path.join(process.env.TRAVEL_SHOTS_DIR ?? tmpDir('travel-reel-out-'), `reel-${Date.now()}.mp4`)
+      const output = path.join(process.env.ROUGHCUT_SHOTS_DIR ?? tmpDir('roughcut-reel-out-'), `reel-${Date.now()}.mp4`)
       const { job_id } = await call<{ job_id: string }>('start_export', { request_id: `reel-${Date.now()}`, output_path: output, preset_id: 'builtin:match', settings: { fps: 30 } })
       await expect.poll(async () => (await call<{ job: { state: string } }>('get_export_status', { job_id })).job.state, { timeout: 180_000 }).toBe('completed')
       const { streams } = JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,duration', '-of', 'json', output], { encoding: 'utf8' })) as { streams: Array<{ codec_type: string; width?: number; height?: number; duration: string }> }

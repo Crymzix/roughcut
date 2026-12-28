@@ -164,8 +164,8 @@ test('the snapshot has not drifted far from the directory', () => {
   // neither breaks the split, but past a handful the pack is no longer the
   // measured one. The refresh is one command.
   const { unmeasured: all, stale } = snapshotDrift()
-  // The travel-* specs belong to this fork, so no upstream CI run can measure them.
-  const unmeasured = all.filter((file) => !file.startsWith('travel-'))
+  // The roughcut-* specs belong to this fork, so no upstream CI run can measure them.
+  const unmeasured = all.filter((file) => !file.startsWith('roughcut-'))
   const LIMIT = 10
   assert.ok(
     unmeasured.length + stale.length <= LIMIT,

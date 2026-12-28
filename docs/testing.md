@@ -11,7 +11,7 @@ npm run build:e2e
 ```
 
 ```bash
-npx playwright test --project=parallel travel-
+npx playwright test --project=parallel --workers=1 roughcut-
 ```
 
 ```bash
@@ -23,9 +23,9 @@ npm run test:scripts
 - **Visual baselines** hold macOS font rendering. After a deliberate change, look at the new images, then run the command below.
 
 ```bash
-npx playwright test --project=parallel --update-snapshots=all travel-shots
+npx playwright test --project=parallel --update-snapshots=all roughcut-shots
 ```
 
 - **Known failure:** tests in `src/main/motif/watcher.test.ts` fail on some runs on macOS. They also fail on the unchanged upstream source, with Node 24 and Node 26. The cause is not known.
-- **Assistant test:** `travel-assistant.spec.ts` starts a stand-in model on this computer. No test calls a paid service.
+- **Assistant test:** `roughcut-assistant.spec.ts` starts a stand-in model on this computer. No test calls a paid service.
 - **Track display:** the app starts with all tracks visible. A test about the A/B Roll filter uses `launchApp({ abRoll: true })`.

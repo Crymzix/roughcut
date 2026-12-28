@@ -55,7 +55,7 @@ if ($status -ne 0) { "NtSuspendProcess $status"; exit 1 }`,
   if (r.error || r.status !== 0) throw new Error(`could not suspend ${pid}: status ${r.status}, ${r.error ?? r.stdout}${r.stderr}`)
 }
 
-const READER_SERVICE = 'WeftCut Motif reader'
+const READER_SERVICE = 'Roughcut Motif reader'
 const READER_MOTIF = { id: 'orphan-reader', name: 'Orphan reader', version: 1, size: [64, 64], default_duration_s: 1, props_schema: {} }
 const READER_MOTIF_HTML = `<!doctype html><html><body style="margin:0"><script>
   motif.define({ frame(t) { document.body.style.background = 'rgb(60,' + Math.floor(t * 200) + ',140)'; }});

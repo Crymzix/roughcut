@@ -1,12 +1,12 @@
-# Travel Studio — agent instructions
+# Roughcut — agent instructions
 
-Travel Studio is a modified build of WeftCut. Read [`docs/implementation-status.md`](docs/implementation-status.md) first, and keep it accurate. These rules come before the upstream rules below:
+Roughcut is a modified build of WeftCut. Read [`docs/implementation-status.md`](docs/implementation-status.md) first, and keep it accurate. These rules come before the upstream rules below:
 
 - Keep the difference from upstream small. Record why in [`docs/decisions/`](docs/decisions/README.md).
 - Take the display name from `BRAND` in `apps/desktop/src/shared/brand.ts`, or `{{brand}}` in locale text.
 - Never write to source media. Never add a control that does nothing.
 - Do not upload footage, call a paid API, publish, or push without the owner's approval.
-- After a UI change, run `travel-shots.spec.ts` and look at the images.
+- After a UI change, run `roughcut-shots.spec.ts` and look at the images.
 
 ## Upstream instructions
 

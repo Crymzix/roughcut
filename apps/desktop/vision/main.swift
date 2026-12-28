@@ -124,6 +124,6 @@ case "jpeg":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
   try emit(try ask.files.map { path in try autoreleasepool { try jpeg(path, ask.side) } })
 default:
-  FileHandle.standardError.write(Data("usage: travel-vision look|related|pixels|jpeg < input.json\n".utf8))
+  FileHandle.standardError.write(Data("usage: roughcut-vision look|related|pixels|jpeg < input.json\n".utf8))
   exit(2)
 }
