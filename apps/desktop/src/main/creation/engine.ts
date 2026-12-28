@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
-  CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, PathInput, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
+  CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, LOOKS, PathInput, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
   type CreationJobView, type CreationNote, type DirectionId, type StudyStep, type StudyView, type WatchedReport, type CreationStage, type CreationState, type CreationVersion,
 } from '../../shared/creation'
-import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter, Swap } from '../assistant/adapter'
+import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter, Look, Swap } from '../assistant/adapter'
 import type { VideoChange } from '../assistant/assistant'
 import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
@@ -15,8 +15,9 @@ import { eventsOf, type Grouping } from './events'
 import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
+import { frameShot } from './framing'
 import { bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
-import { musicStart } from './music'
+import { fitOf, loudnessOf, musicStart } from './music'
 import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type Edits, type SOURCE_WEIGHT } from './preferences'
 import { profileOf, typeOf, type ProjectProfile } from './profile'
 import type { AppliedStyle, StyleFacts } from './reference'
@@ -50,6 +51,16 @@ const MOST_DEEP_FILES = 80
 const USUAL_SHOT_US = 2_000_000
 const MOST_REPAIR_PASSES = 2
 const MOST_REPAIRS = 4
+const SHORT_PAUSE_US = 1_200_000
+const MOST_MUSIC = 6
+const LINGER_US = 700_000
+/** A longer sound can be in the way of a manual trim, so only some cuts have it. */
+const CUTS_BETWEEN_LINGERS = 3
+const QUIETEST_LINGER_DB = -45
+const CALM_COLOR = { contrast: 0.2, saturation: 0.25 }
+const MOST_COLOR = 15
+/** Between two shots with this much time between them, the picture changes slowly. */
+const NEW_CHAPTER_MS = 6 * 3_600_000
 
 /** An answer for the user. All other errors are faults of the app. */
 export class CreationRefused extends Error {}
@@ -125,7 +136,9 @@ const sectionMark = (p: Project, from: number, to: number) => {
 }
 const previewHeight = (p: Project) => { const { width, height } = rootOf(p); return height > width ? Math.min(height, TALL_PREVIEW_HEIGHT) : Math.min(height, PREVIEW_HEIGHT) }
 /** A change of one part, so the app does not choose all shots again. */
-const keepsCut = ({ refine }: JobBody) => refine?.kind === 'opening' || refine?.kind === 'ending' || refine?.kind === 'replace' || refine?.kind === 'captions'
+const PARTS_ONLY: ReadonlyArray<RefineInput['kind']> = ['opening', 'ending', 'replace', 'captions', 'look', 'title']
+const keepsCut = ({ refine }: JobBody) => !!refine && (PARTS_ONLY as readonly string[]).includes(refine.kind)
+const keepKey = (s: Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>, c: { width: number; height: number }) => [s.media_id, Math.round(s.src_in_us / 100_000), Math.round(s.length_us / 100_000), c.width, c.height].join(':')
 const hasContent = (p: Project) => rootOf(p).tracks.some(t => t.layers.length)
 
 const stillLooks = (body?: JobBody) => body?.study === 'wait' || body?.study === 'running'
@@ -212,7 +225,7 @@ export class CreationEngine {
     this.refuseWhileBusy()
     if (!hasContent(project)) throw new CreationRefused('no_video')
     if (change.kind === 'style' && change.id && !this.deps.store.styles().some(s => s.id === change.id)) throw new CreationRefused('no_style')
-    if (!['opening', 'ending', 'replace', 'captions'].includes(change.kind)) this.refuseLocked()
+    if (!PARTS_ONLY.includes(change.kind)) this.refuseLocked()
     const root = rootOf(project)
     const length = Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))) / 1e6
     const limit = (s: number) => Math.round(Math.min(LONGEST_VIDEO_S, Math.max(SHORTEST_VIDEO_S, s)) * 10) / 10
@@ -229,6 +242,8 @@ export class CreationEngine {
     if (change.kind === 'shape') options.shape = change.shape
     if (change.kind === 'music') options.music = change.on
     if (change.kind === 'captions') options.captions = change.on
+    if (change.kind === 'look') options.look = change.look
+    if (change.kind === 'title') options.title = change.text
     if (change.kind === 'style') { delete options.style; if (change.id) options.style = { id: change.id, intensity: change.intensity } }
     this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: change, asked: askedAfter(this.askedNow(), change, by_user, randomUUID()), ...(looks || stillLooks(this.deps.store.jobOf(project.project_id)?.body) ? { study: 'wait' } : {}) }) })
     return this.state()
@@ -492,7 +507,7 @@ export class CreationEngine {
       material = this.material()
       const canvas = profile(material)
       const kept = this.kept(material.moments, material.clips, canvas.fps)
-      const music = options.music ? await this.chooseMusic(canvas.target_us) : null
+      const music = options.music ? await this.chooseMusic(canvas, material.moments) : null
       const best = this.candidates(material, canvas, options, kept, music, concept)[0]
       const now = this.valueNow(material)
       if (!best || best.score < now + BETTER_VERSION || this.isLike(best.sequence)) { end('nothing_better'); return null }
@@ -727,7 +742,7 @@ export class CreationEngine {
         if (this.closed) return
         if (e instanceof ChooseAgain) {
           Object.assign(job, { stage: 'profiling', attempts: 0 })
-          Object.assign(job.body, { base: timelineMark(this.needProject()), notes: [], cut: null, swap: null, captions: null })
+          Object.assign(job.body, { base: timelineMark(this.needProject()), notes: [], cut: null, swap: null, captions: null, touch: undefined })
           this.record(job)
           this.changed()
           continue
@@ -934,13 +949,15 @@ export class CreationEngine {
       body.captions = body.refine.on ? this.deps.editor.getClips().flatMap(c => this.linesIn(c.media_id, c.src_in_us, c.t_end_us - c.t_start_us).map(l => ({ text: l.text, start_us: c.t_start_us + l.start_us, end_us: c.t_start_us + l.end_us }))) : []
       return
     }
+    if (body.refine?.kind === 'look') { body.touch = { look: body.refine.look }; return }
+    if (body.refine?.kind === 'title') { body.touch = { title: body.refine.text }; return }
     const material = this.material()
     if (keepsCut(body)) { await this.selectSwap(job, material, signal); return }
     const profile = body.profile!
     const { moments, events } = material
     const kept = this.kept(moments, material.clips, profile.fps)
     if (kept.length) body.notes.push({ code: 'kept_clips', value: kept.length })
-    const music = body.options.music ? await this.chooseMusic(profile.target_us) : null
+    const music = body.options.music ? await this.chooseMusic(profile, moments) : null
     const rated = this.candidates(material, profile, body.options, kept, music, body.concept ?? null)
     const pick = rated[body.options.seed % Math.max(1, rated.length)]
     if (!pick) throw new CreationRefused('no_usable')
@@ -954,19 +971,25 @@ export class CreationEngine {
     body.cut = await this.cutOf(best, profile, music, body.options.captions, signal)
   }
 
-  private async chooseMusic(video_us: number) {
+  private async chooseMusic({ target_us, shot_us }: Pick<ProjectProfile, 'target_us' | 'shot_us'>, moments: readonly EditorialMoment[]) {
     const library = this.deps.library()!
+    const shots = moments.filter(m => m.usable)
+    const talk = shots.filter(m => m.speech.length).length / Math.max(1, shots.length)
     const items = library.music().filter(m => (m.metadata.duration_us ?? 0) > 3_000_000)
-      .sort((a, b) => Math.min(b.metadata.duration_us!, video_us) - Math.min(a.metadata.duration_us!, video_us))
-    for (const item of items.slice(0, 5)) {
+      .sort((a, b) => Math.min(b.metadata.duration_us!, target_us) - Math.min(a.metadata.duration_us!, target_us))
+    let best: { media_id: string; length_us: number; src_in_us: number; beats_us: number[]; fit: number } | null = null
+    for (const item of items.slice(0, MOST_MUSIC)) {
       try {
-        const { beats_us } = await library.beats(item.id)
+        const { beats_us, bpm } = await library.beats(item.id)
         const length_us = item.metadata.duration_us!
-        const src_in_us = musicStart(await this.deps.sound(item), beats_us, length_us, video_us)
-        return { media_id: item.id, length_us, src_in_us, beats_us: beats_us.map(b => b - src_in_us).filter(b => b > 0) }
+        const samples = await this.deps.sound(item)
+        const fit = fitOf({ length_us, bpm, loud: loudnessOf(samples) }, { target_us, shot_us, talk })
+        if (best && fit <= best.fit) continue
+        const src_in_us = musicStart(samples, beats_us, length_us, target_us)
+        best = { media_id: item.id, length_us, src_in_us, fit, beats_us: beats_us.map(b => b - src_in_us).filter(b => b > 0) }
       } catch (e) { console.warn('[creation] this music cannot be read', e) }
     }
-    return null
+    return best
   }
 
   /** What a person says in a part of a file. A phrase has no word times, so a cut phrase gives its words by their share of the time. */
@@ -976,10 +999,27 @@ export class CreationEngine {
     return captionLines(this.deps.library()!.notesOf(item.file_hash_blake3).speech, src_in_us, length_us)
   }
 
+  private readonly keeps = new Map<string, number>()
+
+  private lookNow(): Look {
+    const { profile, options } = this.active?.job.body ?? this.study!.job.body
+    if (options.look) return LOOKS[options.look]
+    const like = profile?.look
+    if (!like) return LOOKS.natural
+    const part = (key: 'contrast' | 'saturation') => Math.round(Math.max(-MOST_COLOR, Math.min(MOST_COLOR, (like[key] / CALM_COLOR[key] - 1) * 40)) * like.strength)
+    return { contrast: part('contrast'), saturation: part('saturation') }
+  }
+
+  private titleNow(): string | undefined { return (this.active?.job.body ?? this.study?.job.body)?.options.title }
+
   private async cutOf(sequence: Sequence, profile: ProjectProfile, music: Awaited<ReturnType<CreationEngine['chooseMusic']>>, captions: boolean, signal: AbortSignal, count = (done: number, total: number) => { this.count(done, total) }): Promise<Cut> {
     const shots: CutShot[] = []
     const duck: NonNullable<Cut['music']>['duck'] = []
     let frame = 0
+    let talked = true
+    let lingered = -1
+    let heard = false
+    let day: number | null = null
     for (const s of sequence.shots) {
       if (signal.aborted) throw new Interrupted()
       count(shots.length, sequence.shots.length)
@@ -987,25 +1027,32 @@ export class CreationEngine {
       const start_us = frameToUs(frame, profile.fps)
       frame += s.frames
       const length_us = frameToUs(frame, profile.fps) - start_us
-      const talks = s.moment.speech.some(p => overlapUs(p, { start_us: s.src_in_us, end_us: s.src_in_us + length_us }) > 300_000)
-      if (music && talks) duck.push({ start_us, end_us: start_us + length_us })
-      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions), ...(s.start === undefined ? {} : { start_us }) })
+      const phrases = s.moment.speech.map(p => ({ start_us: Math.max(p.start_us, s.src_in_us) - s.src_in_us, end_us: Math.min(p.end_us, s.src_in_us + length_us) - s.src_in_us })).filter(p => p.end_us - p.start_us > 300_000)
+      const talks = phrases.length > 0
+      if (music) for (const p of phrases) {
+        const last = duck.at(-1)
+        if (last && start_us + p.start_us - last.end_us < SHORT_PAUSE_US) last.end_us = start_us + p.end_us
+        else duck.push({ start_us: start_us + p.start_us, end_us: start_us + p.end_us })
+      }
+      const before = shots.at(-1)
+      if (before && !talks && !talked && shots.length - lingered >= CUTS_BETWEEN_LINGERS && heard) { before.linger_us = LINGER_US; lingered = shots.length }
+      talked = talks
+      heard = s.moment.loud_db !== null && s.moment.loud_db > QUIETEST_LINGER_DB
+      const others = [...shots, ...sequence.shots.slice(shots.length + 1).map(o => ({ media_id: o.moment.media_id, src_in_us: o.src_in_us, length_us: frameToUs(o.frames, profile.fps) }))]
+      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }), ...(day !== null && s.moment.captured_ms !== null && !s.keep && s.moment.captured_ms - day > NEW_CHAPTER_MS ? { dissolve: true } : {}) })
+      day = s.moment.captured_ms
     }
-    return { width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
+    return { title: this.titleNow(), width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4 + (profile.music_db ?? 0), duck } }
   }
 
-  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean): Promise<CutShot> {
+  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean, others?: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<CutShot> {
     const shot: CutShot = { keep, media_id: m.media_id, src_in_us: m.still ? 0 : src_in_us, length_us }
+    if (!keep) await this.cropFor(shot, m, canvas, others ?? this.deps.editor.getClips().map(c => ({ ...c, length_us: c.t_end_us - c.t_start_us })))
     if (captions) shot.captions = this.linesIn(m.media_id, shot.src_in_us, length_us)
     if (keep) return shot
-    if (m.width && m.height && Math.abs(m.width / m.height - canvas.width / canvas.height) > 0.02) {
-      const times = m.still ? [0] : [0.2, 0.5, 0.8].map(part => Math.round(src_in_us + length_us * part))
-      const points = (await this.deps.library()!.focus(m.media_id, times).catch(() => [])).flatMap(p => p ? [p] : [])
-      const middle = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!
-      if (points.length) shot.focus = { x: middle(points.map(p => p.x)), y: middle(points.map(p => p.y)) }
-    }
     if (m.still) shot.zoom = STILL_ZOOM
+    shot.look = this.lookNow()
     if (m.light !== null && !m.still) {
       const off = m.light < LIGHT_LIMITS.low ? LIGHT_LIMITS.low - m.light : m.light > LIGHT_LIMITS.high ? LIGHT_LIMITS.high - m.light : 0
       const amount = Math.round(Math.max(-LIGHT_LIMITS.most, Math.min(LIGHT_LIMITS.most, off / 2)))
@@ -1013,6 +1060,23 @@ export class CreationEngine {
     }
     if (m.loud_db !== null) shot.sound_db = Math.round((Math.max(-12, Math.min(9, CLIP_LEVEL_DB - m.loud_db)) + (underMusic ? UNDER_MUSIC_DB : 0)) * 10) / 10
     return shot
+  }
+
+  private async cropFor(shot: CutShot, m: EditorialMoment, canvas: { width: number; height: number }, others: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<void> {
+    if (!m.width || !m.height || Math.abs(m.width / m.height - canvas.width / canvas.height) <= 0.02) return
+    const library = this.deps.library()!
+    const { src_in_us, length_us } = shot
+    const taken = others.filter(o => o.media_id === m.media_id).map(o => ({ start_us: o.src_in_us, end_us: o.src_in_us + o.length_us }))
+    const framed = m.still ? null : await frameShot(m, src_in_us, length_us, canvas, taken, (start, length) => library.subjects(m.media_id, start, length)).catch(() => null)
+    if (framed) {
+      Object.assign(shot, framed)
+      if (framed.kept && framed.kept.too_wide !== 'subject') this.keeps.set(keepKey(shot, canvas), framed.kept.subject)
+      return
+    }
+    const times = m.still ? [0] : [0.2, 0.5, 0.8].map(part => Math.round(src_in_us + length_us * part))
+    const points = (await library.focus(m.media_id, times).catch(() => [])).flatMap(p => p ? [p] : [])
+    const middle = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!
+    if (points.length) shot.focus = { x: middle(points.map(p => p.x)), y: middle(points.map(p => p.y)) }
   }
 
   /** Finds other pictures for one clip. For the opening, only a clearly stronger moment counts. */
@@ -1105,7 +1169,8 @@ export class CreationEngine {
       return
     }
     this.saveYours(project)
-    if (body.captions) this.lastEdit = this.deps.editor.caption(body.captions.length ? 'Add captions' : 'Remove the captions', body.captions)
+    if (body.touch) this.lastEdit = 'look' in body.touch ? this.deps.editor.look('Change the look', LOOKS[body.touch.look]) : this.deps.editor.title(body.touch.title ? 'Add a title' : 'Remove the title', body.touch.title)
+    else if (body.captions) this.lastEdit = this.deps.editor.caption(body.captions.length ? 'Add captions' : 'Remove the captions', body.captions)
     else if (body.swap) this.lastEdit = this.deps.editor.swap(body.refine?.kind === 'opening' ? 'A stronger opening' : body.refine?.kind === 'ending' ? 'A better ending' : 'A different shot', body.swap)
     else this.lastEdit = this.deps.editor.recut('Make the video', body.cut!)
     body.laid = timelineMark(this.needProject())
@@ -1120,7 +1185,8 @@ export class CreationEngine {
   }
 
   /** True when a crash came between the edit and its record. */
-  private shows({ cut, swap, captions }: JobBody): boolean {
+  private shows({ cut, swap, captions, touch }: JobBody): boolean {
+    if (touch) return false
     if (captions) return rootOf(this.needProject()).tracks.some(t => t.role === 'Caption' && t.layers.length) === captions.length > 0
     const clips = this.deps.editor.getClips()
     const like = (c: (typeof clips)[number], s: CutShot) => c.media_id === s.media_id && (c.still || Math.abs(c.src_in_us - s.src_in_us) < 50_000)
@@ -1165,7 +1231,9 @@ export class CreationEngine {
       const { missing } = this.covers(story, this.deps.editor.getClips())
       const frames = shots.reduce((n, s) => n + s.frames, 0)
       const score = scoreOf({ shots, frames, target: body.profile && !keepsCut(body) ? usToFrames(body.profile.target_us, fps) : frames, coverage: [], missing_events: missing.map((_, i) => i), value: 0 }, files, issues)
-      const findings = findingsOf(this.onTimeline(material.moments, material.clips), { missing: missing.length, scenes: material.scenes, kept: new Map() })
+      const canvas = rootOf(project)
+      const keeps = new Map(this.deps.editor.getClips().flatMap(c => { const n = this.keeps.get(keepKey({ ...c, length_us: c.t_end_us - c.t_start_us }, canvas)); return c.mine && n !== undefined ? [[c.id, n] as const] : [] }))
+      const findings = findingsOf(this.onTimeline(material.moments, material.clips), { missing: missing.length, scenes: material.scenes, kept: keeps })
       return { facts, issues, findings, score, frames, missing: missing.length }
     }
     let now = await look()
@@ -1213,7 +1281,7 @@ export class CreationEngine {
     const out: Array<{ clip: string; shots: Placed[] }> = []
     const wrong = [
       ...issues.filter(i => ['black', 'poor', 'repeat', 'similar'].includes(i.code)).map(i => ({ layer: i.layer_id, how: 'other' })),
-      ...(this.deps.without?.has('editorial_repairs') ? [] : findings).flatMap(f => f.code === 'cut_action' || f.code === 'cut_speech' ? [{ layer: f.layer_ids[0]!, how: 'slip' }] : f.code === 'jump_cut' ? [{ layer: f.layer_ids[1]!, how: 'other' }] : f.code === 'weak_ending' ? [{ layer: f.layer_ids[0]!, how: 'better' }] : []),
+      ...(this.deps.without?.has('editorial_repairs') ? [] : findings).flatMap(f => f.code === 'cut_action' || f.code === 'cut_speech' ? [{ layer: f.layer_ids[0]!, how: 'slip' }] : f.code === 'lost_subject' ? [{ layer: f.layer_ids[0]!, how: 'other' }] : f.code === 'jump_cut' ? [{ layer: f.layer_ids[1]!, how: 'other' }] : f.code === 'weak_ending' ? [{ layer: f.layer_ids[0]!, how: 'better' }] : []),
     ]
     for (const { layer, how } of wrong) {
       const index = timeline.findIndex(c => c.id === layer)

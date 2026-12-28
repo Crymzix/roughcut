@@ -23,6 +23,18 @@ export const SHORTEST_VIDEO_S = 3
 export const LONGEST_VIDEO_S = 180
 
 /** What the user can change without the timeline. An absent value means that the app decides. */
+export const LOOK_IDS = ['natural', 'cinematic', 'documentary', 'vivid', 'film'] as const
+export type LookId = (typeof LOOK_IDS)[number]
+/** What each look adds to a clip, as normal effects that the user can change. `natural` adds nothing. */
+export const LOOKS = {
+  natural: {},
+  cinematic: { contrast: 12, highlights: -18, saturation: -8 },
+  documentary: { contrast: 5, saturation: -12 },
+  vivid: { contrast: 8, saturation: 18 },
+  film: { contrast: -8, highlights: -25, saturation: -14 },
+} as const satisfies Record<LookId, Partial<Record<'contrast' | 'highlights' | 'saturation', number>>>
+export const LONGEST_TITLE = 80
+
 export const CreationOptions = z.strictObject({
   length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S).optional(),
   shape: z.enum(SHAPES).optional(),
@@ -32,6 +44,9 @@ export const CreationOptions = z.strictObject({
   music: z.boolean().default(true),
   captions: z.boolean().default(false),
   direction: z.enum(DIRECTIONS).optional(),
+  look: z.enum(LOOK_IDS).optional(),
+  /** The words of the user. The app never writes a title. */
+  title: z.string().max(LONGEST_TITLE).optional(),
   seed: z.number().int().min(0).max(1_000_000).default(0),
   /** The rhythm of a reference video. Without it, the app decides. */
   style: z.strictObject({ id: z.string().min(1).max(64), intensity: z.number().min(0).max(1) }).optional(),
@@ -46,6 +61,8 @@ export const RefineInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('direction'), direction: z.enum(DIRECTIONS) }),
   z.strictObject({ kind: z.literal('music'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('captions'), on: z.boolean() }),
+  z.strictObject({ kind: z.literal('look'), look: z.enum(LOOK_IDS) }),
+  z.strictObject({ kind: z.literal('title'), text: z.string().trim().max(LONGEST_TITLE) }),
   z.strictObject({ kind: z.literal('replace'), clip: z.string().min(1).max(64) }),
   z.strictObject({ kind: z.literal('style'), id: z.string().min(1).max(64).nullable(), intensity: z.number().min(0).max(1).default(1) }),
 ])

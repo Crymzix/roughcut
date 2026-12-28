@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { layerEditLock } from '../../shared/layerLocks'
 import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
+import type { CropPath, Retention } from '../creation/crop-path'
 import type { ActorHandle } from '../state/actor'
 import type { Composition, Layer, MediaItem, Project, Track } from '../state/model'
 import { frameGrid, snapOnGrid } from '../state/snap'
@@ -53,13 +54,25 @@ export interface CutShot {
   length_us: number
   /** The point of the picture that must stay visible, 0 to 1 from the top left. */
   focus?: { x: number; y: number }
+  /** The same point over time, for a subject that moves. */
+  path?: CropPath
+  /** How much of the subject the crop keeps. No value means that the app does not know the subject. */
+  kept?: Retention
   /** A slow enlargement, for a photo. */
   zoom?: number
   brightness?: number
+  look?: Look
   sound_db?: number
+  /** How long the sound goes on under the next shot. */
+  linger_us?: number
+  /** The picture of the shot before changes slowly into this one. */
+  dissolve?: boolean
   /** Speech in this shot, with times from the start of the shot. */
   captions?: CaptionLine[]
 }
+/** Effects by kind. An effect that the look does not name goes away. */
+export type Look = Partial<Record<(typeof LOOK_KINDS)[number], number>>
+export const LOOK_KINDS = ['contrast', 'highlights', 'saturation'] as const
 export interface CaptionLine { start_us: number; end_us: number; text: string }
 export interface Cut {
   width: number
@@ -67,6 +80,7 @@ export interface Cut {
   shots: CutShot[]
   music: { media_id: string; length_us: number; src_in_us: number; gain_db: number; duck: Array<{ start_us: number; end_us: number }> } | null
   fade_out_us: number
+  title?: string | undefined
 }
 /** The timelines of a project at one time, for a saved version. */
 export type Cutting = Pick<Project, 'compositions' | 'root_id'>
@@ -86,6 +100,10 @@ export interface EditorAdapter {
   draft(cut: Cut): Cutting
   /** Replace the captions that the app laid. The times are timeline times. */
   caption(title: string, lines: readonly CaptionLine[]): EditOutcome
+  /** Give the clips that the app laid one look. The user's clips stay. */
+  look(title: string, look: Look): EditOutcome
+  /** Lay the words over the start, in place of the title that the app laid. No words: only take it away. */
+  title(title: string, text: string): EditOutcome
   /** Change the level of the sound that the app laid. */
   level(title: string, delta_db: number): EditOutcome
   restore(title: string, cutting: Cutting): void
@@ -106,6 +124,9 @@ const MUSIC_FADE_US = 1_000_000
 const QUIET_DB = -14
 const LAYERS_AT_ONCE = 50
 const SOFT_EDGE_US = 60_000
+const DISSOLVE_US = 400_000
+const TITLE_US = 3_500_000
+const TITLE_HEIGHT = 0.7
 const DUCK_DB = -12
 const DUCK_RAMP_US = 250_000
 const secondsOf = (us: number) => Math.round(us / 10_000) / 100
@@ -148,12 +169,16 @@ export function outOfOrder(before: readonly string[], now: readonly string[]): S
 
 const GAP_TOLERANCE_US = 2000
 
+/** The part of a clip that a transition shows after its cut. */
+const borrowedIn = (c: Composition) => new Map(c.transitions.map(t => [t.from_layer, t.extended_us]))
+
 function placesOf(c: Composition): Place[] {
   const track = storyTrack(c)
   const story = track ? visuals(track) : []
   const known = new Set(story.map(l => l.id))
+  const borrowed = borrowedIn(c)
   const under = (l: Layer) => c.links.find(k => k.members.includes(l.id))?.members.find(m => known.has(m)) ?? story.find(s => l.t_start_us >= s.t_start_us && l.t_start_us < s.t_end_us)?.id ?? null
-  return [...story.map((l, i) => ({ id: l.id, start: l.t_start_us, end: l.t_end_us, by: story[i - 1]?.id ?? null, clip: true })),
+  return [...story.map((l, i) => ({ id: l.id, start: l.t_start_us, end: l.t_end_us - (borrowed.get(l.id) ?? 0), by: story[i - 1]?.id ?? null, clip: true })),
     ...everyLayer(c).filter(({ layer }) => !known.has(layer.id)).map(({ layer: l }) => ({ id: l.id, start: l.t_start_us, end: l.t_end_us, by: under(l), clip: false }))]
 }
 
@@ -393,6 +418,86 @@ class Rehearsal {
     if (last && this.made.has(last.id) && cut.fade_out_us) this.call('update_layer_params', { layer_id: last.id, patch: { kind: last.params.kind, fade_out_us: Math.min(cut.fade_out_us, Math.floor((last.t_end_us - last.t_start_us) / 2)) } })
     if (cut.music && !everyLayer(this.root()).some(({ layer }) => isMusic(layer))) this.layBed(cut.music, t, cut.fade_out_us)
     this.caption(spans.flatMap(s => captionsAt(s, s.start)))
+    if (cut.title) this.title(cut.title)
+    fresh.forEach((s, i) => { if (s.linger_us) this.lingers.set(ids[i]!, s.linger_us) })
+    const story = this.storyClips()
+    fresh.forEach((s, i) => {
+      const at = story.findIndex(l => l.id === ids[i])
+      if (s.dissolve && at > 0) this.join(story[at - 1]!, story[at]!, DISSOLVE_US)
+    })
+  }
+
+  look(look: Look): void {
+    for (const clip of this.storyClips()) {
+      if (!this.made.has(clip.id) && !this.mine(clip)) continue
+      const owner = everyLayer(this.root()).find(x => x.layer.id === clip.id)!
+      if (!layerEditLock(clip, owner.track)) this.wear(clip.id, look)
+    }
+  }
+
+  private wear(id: string, look: Look): void {
+    for (const e of this.layer(id).effects) if (LOOK_KINDS.some(k => k === e.kind)) this.call('delete_effect', { layer_id: id, effect_id: e.id })
+    for (const kind of LOOK_KINDS) if (look[kind]) this.call('add_effect', { layer_id: id, kind, params: { amount: look[kind] } })
+  }
+
+  title(text: string): void {
+    const titles = everyLayer(this.root()).map(x => x.layer).filter(l => l.params.kind === 'Text' && l.params.graphic_role === 'title' && l.t_start_us === 0)
+    const old = titles.filter(l => this.made.has(l.id) || this.mine(l))
+    if (old.length) this.call('delete_layers', { layer_ids: old.map(l => l.id) })
+    if (!text || old.length < titles.length) return
+    const end = this.grid(Math.min(TITLE_US, Math.max(0, ...this.storyClips().map(l => l.t_end_us))))
+    for (const id of this.addTexts([{ text, start: 0, end }])) {
+      this.call('update_layer_params', { layer_id: id, patch: { kind: 'Text', y: Math.round(this.root().height * TITLE_HEIGHT), intro: 'FadeIn', outro: 'FadeOut' } })
+    }
+  }
+
+  /** How long the sound of a clip goes on under the next one, for clips of this batch. */
+  private readonly lingers = new Map<string, number>()
+  private joins: Array<{ from: string; to: string; duration_us: number }> = []
+
+  /** An extended clip gets in the way of an edit at its cut, so the cuts are hard during a batch. A manual trim of a picture leaves its long sound behind. */
+  hardenCuts(): void {
+    const layers = new Map(everyLayer(this.root()).map(({ layer }) => [layer.id, layer]))
+    for (const t of this.root().transitions) {
+      const [from, to] = [layers.get(t.from_layer), layers.get(t.to_layer)]
+      if (t.kind.kind !== 'Crossfade' || t.extended_us !== t.duration_us || !from || !to || !this.mine(from) || !this.mine(to)) continue
+      // The removal of a picture change also removes the one of its sound.
+      this.actor.mcpCall('delete_transition', JSON.stringify({ transition_id: t.id }))
+      this.made.add(from.id)
+      this.joins.push({ from: from.id, to: to.id, duration_us: t.duration_us })
+    }
+    for (const clip of this.storyClips()) for (const sound of this.soundOf(clip)) {
+      if (sound.t_end_us <= clip.t_end_us || (!this.made.has(sound.id) && !this.mine(sound))) continue
+      const { ok } = this.actor.mcpCall('trim_layer', JSON.stringify({ layer_id: sound.id, edge: 'out', t_edge_us: clip.t_end_us, escape_link: true }))
+      if (ok) this.made.add(sound.id)
+    }
+  }
+
+  /** The slow changes of picture and sound come back, together with the new ones of this batch. */
+  softenCuts(): void {
+    const story = this.storyClips()
+    const own = (l: Layer) => this.made.has(l.id) || this.mine(l)
+    const now = (id: string) => this.follows.get(id) ?? id
+    const was = new Map(this.joins.map(j => [`${now(j.from)} ${now(j.to)}`, j.duration_us]))
+    for (const [i, to] of story.entries()) {
+      const from = story[i - 1]
+      if (!from || !own(from) || !own(to)) continue
+      const picture = was.get(`${from.id} ${to.id}`)
+      if (picture && from.t_end_us === to.t_start_us) this.join(from, to, picture)
+      const [a, b] = [this.soundOf(from)[0], this.soundOf(to)[0]]
+      if (!a || !b || a.t_end_us !== b.t_start_us || !own(a) || !own(b) || [a, b].some(l => l.params.kind === 'Audio' && l.params.mute)) continue
+      const sound = was.get(`${a.id} ${b.id}`) ?? this.lingers.get(from.id)
+      if (sound) this.join(a, b, sound)
+    }
+  }
+
+  /** A new clip that took the place of an old one, and the same for its sound. */
+  private readonly follows = new Map<string, string>()
+
+  /** Without enough footage after the cut, the cut stays hard. */
+  private join(from: Layer, to: Layer, duration_us: number): void {
+    const most = Math.min(...[from, to].map(l => Math.floor((l.t_end_us - l.t_start_us) / 2)))
+    this.actor.mcpCall('add_transition', JSON.stringify({ from_layer_id: from.id, to_layer_id: to.id, duration_us: this.grid(Math.min(duration_us, most)), placement: 'extend', audio: 'none' }))
   }
 
   /** Lay captions in place of the ones that the app laid. A caption that the user changed stays. */
@@ -440,22 +545,46 @@ class Rehearsal {
     const size = this.project().media_pool[params.media]?.metadata.video
     if (!size?.width || !size.height) return
     const scale = Math.max(root.width / size.width, root.height / size.height)
+    const { x, y } = this.crop(size.width * scale, size.height * scale, focus)
+    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale, x, y } })
+  }
+
+  /** The place of a picture of this size on the canvas that shows `focus`, without an empty edge. */
+  private crop(width: number, height: number, focus: { x: number; y: number }): { x: number; y: number } {
+    const root = this.root()
     const place = (canvas: number, picture: number, f: number) => {
       const spare = Math.max(0, (picture - canvas) / 2)
       return Math.round(canvas / 2 + Math.min(spare, Math.max(-spare, (0.5 - f) * picture)))
     }
-    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale,
-      x: place(root.width, size.width * scale, focus.x), y: place(root.height, size.height * scale, focus.y) } })
+    return { x: place(root.width, width, focus.x), y: place(root.height, height, focus.y) }
   }
+
+  private pan(id: string, { ease, keys }: CropPath): void {
+    const l = this.layer(id)
+    const size = l.params.kind === 'VideoClip' ? this.project().media_pool[l.params.media]?.metadata.video : undefined
+    if (!size?.width || !size.height) return
+    const root = this.root()
+    const scale = Math.max(root.width / size.width, root.height / size.height)
+    const end = this.lastFrame(l)
+    const spots = new Map(keys.map(k => [Math.min(end, this.grid(l.t_start_us + k.t_us)), this.crop(size.width! * scale, size.height! * scale, k)]))
+    for (const axis of ['x', 'y'] as const) {
+      const value = [...spots].map(([t_us, p], i) => ({ t_us, value: p[axis], ...(i < spots.size - 1 ? { easing: { preset: ease } } : {}) }))
+      if (value.some(k => k.value !== value[0]!.value)) this.call('set_param_track', { layer_id: id, param_key: axis, track: { mode: 'Keyframed', value } })
+    }
+  }
+
+  private lastFrame(l: Layer): number { return this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num) }
 
   private dress(id: string, shot: CutShot): void {
     if (shot.focus) this.reframe(id, shot.focus)
+    if (shot.path) this.pan(id, shot.path)
     const l = this.layer(id)
     if (shot.zoom && l.params.kind === 'ImageOverlay' && l.params.transform.scale_x.mode === 'Static') {
       const scale = l.params.transform.scale_x.value
-      const keys = [{ t_us: l.t_start_us, value: scale }, { t_us: this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num), value: scale * shot.zoom }]
+      const keys = [{ t_us: l.t_start_us, value: scale }, { t_us: this.lastFrame(l), value: scale * shot.zoom }]
       if (keys[1]!.t_us > keys[0]!.t_us) this.call('set_param_track', { layer_id: id, param_key: 'scale_x', track: { mode: 'Keyframed', value: keys } })
     }
+    if (shot.look) this.wear(id, shot.look)
     if (shot.brightness) this.call('add_effect', { layer_id: id, kind: 'brightness', params: { amount: shot.brightness } })
     for (const sound of this.soundOf(l)) {
       const edge = Math.min(SOFT_EDGE_US, Math.floor((l.t_end_us - l.t_start_us) / 4))
@@ -467,6 +596,7 @@ class Rehearsal {
     const clip = this.find(ref, 'clip')
     this.claim(clip)
     const track = everyLayer(this.root()).find(x => x.layer.id === clip.id)!.track.id
+    const sound = this.soundOf(clip)[0]?.id
     this.call('delete_layers', { layer_ids: [clip.id, ...this.partners(clip)] })
     let t = clip.t_start_us
     const spans = shots.map((shot, i) => {
@@ -475,7 +605,13 @@ class Rehearsal {
       return { shot, start, end: t }
     })
     const ids = this.place(spans.map(({ shot, start, end }) => ({ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start, end })), track)
-    spans.forEach(({ shot }, i) => { this.dress(ids[i]!, shot) })
+    const look = Object.fromEntries(clip.effects.flatMap(e => LOOK_KINDS.some(k => k === e.kind) && e.params.amount?.mode === 'Static' ? [[e.kind, e.params.amount.value]] : []))
+    spans.forEach(({ shot }, i) => { this.dress(ids[i]!, { ...shot, look }) })
+    if (ids.length === 1) {
+      this.follows.set(clip.id, ids[0]!)
+      const next = this.soundOf(this.layer(ids[0]!))[0]?.id
+      if (sound && next) this.follows.set(sound, next)
+    }
     this.caption(spans.flatMap(({ shot, start }) => captionsAt(shot, start)), clip.t_start_us, clip.t_end_us)
   }
 
@@ -490,8 +626,9 @@ class Rehearsal {
 
   private newTrack(): string { return this.call<{ track_id: string }>('add_track', {}).track_id }
 
-  private addTexts(texts: Array<{ text: string; start: number; end: number }>): void {
-    if (!texts.length) return
+  private addTexts(texts: Array<{ text: string; start: number; end: number }>): string[] {
+    const ids: string[] = []
+    if (!texts.length) return ids
     const free = this.root().tracks.find(t => !t.locked && t.layers.length > 0 && t.layers.every(l => l.params.kind === 'Text')
       && texts.every(n => t.layers.every(l => l.t_end_us <= n.start || l.t_start_us >= n.end)))
     const track_id = free?.id ?? this.newTrack()
@@ -500,9 +637,11 @@ class Rehearsal {
         { track_id, t_start_us: t.start, t_end_us: t.end, content: { kind: 'text', content: t.text, graphic_role: 'title' } })) })
       for (const { layer_id } of placed.layers) {
         this.made.add(layer_id)
+        ids.push(layer_id)
         this.call('update_layer_params', { layer_id, patch: { kind: 'Text', box_w: Math.round(this.root().width * TEXT_WIDTH), align: 'Center' } })
       }
     }
+    return ids
   }
 
   lay(shots: Array<{ moment: Moment; src_in_us: number; duration_us: number; text?: string | undefined }>, at: number, trackId: string): void {
@@ -550,7 +689,8 @@ class Rehearsal {
       }
       case 'add_text': {
         const clip = this.find(command.clip, 'clip')
-        return this.addTexts([{ text: command.text, start: clip.t_start_us, end: clip.t_end_us }])
+        this.addTexts([{ text: command.text, start: clip.t_start_us, end: clip.t_end_us }])
+        return
       }
       case 'set_text': {
         const text = this.find(command.text_id, 'text')
@@ -731,7 +871,9 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
     const base = actor.snapshot()
     const mine = ownership(base)
     const rehearsal = new Rehearsal(actor.rehearse(), mine, scope)
+    rehearsal.hardenCuts()
     work(rehearsal)
+    rehearsal.softenCuts()
     return { actor, base, rehearsal, mine }
   }
 
@@ -773,10 +915,11 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
       const mine = ownership(project)
       const moved = movedLayers(project)
       const layers = new Map(everyLayer(rootOf(project)).map(({ layer }) => [layer.id, layer]))
+      const borrowed = borrowedIn(rootOf(project))
       const whole = (l: Layer) => [...new Set([l.id, ...rootOf(project).links.find(k => k.members.includes(l.id))?.members ?? []])].map(id => layers.get(id)!)
       return (track ? visuals(track) : []).map(l => {
         const p = l.params as { media: string; src_in_us?: number }
-        return { id: l.id, media_id: p.media, still: l.params.kind === 'ImageOverlay', src_in_us: p.src_in_us ?? 0, t_start_us: l.t_start_us, t_end_us: l.t_end_us, mine: whole(l).every(mine), placed: moved.has(l.id), locked: layerEditLock(l, track!) != null }
+        return { id: l.id, media_id: p.media, still: l.params.kind === 'ImageOverlay', src_in_us: p.src_in_us ?? 0, t_start_us: l.t_start_us, t_end_us: l.t_end_us - (borrowed.get(l.id) ?? 0), mine: whole(l).every(mine), placed: moved.has(l.id), locked: layerEditLock(l, track!) != null }
       })
     },
     getEdited() {
@@ -795,6 +938,8 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
       return { compositions: next.compositions, root_id: next.root_id }
     },
     caption: (title, lines) => commit(title, r => { r.caption(lines) }, { allowProtected: false }, false),
+    look: (title, look) => commit(title, r => { r.look(look) }, { allowProtected: false }, false),
+    title: (title, text) => commit(title, r => { r.title(text) }, { allowProtected: false }, false),
     level: (title, delta_db) => commit(title, r => { r.level(delta_db) }, { allowProtected: false }, false),
     restore(title, cutting) {
       const actor = deps.actor()

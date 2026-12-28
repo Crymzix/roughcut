@@ -4,7 +4,7 @@ import {
   ASSISTANT_CHANGED_EVENT, ASSISTANT_DRAFT_EVENT, AssistantSendInput, AssistantSettingsInput, CreativePlan, EditCommand, PROVIDER_IDS, Story,
   type AssistantMode, type AssistantSend, type AssistantState, type ChatItem, type NoticeCode, type PicturePermission, type ProviderId, type ReviewIssue, type StoryView,
 } from '../../shared/assistant'
-import { LONGEST_VIDEO_S, SHAPES, SHORTEST_VIDEO_S, type CreationNote, type RefineInput } from '../../shared/creation'
+import { LONGEST_TITLE, LOOK_IDS, LONGEST_VIDEO_S, SHAPES, SHORTEST_VIDEO_S, type CreationNote, type RefineInput } from '../../shared/creation'
 import { AI_PROFILES, type AiProfile } from '../../shared/ai'
 import type { FootageLibrary } from '../library/library'
 import { EditRefused, tidyPlan, shortId, type EditOutcome, type EditorAdapter, type Moment, type Music, type Sources } from './adapter'
@@ -92,7 +92,7 @@ Your replies are short, plain text without Markdown. Say what you did, and what 
 export const SYSTEM_PROMPT = systemPrompt(true)
 const LOCAL_PROMPT = systemPrompt(false)
 
-const VIDEO_CHANGES = ['opening', 'replace', 'shorter', 'longer', 'length', 'faster', 'calmer', 'people', 'variation', 'shape', 'music_on', 'music_off', 'captions_on', 'captions_off'] as const
+const VIDEO_CHANGES = ['opening', 'replace', 'shorter', 'longer', 'length', 'faster', 'calmer', 'people', 'variation', 'shape', 'music_on', 'music_off', 'captions_on', 'captions_off', 'look', 'title'] as const
 
 const TOOL_INPUTS = {
   read_timeline: z.strictObject({}),
@@ -115,10 +115,12 @@ const TOOL_INPUTS = {
   suggest_stories: z.strictObject({ stories: z.array(Story).min(2).max(5) }),
   propose_plan: CreativePlan,
   refine_video: z.strictObject({
-    change: z.enum(VIDEO_CHANGES).describe('"opening": a stronger first shot. "replace": another shot for the clip in "clip". "length" needs length_s. "shape" needs shape.'),
+    change: z.enum(VIDEO_CHANGES).describe('"opening": a stronger first shot. "replace": another shot for the clip in "clip". "length" needs length_s. "shape" needs shape. "look" needs look. "title" needs title, which is text over the start of the video. An empty title takes it away.'),
     clip: z.string().min(1).max(64).optional().describe('A clip id from read_timeline.'),
     length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S).optional(),
     shape: z.enum(SHAPES).optional(),
+    look: z.enum(LOOK_IDS).optional(),
+    title: z.string().max(LONGEST_TITLE).optional().describe('Only words that the user gave you. Never write a place, a date or a name that the user did not say.'),
   }),
   edit_timeline: z.strictObject({
     title: z.string().trim().min(1).max(80).describe('A short name for this change. The user sees it in the history.'),
@@ -146,7 +148,7 @@ export const TOOLS: ToolSpec[] = (Object.keys(TOOL_INPUTS) as ToolName[]).map(na
 })
 
 /** The tool has one flat input, because some services refuse a choice at the top of a schema. */
-function refinementOf({ change, clip, length_s, shape }: z.infer<typeof TOOL_INPUTS['refine_video']>, clips: readonly string[]): RefineInput {
+function refinementOf({ change, clip, length_s, shape, look, title }: z.infer<typeof TOOL_INPUTS['refine_video']>, clips: readonly string[]): RefineInput {
   const need = <T>(value: T | undefined, name: string): T => { if (value === undefined) throw new EditRefused(`The change "${change}" needs ${name}.`); return value }
   switch (change) {
     case 'replace': {
@@ -158,12 +160,14 @@ function refinementOf({ change, clip, length_s, shape }: z.infer<typeof TOOL_INP
     case 'shape': return { kind: 'shape', shape: need(shape, 'shape') }
     case 'music_on': case 'music_off': return { kind: 'music', on: change === 'music_on' }
     case 'captions_on': case 'captions_off': return { kind: 'captions', on: change === 'captions_on' }
+    case 'look': return { kind: 'look', look: need(look, 'look') }
+    case 'title': return { kind: 'title', text: need(title, 'title') }
     default: return { kind: change }
   }
 }
 const CHANGE_TITLES: Record<RefineInput['kind'], string> = {
   opening: 'A stronger opening', replace: 'A different shot', shorter: 'A shorter video', longer: 'A longer video', length: 'A new length', faster: 'A faster video', calmer: 'A calmer video',
-  people: 'More people', variation: 'A variation', shape: 'A new shape', direction: 'A different story', ending: 'A better ending', music: 'Music', captions: 'Captions', style: 'A new style',
+  people: 'More people', variation: 'A variation', shape: 'A new shape', direction: 'A different story', ending: 'A better ending', music: 'Music', captions: 'Captions', style: 'A new style', look: 'A new look', title: 'A title',
 }
 
 const LOOKS = ['look_at_footage', 'look_at_video', 'watch_video']

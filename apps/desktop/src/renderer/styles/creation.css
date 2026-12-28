@@ -75,6 +75,8 @@ html.platform-mac .creation-titlebar { padding-left: calc(env(titlebar-area-x, 0
 .creation-side h3 { margin: 0; color: var(--muted-foreground); font-size: var(--font-size-label); font-weight: 500; }
 .creation-facts { margin: calc(4 * var(--ui-px)) 0 0; color: var(--muted-foreground); }
 .creation-chips { display: flex; flex-wrap: wrap; gap: calc(6 * var(--ui-px)); }
+.creation-title { display: flex; gap: calc(6 * var(--ui-px)); }
+.creation-title input { flex: 1; min-width: 0; }
 .creation-notes { margin: 0; padding-left: calc(16 * var(--ui-px)); color: var(--muted-foreground); font-size: var(--font-size-caption); }
 .creation-notice { display: flex; align-items: center; gap: calc(8 * var(--ui-px)); padding: calc(8 * var(--ui-px)); border: 1px solid var(--border); border-radius: var(--radius-card); }
 .creation-notice > span { flex: 1; }

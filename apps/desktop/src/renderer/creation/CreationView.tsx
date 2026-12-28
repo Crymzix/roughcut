@@ -8,7 +8,7 @@ import { AppIcon } from "@/components/AppIcon";
 import { Button } from "@/components/ui/button";
 import { AppInput } from "../components/AppInput";
 import { WindowControls } from "../components/WindowControls";
-import { CREATION_STAGES, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type StudyView } from "../../shared/creation";
+import { CREATION_STAGES, LONGEST_TITLE, LOOK_IDS, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type StudyView } from "../../shared/creation";
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
@@ -225,6 +225,13 @@ function Results({ state }: { state: CreationState }) {
                 </div>
               </>
             )}
+            <h3 id="creation-look">{t("creation.look_title")}</h3>
+            <div className="creation-chips" role="group" aria-labelledby="creation-look">
+              {LOOK_IDS.map((look) => (
+                <Button key={look} size="sm" disabled={busy || (state.options.look ?? "natural") === look} title={t(`creation.look_hint.${look}`)} onClick={() => void refine({ kind: "look", look })}>{t(`creation.look.${look}`)}</Button>
+              ))}
+            </div>
+            <TitleField key={state.options.title ?? ""} title={state.options.title ?? ""} disabled={busy} onUse={(text) => void refine({ kind: "title", text })} />
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>{t("creation.add_files")}</Button>
           </section>
         )}
@@ -253,6 +260,17 @@ function Results({ state }: { state: CreationState }) {
         <LearnedPart learning={state.learning} />
       </aside>
     </main>
+  );
+}
+
+function TitleField({ title, disabled, onUse }: { title: string; disabled: boolean; onUse: (text: string) => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(title);
+  return (
+    <form className="creation-title" onSubmit={(e) => { e.preventDefault(); onUse(text.trim()); }}>
+      <AppInput value={text} maxLength={LONGEST_TITLE} ariaLabel={t("creation.title.label")} placeholder={t("creation.title.placeholder")} onValueChange={setText} />
+      <Button size="sm" type="submit" disabled={disabled || text.trim() === title}>{t(title && !text.trim() ? "creation.title.remove" : "creation.title.use")}</Button>
+    </form>
   );
 }
 

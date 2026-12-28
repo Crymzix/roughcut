@@ -1103,6 +1103,16 @@ const zhCN: Resources = {
     story_other: "视频展示了 {{count}} 个事件中的 {{shown}} 个。",
     repairs_one: "检查后应用做了 1 处修正。",
     repairs_other: "检查后应用做了 {{count}} 处修正。",
+    look_title: "画面风格",
+    look: { natural: "自然", cinematic: "电影感", documentary: "纪录片", vivid: "鲜艳", film: "胶片" },
+    look_hint: {
+      natural: "保留相机原本的颜色",
+      cinematic: "对比更强，高光更柔和，色彩更沉稳",
+      documentary: "略增对比，色彩沉稳",
+      vivid: "色彩浓郁",
+      film: "低对比，高光柔和，色彩偏淡",
+    },
+    title: { label: "开头的标题", placeholder: "输入标题", use: "添加标题", remove: "移除标题" },
     telling: "换一种讲法",
     direction: { journey: "按顺序", rise: "逐步推向高潮", people: "以人物为主", scenery: "以风景为主", contrast: "强烈对比", chapters: "按场景分段" },
     direction_hint: {

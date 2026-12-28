@@ -90,6 +90,21 @@ func focus(_ path: String) -> Point? {
   return found.map { Point(x: $0.midX, y: 1 - $0.midY) }
 }
 
+struct Subject: Encodable { let kind: String; let confidence: Float; let x: Double; let y: Double; let w: Double; let h: Double }
+
+/// The faces, the people and the objects that stand out in one picture. From the top left, 0 to 1.
+func subjects(_ path: String) -> [Subject] {
+  let faces = VNDetectFaceRectanglesRequest()
+  let people = VNDetectHumanRectanglesRequest()
+  people.upperBodyOnly = false
+  let objects = VNGenerateObjectnessBasedSaliencyImageRequest()
+  guard (try? VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([faces, people, objects])) != nil else { return [] }
+  let named = { (kind: String, all: [VNDetectedObjectObservation]) in
+    all.map { o in Subject(kind: kind, confidence: o.confidence, x: o.boundingBox.minX, y: 1 - o.boundingBox.maxY, w: o.boundingBox.width, h: o.boundingBox.height) }
+  }
+  return named("face", faces.results ?? []) + named("person", people.results ?? []) + named("object", objects.results?.first?.salientObjects ?? [])
+}
+
 struct Resize: Decodable { let files: [String]; let side: Int }
 
 func picture(_ path: String, _ longest: Int) throws -> CGImage {
@@ -133,6 +148,7 @@ let input = FileHandle.standardInput.readDataToEndOfFile()
 switch CommandLine.arguments.dropFirst().first {
 case "look": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { look(path) } })
 case "focus": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { focus(path) } })
+case "subjects": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { subjects(path) } })
 case "related": try emit(related(try JSONDecoder().decode(Question.self, from: input)))
 case "pixels":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
@@ -141,6 +157,6 @@ case "jpeg":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
   try emit(try ask.files.map { path in try autoreleasepool { try jpeg(path, ask.side) } })
 default:
-  FileHandle.standardError.write(Data("usage: roughcut-vision look|focus|related|pixels|jpeg < input.json\n".utf8))
+  FileHandle.standardError.write(Data("usage: roughcut-vision look|focus|subjects|related|pixels|jpeg < input.json\n".utf8))
   exit(2)
 }

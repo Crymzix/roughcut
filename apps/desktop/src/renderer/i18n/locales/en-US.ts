@@ -1176,6 +1176,16 @@ const enUS = {
     story_other: "The video shows {{shown}} of {{count}} events.",
     repairs_one: "The app made 1 repair after the check.",
     repairs_other: "The app made {{count}} repairs after the check.",
+    look_title: "Look",
+    look: { natural: "Natural", cinematic: "Cinematic", documentary: "Documentary", vivid: "Vivid", film: "Film" },
+    look_hint: {
+      natural: "The colors of the camera",
+      cinematic: "More contrast, softer highlights, calm colors",
+      documentary: "A little contrast and calm colors",
+      vivid: "Strong colors",
+      film: "Low contrast, soft highlights and pale colors",
+    },
+    title: { label: "Title over the start", placeholder: "Your title", use: "Add title", remove: "Remove title" },
     telling: "Tell it differently",
     direction: { journey: "In order", rise: "Build to a peak", people: "About the people", scenery: "Views and scenery", contrast: "Strong contrasts", chapters: "Scene by scene" },
     direction_hint: {

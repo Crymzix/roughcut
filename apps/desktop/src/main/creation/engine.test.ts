@@ -92,6 +92,29 @@ describe('the automatic video', () => {
     editor.getClips().forEach((c, i, all) => { expect(c.t_start_us).toBe(i ? all[i - 1]!.t_end_us : 0) })
   })
 
+  it('follows a subject that moves through wide footage, and keeps the numbers', async () => {
+    const wide = (file: string) => {
+      const id = put(file)
+      const p = structuredClone(actor.snapshot()) as Project
+      Object.assign(p.media_pool[id]!.metadata.video!, { width: 1920, height: 1080 })
+      actor.replaceState(p)
+      return id
+    }
+    const subjects = async (_: string, start: number, length: number) => Array.from({ length: Math.ceil(length / 200_000) }, (_, i) => (
+      { t_us: start + i * 200_000, subjects: [{ kind: 'person', confidence: 0.8, x: 0.05 + 0.15 * (start / S + i / 5), y: 0.2, w: 0.1, h: 0.7 }] }))
+    let shots: unknown[] = []
+    const recut = editor.recut.bind(editor)
+    editor.recut = (title, cut) => { shots = cut.shots; return recut(title, cut) }
+    const e = engine({ importFile: async f => wide(f), library: () => Object.assign(library(), { subjects }) })
+    await make(e, files.slice(0, 2))
+    await e.refine({ kind: 'shape', shape: '9:16' })
+    await e.settled()
+    expect(e.state().job).toMatchObject({ state: 'ready', error: null })
+    for (const s of shots) expect(s).toMatchObject({ kept: { subject: 1, too_wide: null } })
+    const places = layers().flatMap(l => l.params.kind === 'VideoClip' ? [l.params.transform.position.x?.mode] : [])
+    expect(places).toContain('Keyframed')
+  })
+
   it('refuses a folder without footage and starts nothing', async () => {
     const e = engine()
     writeFileSync(path.join(dir, 'notes.txt'), 'x')

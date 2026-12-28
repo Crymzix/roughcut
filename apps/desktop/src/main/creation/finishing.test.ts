@@ -1,0 +1,184 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { LOOKS } from '../../shared/creation'
+import { editorAdapter, type Cut, type CutShot, type EditorAdapter } from '../assistant/adapter'
+import { AssistantStore } from '../assistant/store'
+import { parseSpeech } from '../ai/speech'
+import { createActor, type ActorHandle } from '../state/actor'
+import { seededGen } from '../state/ids'
+import { blankProject } from '../state/model'
+import { mediaItemTemplate } from '../state/mutations/media'
+import { captionLines } from './captions'
+import { fitOf, loudnessOf } from './music'
+
+const S = 1_000_000
+const id = (n: number) => `${n.toString(16).padStart(8, '0')}-0000-7000-8000-000000000000`
+const ids = seededGen()
+let actor: ActorHandle, editor: EditorAdapter, provenance: AssistantStore
+
+const shot = (n: number, more: Partial<CutShot> = {}): CutShot => ({ keep: null, media_id: id(n), src_in_us: S, length_us: 2 * S, sound_db: -3, ...more })
+const cut = (shots: CutShot[], more: Partial<Cut> = {}): Cut => ({ width: 1080, height: 1920, shots, music: null, fade_out_us: 0, ...more })
+const root = () => { const p = actor.snapshot(); return p.compositions[p.root_id]! }
+const layers = () => root().tracks.flatMap(t => t.layers)
+const soundOf = (clip: string) => layers().find(l => l.id === root().links.find(k => k.members.includes(clip))!.members.find(m => m !== clip))!
+const span = (l: { t_start_us: number; t_end_us: number }) => [l.t_start_us, l.t_end_us]
+const user = (name: string, args: object) => { const a = actor.mcpCall(name, JSON.stringify(args)); if (!a.ok) throw new Error(a.error.message) }
+
+beforeEach(() => {
+  actor = createActor({ initial: blankProject(ids, 'demo'), idGen: ids })
+  const p = structuredClone(actor.snapshot())
+  for (let n = 1; n < 6; n++) {
+    const item = mediaItemTemplate(id(n), 'Video', 6 * S, true)
+    Object.assign(item.metadata, { video: { ...item.metadata.video, width: 1080, height: 1920 } })
+    p.media_pool[id(n)] = item
+  }
+  actor.replaceState(p)
+  provenance = new AssistantStore(path.join(mkdtempSync(path.join(tmpdir(), 'finishing-')), 'assistant.db'))
+  editor = editorAdapter({ actor: () => actor, client: 'Roughcut', provenance })
+})
+afterEach(() => { provenance.close() })
+
+describe('soft cuts', () => {
+  const make = (first: Partial<CutShot>, second: Partial<CutShot> = {}) => { editor.recut('Make', cut([shot(1, first), shot(2, second), shot(3)])); return editor.getClips() }
+
+  it('lets a sound go on under the next picture, without a change of the pictures', () => {
+    const [a, b] = make({ linger_us: 700_000 }) as [ReturnType<typeof make>[0], ReturnType<typeof make>[0]]
+    expect(span(a)).toEqual([0, 2 * S])
+    expect(soundOf(a.id).t_end_us).toBe(2 * S + 700_000)
+    expect(soundOf(b.id).t_start_us).toBe(b.t_start_us)
+    expect(root().transitions).toMatchObject([{ kind: { kind: 'Crossfade' }, duration_us: 700_000, extended_us: 700_000 }])
+    expect(editor.getClips().every(c => c.mine && !c.placed)).toBe(true)
+  })
+
+  it('changes slowly between two pictures, and still reports the cut at its place', () => {
+    const clips = make({}, { dissolve: true })
+    expect(clips.map(span)).toEqual([[0, 2 * S], [2 * S, 4 * S], [4 * S, 6 * S]])
+    expect(layers().find(l => l.id === clips[0]!.id)!.t_end_us).toBe(2 * S + 400_000)
+  })
+
+  it('keeps the cut hard when the file has no more footage', () => {
+    make({ linger_us: 700_000, src_in_us: 4 * S }, { dissolve: true })
+    expect(root().transitions).toEqual([])
+  })
+
+  it('replaces the clip on each side of a soft cut, and the soft cut comes back', () => {
+    for (const which of [0, 1]) {
+      const clip = make({ linger_us: 700_000 }, { dissolve: true })[which]!
+      editor.swap('Swap', [{ clip: clip.id, shots: [shot(4)] }])
+      expect(editor.getClips().map(span)).toEqual([[0, 2 * S], [2 * S, 4 * S], [4 * S, 6 * S]])
+      expect(editor.getClips()[which]!.media_id).toBe(id(4))
+      expect(root().transitions.map(t => t.duration_us).sort()).toEqual([400_000, 700_000])
+    }
+  })
+
+  it('makes a new cut around a clip that the user trimmed, although its long sound stayed behind', () => {
+    const [first] = make({ linger_us: 700_000 })
+    user('trim_layer', { layer_id: first!.id, edge: 'out', t_edge_us: 1_500_000 })
+    editor.recut('Again', cut([shot(1, { keep: first!.id, length_us: 1_500_000 }), shot(5), shot(4)]))
+    expect(editor.getClips().map(span)).toEqual([[0, 1_500_000], [1_500_000, 3_500_000], [3_500_000, 5_500_000]])
+    expect(span(soundOf(first!.id))).toEqual([0, 1_500_000])
+  })
+
+  it('leaves a long sound that the user made', () => {
+    const [first] = make({})
+    const sound = soundOf(first!.id)
+    user('move_layers', { layer_ids: [soundOf(editor.getClips()[1]!.id).id], track_id: 'spawn', escape_link: true })
+    user('trim_layer', { layer_id: sound.id, edge: 'out', t_edge_us: 2_500_000, escape_link: true })
+    editor.look('Look', LOOKS.film)
+    expect(soundOf(first!.id).t_end_us).toBe(2_500_000)
+  })
+})
+
+describe('a look', () => {
+  const effects = () => editor.getClips().map(c => Object.fromEntries(layers().find(l => l.id === c.id)!.effects.map(e => [e.kind, e.params.amount])))
+  const as = (look: object) => Object.fromEntries(Object.entries(look).map(([k, value]) => [k, { mode: 'Static', value }]))
+
+  it('changes as a whole, keeps the correction of the light, and goes away', () => {
+    editor.recut('Make', cut([shot(1, { brightness: 6, look: LOOKS.cinematic }), shot(2, { look: LOOKS.cinematic })]))
+    expect(effects()).toEqual([as({ ...LOOKS.cinematic, brightness: 6 }), as(LOOKS.cinematic)])
+    editor.look('Look', LOOKS.vivid)
+    expect(effects()).toEqual([as({ brightness: 6, ...LOOKS.vivid }), as(LOOKS.vivid)])
+    editor.look('Look', LOOKS.natural)
+    expect(effects()).toEqual([as({ brightness: 6 }), {}])
+    expect(editor.getClips().every(c => c.mine)).toBe(true)
+  })
+
+  it('leaves the colors that the user set', () => {
+    editor.recut('Make', cut([shot(1), shot(2)]))
+    user('add_effect', { layer_id: editor.getClips()[0]!.id, kind: 'saturation', params: { amount: 50 } })
+    editor.look('Look', LOOKS.film)
+    expect(effects()).toEqual([as({ saturation: 50 }), as(LOOKS.film)])
+  })
+
+  it('goes on in a shot that takes the place of another one', () => {
+    editor.recut('Make', cut([shot(1, { look: LOOKS.film }), shot(2, { look: LOOKS.film })]))
+    editor.swap('Swap', [{ clip: editor.getClips()[0]!.id, shots: [shot(3)] }])
+    expect(effects()).toEqual([as(LOOKS.film), as(LOOKS.film)])
+  })
+})
+
+describe('a title', () => {
+  const titles = () => layers().flatMap(l => l.params.kind === 'Text' ? [{ id: l.id, text: l.params.content, at: span(l) }] : [])
+
+  it('has the words of the user, changes, stays through a new cut, and goes away', () => {
+    editor.recut('Make', cut([shot(1), shot(2)], { title: 'A long day' }))
+    expect(titles()).toMatchObject([{ text: 'A long day', at: [0, 3_500_000] }])
+    editor.title('Title', 'Another day')
+    editor.recut('Again', cut([shot(3), shot(4)], { title: 'Another day' }))
+    expect(titles().map(t => t.text)).toEqual(['Another day'])
+    editor.title('Title', '')
+    expect(titles()).toEqual([])
+  })
+
+  it('does not replace a title that the user changed', () => {
+    editor.recut('Make', cut([shot(1), shot(2)], { title: 'A long day' }))
+    user('update_layer_params', { layer_id: titles()[0]!.id, patch: { kind: 'Text', content: 'My day' } })
+    editor.title('Title', 'Another day')
+    expect(titles().map(t => t.text)).toEqual(['My day'])
+  })
+})
+
+describe('music and words', () => {
+  const plan = { target_us: 30 * S, shot_us: 2 * S, talk: 0 }
+  const song = (bpm: number | null, more = {}) => ({ length_us: 60 * S, bpm, loud: { mean_db: -15, spread_db: 2 }, ...more })
+
+  it('prefers the tempo that fits the shots, enough length and music that a person can hear', () => {
+    expect(fitOf(song(120), plan)).toBeGreaterThan(fitOf(song(60), plan))
+    expect(fitOf(song(120), plan)).toBeGreaterThan(fitOf(song(120, { length_us: 10 * S }), plan))
+    expect(fitOf(song(120, { loud: { mean_db: -60, spread_db: 0 } }), plan)).toBe(0)
+  })
+
+  it('prefers a steady level under speech', () => {
+    const steady = song(90, { loud: { mean_db: -15, spread_db: 1 } })
+    const wild = song(120, { loud: { mean_db: -15, spread_db: 9 } })
+    expect(fitOf(steady, { ...plan, talk: 1 })).toBeGreaterThan(fitOf(wild, { ...plan, talk: 1 }))
+  })
+
+  it('measures the level in decibels', () => {
+    const { mean_db, spread_db } = loudnessOf(new Float32Array(11_025 * 4).fill(0.1))
+    expect(mean_db).toBeCloseTo(-20, 1)
+    expect(spread_db).toBeCloseTo(0, 5)
+  })
+
+  const said = (tokens: Array<[string, number, number]>) => parseSpeech({ result: { language: 'en' }, transcription: [{ offsets: { from: 0, to: 6000 }, text: ' Look at the whale', tokens: tokens.map(([text, from, to]) => ({ text, offsets: { from, to } })) }] }).phrases
+
+  it('cuts a phrase at the times of its words', () => {
+    const phrases = said([['[_BEG_]', 0, 0], [' Look', 0, 300], [' at', 300, 500], [' the', 500, 700], [' wh', 5000, 5400], ['ale', 5400, 6000]])
+    expect(captionLines(phrases, 0, 3 * S)[0]!.text).toBe('Look at the')
+    expect(captionLines(phrases, 4 * S, 2 * S)[0]!.text).toBe('whale')
+  })
+
+  it('has no times for words that are not the phrase', () => {
+    expect(said([[' Look', 0, 300], [' \uFFFD', 300, 500]])[0]!.words).toBeUndefined()
+  })
+
+  it('divides a phrase of a language that has no spaces', () => {
+    const text = 'สวัสดีครับ วันนี้อากาศดีมาก'
+    const [first, last] = [0, 3].map(from => captionLines([{ start_us: 0, end_us: 6 * S, text }], from * S, 3 * S)[0]!.text) as [string, string]
+    expect(text.startsWith(first)).toBe(true)
+    expect(text.endsWith(last)).toBe(true)
+    expect(first.length).toBeLessThan(text.length)
+  })
+})

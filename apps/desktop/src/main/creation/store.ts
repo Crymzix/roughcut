@@ -1,5 +1,5 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
-import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type DirectionId, type ProjectType, type RefineInput, type StudyView, type WatchedReport } from '../../shared/creation'
+import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type DirectionId, type LookId, type ProjectType, type RefineInput, type StudyView, type WatchedReport } from '../../shared/creation'
 import type { CaptionLine, Cut, Cutting, Swap } from '../assistant/adapter'
 import type { CoverageResult, Requirement } from './coverage'
 import type { Asked, Edits, Evidence } from './preferences'
@@ -50,6 +50,8 @@ export interface JobBody {
   /** The clips that change, when the rest of the video must stay the same. */
   swap: Swap[] | null
   captions: CaptionLine[] | null
+  /** A change of the look or of the title only. */
+  touch?: { look: LookId } | { title: string }
   notes: CreationNote[]
   /** The events that the video must show. A job of an older version has no value. */
   story: Requirement[] | null

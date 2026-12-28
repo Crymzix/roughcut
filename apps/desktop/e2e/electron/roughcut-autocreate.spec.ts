@@ -55,16 +55,23 @@ test('footage becomes a finished video without a prompt, and the user can change
     expect(version!.review!.peak_db!).toBeLessThanOrEqual(-0.5)
     expect(files.map(hashOf), 'the original files stay the same').toEqual(before)
 
-    await test.step('a stronger opening changes only the opening', async () => {
-      const others = (await layers(page)).filter(l => l.id !== story[0]!.id && l.t_start_us >= story[0]!.t_end_us)
+    await test.step('a stronger opening changes the opening, and at most one later shot takes its old place', async () => {
+      const before = await layers(page)
       await page.getByRole('button', { name: 'Stronger opening' }).click()
       await expect.poll(async () => (await state(page)).job?.state).toBe('running').catch(() => {})
       const after = await ready(page)
       const now = await clips(page)
       expect(now.map(c => [c.t_start_us, c.t_end_us])).toEqual(story.map(c => [c.t_start_us, c.t_end_us]))
-      expect(now.slice(1)).toEqual(story.slice(1))
+      const moved = now.slice(1).filter((c, i) => c.id !== story[i + 1]!.id)
+      expect(moved.length).toBeLessThanOrEqual(1)
+      if (moved.length) {
+        expect(story[0]!.media_label).toBeTruthy()
+        expect(moved[0]!.media_label, 'the old first shot takes the place of the shot that went to the start').toBe(story[0]!.media_label)
+        expect(now[0]!.media_label).toBe(story.find(c => c.t_start_us === moved[0]!.t_start_us)!.media_label)
+      }
       const all = await layers(page)
-      for (const l of others) expect(all).toContainEqual(l)
+      const changed = [now[0]!, ...moved].map(c => c.t_start_us)
+      for (const l of before) if (!changed.includes(l.t_start_us)) expect(all).toContainEqual(l)
       expect(after.versions.length + after.versions[0]!.notes.length).toBeGreaterThan(0)
     })
 
@@ -83,6 +90,20 @@ test('footage becomes a finished video without a prompt, and the user can change
       await shoot(page, 'create-shots')
       await page.locator('.creation-versions li').first().getByRole('button', { name: 'Copy this version' }).click()
       await expect.poll(async () => (await state(page)).versions.length).toBe(count + 2)
+    })
+
+    await test.step('a look and a title change nothing else', async () => {
+      const was = await clips(page)
+      await page.getByRole('button', { name: 'Cinematic', exact: true }).click()
+      await expect.poll(async () => (await state(page)).options.look, { timeout: 60_000 }).toBe('cinematic')
+      await ready(page)
+      await page.getByLabel('Title over the start').fill('A day outside')
+      await page.getByRole('button', { name: 'Add title' }).click()
+      await expect.poll(async () => (await state(page)).options.title, { timeout: 60_000 }).toBe('A day outside')
+      await ready(page)
+      await shoot(page, 'create-look-title')
+      expect((await clips(page)).map(c => [c.id, c.t_start_us, c.t_end_us])).toEqual(was.map(c => [c.id, c.t_start_us, c.t_end_us]))
+      expect((await layers(page)).filter(l => /text/i.test(l.kind)).length).toBe(1)
     })
 
     await test.step('an exact length, then an earlier version', async () => {
