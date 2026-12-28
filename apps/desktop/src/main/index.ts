@@ -149,6 +149,8 @@ const e2eStalledEncoderMs = process.env.WEFTCUT_E2E_BUILD === '1'
 // (`e2e_failing_hardware_encoder` in native/src/export/videosink.rs).
 const e2eFailingHardwareEncoder = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.WEFTCUT_E2E_FAILING_HARDWARE_ENCODER === '1'
 const e2eVideoUrl = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_VIDEO_URL?.startsWith('http://127.0.0.1:') ? process.env.ROUGHCUT_E2E_VIDEO_URL : null
+const e2eCreation = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_CREATION_LOG
+  ? { log: process.env.ROUGHCUT_E2E_CREATION_LOG, without: (process.env.ROUGHCUT_E2E_WITHOUT ?? '').split(',') } : null
 const useNativeViewer = !app.isPackaged && ['viewer', 'copy'].includes(process.env.WEFTCUT_NATIVE_VIDEO ?? '')
 const sharedViewer = process.platform === 'win32' && process.env.WEFTCUT_NATIVE_VIDEO === 'viewer'
 let mainWindow: BrowserWindow | null = null
@@ -1442,7 +1444,8 @@ void app.whenReady().then(async () => {
   if (appEditor) try {
     const { openCreation } = await import('./creation/host.js')
     creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => app.getPath('documents'),
-      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, backend: backend! })
+      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, backend: backend!,
+      think: () => localModels?.chatModel() ? (prompt, schema, signal) => localModels!.answer(prompt, schema, signal) : null })
   } catch (error) { console.warn('[creation] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
@@ -2116,6 +2119,8 @@ void app.whenReady().then(async () => {
         case 'creation_style_delete': return creation.deleteStyle(String(args.id))
         case 'creation_learning': return creation.setLearning(args.on === true)
         case 'creation_learning_reset': return creation.forgetLearned()
+        case 'creation_screen': await creation.setScreen(args.open); return null
+        case 'creation_watch': return creation.watch(String(args.id))
       }
     }
     if (channel.startsWith('assistant_')) {

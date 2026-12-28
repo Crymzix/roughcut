@@ -77,7 +77,9 @@ html.platform-mac .creation-titlebar { padding-left: calc(env(titlebar-area-x, 0
 .creation-chips { display: flex; flex-wrap: wrap; gap: calc(6 * var(--ui-px)); }
 .creation-notes { margin: 0; padding-left: calc(16 * var(--ui-px)); color: var(--muted-foreground); font-size: var(--font-size-caption); }
 .creation-notice { display: flex; align-items: center; gap: calc(8 * var(--ui-px)); padding: calc(8 * var(--ui-px)); border: 1px solid var(--border); border-radius: var(--radius-card); }
-.creation-notice span { flex: 1; }
+.creation-notice > span { flex: 1; }
+.creation-notice progress { display: block; width: 100%; margin-top: calc(6 * var(--ui-px)); }
+.creation-shots li > p { margin: 0; font-size: var(--font-size-caption); }
 .creation-side p.creation-note { margin: 0; }
 .creation-strength { display: flex; align-items: center; gap: calc(8 * var(--ui-px)); width: 100%; font-size: var(--font-size-caption); }
 .creation-strength > .app-slider { flex: 1; }

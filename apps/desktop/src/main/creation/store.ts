@@ -1,8 +1,9 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
-import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type ProjectType, type RefineInput } from '../../shared/creation'
-import type { CaptionLine, Cut, CutShot, Cutting } from '../assistant/adapter'
+import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type DirectionId, type ProjectType, type RefineInput, type StudyView, type WatchedReport } from '../../shared/creation'
+import type { CaptionLine, Cut, Cutting, Swap } from '../assistant/adapter'
 import type { CoverageResult, Requirement } from './coverage'
 import type { Asked, Edits, Evidence } from './preferences'
+import type { Concept } from './director'
 import type { ProjectProfile } from './profile'
 import type { StyleFacts } from './reference'
 import { SIGNALS_VERSION, type Signals } from './signals'
@@ -39,15 +40,15 @@ const MIGRATIONS = [`
 export interface JobBody {
   paths: string[]
   name: string
-  refine: RefineInput | null
+  refine: RefineInput | { kind: 'enhance' } | null
   options: CreationOptions
   /** Original path to media id, for the files that are in the project. */
   imported: Record<string, string>
   skipped: Array<{ file: string; reason: string }>
   profile: ProjectProfile | null
   cut: Cut | null
-  /** One clip that changes, when the rest of the video must stay the same. */
-  swap: { clip: string; shot: CutShot } | null
+  /** The clips that change, when the rest of the video must stay the same. */
+  swap: Swap[] | null
   captions: CaptionLine[] | null
   notes: CreationNote[]
   /** The events that the video must show. A job of an older version has no value. */
@@ -62,6 +63,16 @@ export interface JobBody {
   /** The media of the project at the start, by content. */
   media: string[]
   asked?: Asked
+  /** `wait`: the app still looks deeper into the footage. Absent in the jobs of an older app. */
+  study?: StudyView['state'] | 'wait'
+  /** The version from the second look. */
+  better?: string | null
+  direction?: DirectionId
+  directions?: DirectionId[]
+  /** The story from the language model on this computer. */
+  concept?: Concept | null
+  /** The value that the version from the second look must reach. */
+  must_beat?: number
   took_ms: Partial<Record<CreationStage, number>>
 }
 export interface CreationJob {
@@ -76,6 +87,10 @@ export interface VersionInfo {
   coverage?: CoverageResult
   asked?: Asked
   edits?: Edits
+  direction?: DirectionId
+  /** The directions that the footage of this version supports. */
+  directions?: DirectionId[]
+  watched?: WatchedReport
 }
 export interface SavedStyle { id: string; name: string; facts: StyleFacts }
 
@@ -125,6 +140,7 @@ export class CreationStore {
     return { id, project_id, dir, state, stage, attempts, error, body: JSON.parse(body) as JobBody }
   }
 
+  removeVersion(project: string, id: string): void { this.db.prepare('DELETE FROM versions WHERE project_id = ? AND id = ?').run(project, id) }
   addVersion(v: { id: string; project_id: string; name: string | null; kind: CreationVersion['kind']; info: VersionInfo; cutting: Cutting }): void {
     this.db.prepare(`INSERT INTO versions (id, project_id, number, name, kind, made_at, info, cutting)
       VALUES (?, ?, (SELECT coalesce(max(number), 0) + 1 FROM versions WHERE project_id = ?), ?, ?, ?, ?, ?) 

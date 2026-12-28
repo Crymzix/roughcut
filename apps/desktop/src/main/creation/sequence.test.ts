@@ -23,7 +23,7 @@ function moment(i: number, more: Partial<EditorialMoment> = {}): EditorialMoment
     id: `m${i}:0`, media_id: `m${i}`, hash: '', label: `clip ${i}.mov`, still: false, room, ...room, peak_us: room.end_us / 2,
     scores: { technical: r(), composition: r(), motion: r(), people: r(), sound: null, hook: r(), closing: r() }, flags: [], usable: true,
     captured_ms: Date.UTC(2024, 0, 1 + Math.floor(i / 6), 10, i % 6), tags: [`tag${i % 5}`], text: [], faces: 0, print: print(i), shape: 'portrait', width: 1080, height: 1920,
-    curve: null, speech: [], light: 120, loud_db: -20, confidence: 1, version: 1, ...more,
+    curve: null, speech: [], light: 120, loud_db: -20, pan: null, actions: [], about: null, view: null, confidence: 1, version: 1, ...more,
   }
 }
 function input(moments: EditorialMoment[], options: Partial<CreationOptions> = {}, more: Partial<SequenceInput> = {}, fps?: Fps): SequenceInput {

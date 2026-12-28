@@ -42,6 +42,8 @@ export interface TimelineView {
 export interface EditOutcome { checkpoint_id: string; changes: EditChanges }
 
 /** One shot of a finished cut, with exact times. `keep` names a clip of the timeline that stays as it is. */
+/** New shots in the time of one clip. */
+export interface Swap { clip: string; shots: CutShot[] }
 export interface CutShot {
   keep: string | null
   /** The exact place, for a cut around clips that the user placed. */
@@ -79,7 +81,9 @@ export interface EditorAdapter {
   getEdited(): Set<string>
   recut(title: string, cut: Cut): EditOutcome
   /** Put other pictures in the place of one clip. Its length and all other layers stay the same. */
-  swap(title: string, clip: string, shot: CutShot): EditOutcome
+  swap(title: string, swaps: readonly Swap[]): EditOutcome
+  /** The version that `recut` would make, without a change of the timeline. */
+  draft(cut: Cut): Cutting
   /** Replace the captions that the app laid. The times are timeline times. */
   caption(title: string, lines: readonly CaptionLine[]): EditOutcome
   /** Change the level of the sound that the app laid. */
@@ -459,14 +463,20 @@ class Rehearsal {
     }
   }
 
-  swap(ref: string, shot: CutShot): void {
+  swap(ref: string, shots: readonly CutShot[]): void {
     const clip = this.find(ref, 'clip')
     this.claim(clip)
     const track = everyLayer(this.root()).find(x => x.layer.id === clip.id)!.track.id
     this.call('delete_layers', { layer_ids: [clip.id, ...this.partners(clip)] })
-    const [id] = this.place([{ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start: clip.t_start_us, end: clip.t_end_us }], track)
-    this.dress(id!, shot)
-    this.caption(captionsAt(shot, clip.t_start_us), clip.t_start_us, clip.t_end_us)
+    let t = clip.t_start_us
+    const spans = shots.map((shot, i) => {
+      const start = t
+      t = i === shots.length - 1 ? clip.t_end_us : this.grid(t + shot.length_us)
+      return { shot, start, end: t }
+    })
+    const ids = this.place(spans.map(({ shot, start, end }) => ({ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start, end })), track)
+    spans.forEach(({ shot }, i) => { this.dress(ids[i]!, shot) })
+    this.caption(spans.flatMap(({ shot, start }) => captionsAt(shot, start)), clip.t_start_us, clip.t_end_us)
   }
 
   level(delta: number): void {
@@ -775,7 +785,15 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
       return new Set(everyLayer(rootOf(project)).filter(({ layer }) => !mine(layer)).map(({ layer }) => layer.id))
     },
     recut: (title, cut) => commit(title, r => { r.recut(cut) }, { allowProtected: false }),
-    swap: (title, clip, shot) => commit(title, r => { r.swap(clip, shot) }, { allowProtected: true }, false),
+    swap: (title, swaps) => commit(title, r => { for (const s of swaps) r.swap(s.clip, s.shots) }, { allowProtected: true }, false),
+    draft(cut) {
+      const { base, rehearsal } = rehearse(r => { r.recut(cut) }, { allowProtected: false })
+      rehearsal.fitMusic()
+      const next = rehearsal.project()
+      const before = new Set(everyLayer(rootOf(base)).map(({ layer }) => layer.id))
+      deps.provenance.remember(everyLayer(rootOf(next)).filter(({ layer }) => !before.has(layer.id)).map(({ layer }) => ({ id: layer.id, fingerprint: fingerprint(layer) })))
+      return { compositions: next.compositions, root_id: next.root_id }
+    },
     caption: (title, lines) => commit(title, r => { r.caption(lines) }, { allowProtected: false }, false),
     level: (title, delta_db) => commit(title, r => { r.level(delta_db) }, { allowProtected: false }, false),
     restore(title, cutting) {

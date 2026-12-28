@@ -14,6 +14,7 @@ import { transcribe, type Speech, type SpeechFiles } from './speech'
 /** Raise the number of a layer when its stored form or its method changes. */
 const PIPELINE: Record<Layer, number> = { pictures: 1, speech: 1, description: DESCRIBE_PROMPT_VERSION, meaning: 1 }
 const DESCRIBE_SIDE = 640
+const ANSWER_LIMIT_MS = 180_000
 /** A blue square, for a test of the description model. */
 const TEST_PICTURE = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYyLjI4LjEwMgD/2wBDAAg+Pkk+SVVVVVVVVWRdZGhoaGRkZGRoaGhwcHCDg4NwcHBoaHBwfHyDg4+Tj4eHg4eTk5ubm7q6srLZ2eD/////xABMAAEBAAAAAAAAAAAAAAAAAAAABQEBAQAAAAAAAAAAAAAAAAAAAAYQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCeArUiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//2Q=='
 /** The other half stays free for the editor and the system. */
@@ -116,6 +117,20 @@ export class LocalModels implements LibraryAi {
 
   chat<T>(work: (server: { url: string; key: string }) => Promise<T>): Promise<T> {
     return this.alone(this.deps.describer, () => this.deps.chat.use({ ...this.need('vlm') as LlamaFiles, projector: null }, work))
+  }
+
+  /** One answer in a fixed form from the language model on this computer. */
+  answer(prompt: string, schema: object, signal: AbortSignal): Promise<unknown> {
+    return this.chat(async server => {
+      const reply = await fetch(`${server.url}/v1/chat/completions`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_LIMIT_MS)]),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${server.key}` },
+        body: JSON.stringify({ temperature: 0.2, seed: 1, max_tokens: 600, chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } }, messages: [{ role: 'user', content: prompt }] }),
+      })
+      if (!reply.ok) throw new Error(`The language model answered ${reply.status}: ${(await reply.text()).slice(0, 300)}`)
+      const body = await reply.json() as { choices?: Array<{ message?: { content?: string } }> }
+      return JSON.parse(body.choices?.[0]?.message?.content ?? 'null') as unknown
+    })
   }
 
   /** Two large models at the same time can fill the memory, so one waits and the other goes. */

@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import type { AssistantStore } from '../assistant/store'
 import { costOf, ServiceRefused } from '../assistant/providers'
+import type { WatchedReport } from '../../shared/creation'
 import type { FootageLibrary, WatchableClip } from '../library/library'
 import { VIDEO_CHANGED_EVENT, VIDEO_MODELS, VideoModelId, type VideoState, type WatchEnd } from '../../shared/video'
 import { GEMINI_URL, NoUse, PICTURES_PER_SECOND, ServiceBusy, type WatchRequest, type WatchService } from './gemini'
@@ -42,6 +43,15 @@ export function piecesOf(clip: WatchableClip): Piece[] {
     else pieces.push({ clip, parts: [part] })
   }
   return pieces
+}
+
+const OVERLAP_US = 4_000_000
+/** Parts that share some seconds, so the service sees each cut with its context. */
+export function partsOf(length_us: number): Array<{ start_us: number; end_us: number }> {
+  if (length_us <= LONGEST_VIDEO_US) return [{ start_us: 0, end_us: length_us }]
+  const count = Math.ceil((length_us - OVERLAP_US) / (LONGEST_VIDEO_US - OVERLAP_US))
+  const step = (length_us - OVERLAP_US) / count
+  return Array.from({ length: count }, (_, i) => ({ start_us: Math.round(i * step), end_us: Math.round(i * step + step + OVERLAP_US) }))
 }
 
 const spanOf = ({ parts }: Piece) => ({ start_us: parts[0]!.start_us, end_us: parts.at(-1)!.end_us })
@@ -187,6 +197,31 @@ export class VideoWatcher {
       const { answer } = await this.ask(project, file, 0, end_us - start_us, limit_usd, { prompt: REPORT_PROMPT, schema: REPORT_SCHEMA, max_tokens: REPORT_TOKENS }, signal)
       return { report: VideoReport.parse(answer) }
     } finally { await fs.rm(file, { force: true }) }
+  }
+
+  /** The most that a look at the whole video costs. */
+  mostForVideo(length_us: number): number { return partsOf(length_us).reduce((n, p) => n + this.most((p.end_us - p.start_us) / 1e6, REPORT_TOKENS), 0) }
+
+  /** The whole finished video, also a long one. The service sees a part again only after that part changed. */
+  async watchVideo(length_us: number, mark: (start_us: number, end_us: number) => string, known: WatchedReport['sections'], signal: AbortSignal): Promise<WatchedReport> {
+    const project = this.deps.project()
+    if (!project || !this.mayWatch()) throw new Error('The user did not allow videos.')
+    const sections: WatchedReport['sections'] = []
+    const parts = partsOf(length_us)
+    for (const { start_us, end_us } of parts) {
+      const at = mark(start_us, end_us)
+      const old = known.find(s => s.mark === at)
+      if (old) { sections.push({ ...old, start_us, end_us, faults: old.faults.map(f => ({ ...f, at_us: f.at_us - old.start_us + start_us })) }); continue }
+      const file = await this.deps.render(start_us, end_us, signal)
+      try {
+        const before = sections.at(-1)
+        const prompt = parts.length === 1 ? REPORT_PROMPT : `${REPORT_PROMPT}\nThis is part ${sections.length + 1} of ${parts.length} of the video.${before ? ` The part before it shows: ${before.summary}` : ''}${sections.length + 1 < parts.length ? ' The video goes on after this part, so its end is not the end of the video.' : ''}`
+        const { answer } = await this.ask(project, file, 0, end_us - start_us, Infinity, { prompt, schema: REPORT_SCHEMA, max_tokens: REPORT_TOKENS }, signal)
+        const { faults, ...said } = VideoReport.parse(answer)
+        sections.push({ mark: at, start_us, end_us, ...said, faults: faults.map(f => ({ at_us: start_us + Math.round(f.at_s * 1e6), fault: f.fault, advice: f.advice })).filter(f => f.at_us < end_us) })
+      } finally { await fs.rm(file, { force: true }) }
+    }
+    return { reviewer: this.price().id, at: this.now().toISOString(), sections }
   }
 
   private assertBudget(seconds: number, output: number, limit_usd: number): number {

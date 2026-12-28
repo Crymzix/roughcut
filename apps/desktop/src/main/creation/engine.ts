@@ -2,20 +2,20 @@ import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
   CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, PathInput, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
-  type CreationJobView, type CreationNote, type CreationStage, type CreationState, type CreationVersion,
+  type CreationJobView, type CreationNote, type DirectionId, type StudyStep, type StudyView, type WatchedReport, type CreationStage, type CreationState, type CreationVersion,
 } from '../../shared/creation'
-import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter } from '../assistant/adapter'
+import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter, Swap } from '../assistant/adapter'
 import type { VideoChange } from '../assistant/assistant'
 import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
 import type { MediaItem, Project } from '../state/model'
 import { coverageOf, requirementsOf, type Requirement, type ShownPart } from './coverage'
 import { editsBetween, nearestTo } from './edit-diff'
-import { eventsOf } from './events'
+import { eventsOf, type Grouping } from './events'
 import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
-import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
+import { bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { musicStart } from './music'
 import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type Edits, type SOURCE_WEIGHT } from './preferences'
 import { profileOf, typeOf, type ProjectProfile } from './profile'
@@ -23,8 +23,13 @@ import type { AppliedStyle, StyleFacts } from './reference'
 import { levelChange, scoreOf, type PreviewFacts } from './review'
 import { makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
+import { conceptOf, type Concept, type Think } from './director'
+import { directed, directionsFor, diverse } from './directions'
+import { burdenOf, findingsOf, type OnTimeline } from './editorial'
+import { openingsFor } from './opening'
+import type { Placed } from './placed'
 import { MAX_ATTEMPTS, type CreationJob, type CreationStore, type JobBody } from './store'
-import { blueprintOf, sectionsFor, type Role } from './story'
+import { blueprintOf, sectionsFor, SECTIONS, type Role, type Section } from './story'
 
 const HASH = /^[0-9a-f]{64}$/
 const POLL_MS = 250
@@ -35,9 +40,16 @@ const UNDER_MUSIC_DB = -14
 const LIGHT_LIMITS = { low: 70, high: 175, most: 14 }
 const PREVIEW_HEIGHT = 720
 const TALL_PREVIEW_HEIGHT = 960
-const BETTER_OPENING = 0.02
+const BETTER_SHOT = 0.02
+/** The usual telling wins unless another one is clearly better. */
+const USUAL_TELLING = 3
+const PLANNED_TELLING = 4
+const BETTER_VERSION = 1
+const DEEP_LAYERS = ['pictures', 'description'] as const
+const MOST_DEEP_FILES = 80
 const USUAL_SHOT_US = 2_000_000
 const MOST_REPAIR_PASSES = 2
+const MOST_REPAIRS = 4
 
 /** An answer for the user. All other errors are faults of the app. */
 export class CreationRefused extends Error {}
@@ -73,9 +85,20 @@ export interface EngineDeps {
   /** True while the timeline cannot change, such as during an export. */
   locked: () => boolean
   send: (event: string, payload: unknown) => void
+  /** Every choice, for the evaluation of the app. It is absent in normal use. */
+  record?: (entry: Record<string, unknown>) => void
+  /** The language model on this computer, or null without one. */
+  think?: () => Think | null
+  /** The video service, when the user allows it. */
+  watch?: () => { most_usd: (length_us: number) => number; look: (length_us: number, mark: (start_us: number, end_us: number) => string, known: WatchedReport['sections'], signal: AbortSignal) => Promise<WatchedReport> } | null
+  /** An evaluation can turn off parts of the engine, to compare them. */
+  without?: ReadonlySet<EnginePart>
 }
+export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs'] as const
+export type EnginePart = (typeof ENGINE_PARTS)[number]
 
-interface Material { clips: Clip[]; moments: EditorialMoment[]; events: ReturnType<typeof eventsOf>['events']; dated: boolean }
+interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
+interface Study { job: CreationJob; abort: AbortController; step: StudyStep; progress: StudyView['progress']; done: Promise<void> }
 
 const skippedFiles = (files: readonly string[]) => files.map(file => ({ file, reason: 'The app cannot open this file type.' }))
 const nameOf = (m: MediaItem | undefined) => m?.label ?? path.basename(m?.path_abs ?? '')
@@ -94,12 +117,25 @@ export function timelineMark(p: Project): string {
   const body = Object.values(p.compositions).map(c => [c.width, c.height, c.transitions, c.tracks.filter(t => t.layers.length).map(t => [t.enabled, t.muted, t.solo, t.layers])])
   return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 32)
 }
+/** The content of one part of the timeline, with times from its start. */
+const sectionMark = (p: Project, from: number, to: number) => {
+  const root = rootOf(p)
+  const layers = root.tracks.filter(t => t.enabled).flatMap(t => t.layers.filter(l => l.t_start_us < to && l.t_end_us > from).map(l => [t.muted, l.t_start_us - from, l.t_end_us - from, l.params, l.effects]))
+  return createHash('sha256').update(JSON.stringify([root.width, root.height, layers])).digest('hex').slice(0, 32)
+}
 const previewHeight = (p: Project) => { const { width, height } = rootOf(p); return height > width ? Math.min(height, TALL_PREVIEW_HEIGHT) : Math.min(height, PREVIEW_HEIGHT) }
 /** A change of one part, so the app does not choose all shots again. */
-const keepsCut = ({ refine }: JobBody) => refine?.kind === 'opening' || refine?.kind === 'replace' || refine?.kind === 'captions'
+const keepsCut = ({ refine }: JobBody) => refine?.kind === 'opening' || refine?.kind === 'ending' || refine?.kind === 'replace' || refine?.kind === 'captions'
 const hasContent = (p: Project) => rootOf(p).tracks.some(t => t.layers.length)
 
+const stillLooks = (body?: JobBody) => body?.study === 'wait' || body?.study === 'running'
+const inBackground = (body: JobBody) => body.refine?.kind === 'enhance'
+
 export class CreationEngine {
+  private study: Study | null = null
+  /** The screen of the automatic video covers the timeline, so a short change of the timeline disturbs nobody. */
+  private screen = false
+  private watching: AbortController | null = null
   private active: { job: CreationJob; abort: AbortController; done: Promise<void> } | null = null
   private progress: { done: number; total: number } | null = null
   private closed = false
@@ -113,8 +149,9 @@ export class CreationEngine {
     const project = this.deps.project()
     const id = project?.project_id ?? null
     const job = this.active?.job ?? (id ? store.jobOf(id) : null)
-    const versions = id ? store.versions(id) : []
-    const mark = project && timelineMark(project)
+    const behind = this.active && inBackground(this.active.job.body) ? this.active.job.body : null
+    const versions = id ? store.versions(id).filter(v => v.id !== behind?.version_id) : []
+    const mark = behind ? behind.base : project && timelineMark(project)
     const current = versions.find(v => v.info.fingerprint === mark)?.id ?? null
     const clips = project && !this.active ? this.deps.editor.getClips() : []
     const seen = new Set(versions.flatMap(v => v.kind === 'yours' ? [] : v.info.media))
@@ -123,8 +160,12 @@ export class CreationEngine {
       job: job && this.view(job),
       versions: versions.map(({ info, ...v }): CreationVersion => ({
         id: v.id, name: v.name, number: v.number, kind: v.kind, made_at: v.made_at, favourite: v.favourite === 1,
-        length_us: info.length_us, story: info.coverage ? { parts: info.coverage.required.length, missing: info.coverage.missing.length } : null, width: info.width, height: info.height, clips: info.clips, preview: info.preview && this.deps.exists(info.preview) ? info.preview : null, review: info.review, notes: info.notes, type: info.type,
+        length_us: info.length_us, story: info.coverage ? { parts: info.coverage.required.length, missing: info.coverage.missing.length } : null, width: info.width, height: info.height, clips: info.clips, preview: info.preview && this.deps.exists(info.preview) ? info.preview : null, review: info.review, watched: info.watched ?? null, notes: info.notes, type: info.type, direction: info.direction ?? null,
       })),
+      study: this.studyView(job),
+      directions: (versions.find(v => v.id === current) ?? versions.find(v => v.info.directions))?.info.directions ?? [],
+      watch_usd: (v => v ? this.deps.watch?.()?.most_usd(v.info.length_us) ?? null : null)(versions.find(v => v.id === current)),
+      watching: this.watching !== null,
       current, edited: !!project && versions.length > 0 && current === null && hasContent(project),
       new_media: project && versions.length ? this.pictures(project).filter(m => !seen.has(m.file_hash_blake3)).length : 0,
       notes: job?.state === 'ready' ? job.body.notes : [],
@@ -145,30 +186,33 @@ export class CreationEngine {
     const { files, pictures, unsupported } = await mediaIn(paths)
     if (!pictures) throw new CreationRefused('no_media')
     await this.interrupt()
-    this.begin({ project_id: null, dir: null, body: this.newBody({ paths: files, name: nameFor(paths, files), skipped: skippedFiles(unsupported) }), stage: 'importing' })
+    this.begin({ project_id: null, dir: null, body: this.newBody({ paths: files, name: nameFor(paths, files), skipped: skippedFiles(unsupported), study: 'wait' }), stage: 'importing' })
     return this.state()
   }
 
   /** Add files to the open project, or use the new files in it, and make a new version. */
   async add(input: unknown): Promise<CreationState> {
     const project = this.needProject()
+    await this.stepAside()
     this.refuseWhileBusy()
     const { files, pictures, unsupported } = Array.isArray(input) && input.length ? await mediaIn(PathsInput.parse(input)) : { files: [], pictures: 1, unsupported: [] }
     if (!files.length && !pictures) throw new CreationRefused('no_media')
     if (!files.length && !this.pictures(project).length) throw new CreationRefused('no_media')
     this.refuseLocked()
     this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing',
-      body: this.newBody({ paths: files, name: project.metadata.name, options: this.state().options, asked: this.askedNow(), skipped: skippedFiles(unsupported) }) })
+      body: this.newBody({ paths: files, name: project.metadata.name, options: this.state().options, asked: this.askedNow(), skipped: skippedFiles(unsupported), study: 'wait' }) })
     return this.state()
   }
 
-  refine(input: unknown, by_user = true): CreationState {
+  async refine(input: unknown, by_user = true): Promise<CreationState> {
     const change = RefineInput.parse(input)
+    const looks = !!this.study || !!this.active && inBackground(this.active.job.body)
+    if (this.active && inBackground(this.active.job.body)) await this.stepAside()
     const project = this.needProject()
     this.refuseWhileBusy()
     if (!hasContent(project)) throw new CreationRefused('no_video')
     if (change.kind === 'style' && change.id && !this.deps.store.styles().some(s => s.id === change.id)) throw new CreationRefused('no_style')
-    if (change.kind !== 'opening' && change.kind !== 'replace' && change.kind !== 'captions') this.refuseLocked()
+    if (!['opening', 'ending', 'replace', 'captions'].includes(change.kind)) this.refuseLocked()
     const root = rootOf(project)
     const length = Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))) / 1e6
     const limit = (s: number) => Math.round(Math.min(LONGEST_VIDEO_S, Math.max(SHORTEST_VIDEO_S, s)) * 10) / 10
@@ -179,13 +223,14 @@ export class CreationEngine {
     if (change.kind === 'faster') options.pace = pace(1)
     if (change.kind === 'calmer') options.pace = pace(-1)
     if (change.kind === 'people') options.people = true
-    if (change.kind === 'variation') options.seed = (options.seed + 1) % 1_000_000
+    if (change.kind === 'variation') Object.assign(options, { seed: (options.seed + 1) % 1_000_000, direction: undefined })
+    if (change.kind === 'direction') Object.assign(options, { direction: change.direction, seed: 0 })
     if (change.kind === 'length') options.length_s = change.length_s
     if (change.kind === 'shape') options.shape = change.shape
     if (change.kind === 'music') options.music = change.on
     if (change.kind === 'captions') options.captions = change.on
     if (change.kind === 'style') { delete options.style; if (change.id) options.style = { id: change.id, intensity: change.intensity } }
-    this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: change, asked: askedAfter(this.askedNow(), change, by_user, randomUUID()) }) })
+    this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: change, asked: askedAfter(this.askedNow(), change, by_user, randomUUID()), ...(looks || stillLooks(this.deps.store.jobOf(project.project_id)?.body) ? { study: 'wait' } : {}) }) })
     return this.state()
   }
 
@@ -193,10 +238,11 @@ export class CreationEngine {
   async changeFor(input: unknown, signal: AbortSignal): Promise<VideoChange> {
     signal.throwIfAborted()
     this.lastEdit = null
-    try { this.refine(input, false) } catch (e) { throw e instanceof CreationRefused ? new CreationRefused(FOR_THE_ASSISTANT[e.message] ?? e.message) : e }
+    try { await this.refine(input, false) } catch (e) { throw e instanceof CreationRefused ? new CreationRefused(FOR_THE_ASSISTANT[e.message] ?? e.message) : e }
     const { job } = this.active!
     const stop = () => { void this.cancel(job.id) }
     signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) stop()
     try { await this.settled() } finally { signal.removeEventListener('abort', stop) }
     signal.throwIfAborted()
     if (job.state !== 'ready') throw new CreationRefused(job.error ?? 'The work stopped before the end.')
@@ -209,6 +255,7 @@ export class CreationEngine {
 
   /** Make the small video of the timeline as it is now. An edited timeline becomes a version first. */
   async preview(): Promise<CreationState> {
+    await this.stepAside()
     const project = this.needProject()
     this.refuseWhileBusy()
     if (!hasContent(project)) throw new CreationRefused('no_video')
@@ -238,28 +285,33 @@ export class CreationEngine {
     const project = this.deps.project()
     if (this.closed || !project || this.active) return
     const job = this.deps.store.jobOf(project.project_id)
+    if (job?.state === 'running' && inBackground(job.body)) this.putBack(job, 'running')
     if (job?.state === 'running') this.run(job)
-    else this.changed()
+    else { if (job) this.lookDeeper(job); this.changed() }
   }
 
   /** The user leaves the project. The job stays saved at its stage. */
   leaving(): void {
+    this.study?.abort.abort()
+    this.watching?.abort()
     if (this.active?.job.project_id) this.active.abort.abort()
   }
 
   async restore(id: string): Promise<CreationState> {
+    await this.stepAside()
     const project = this.needProject()
     this.refuseWhileBusy()
     const cutting = this.deps.store.cutting(project.project_id, id)
     if (!cutting) throw new CreationRefused('no_version')
-    this.saveYours(project)
+    this.saveYours(this.needProject())
     this.deps.editor.restore('Open a saved version', cutting)
     this.changed()
     return this.state()
   }
 
   /** Save the timeline as it is now, for example after manual edits. */
-  save(name?: string): CreationState {
+  async save(name?: string): Promise<CreationState> {
+    await this.stepAside()
     const project = this.needProject()
     if (!hasContent(project)) throw new CreationRefused('no_video')
     this.learn(this.keep(project, 'yours', { name: name === undefined ? null : VersionNameInput.parse(name) }), 'save')
@@ -323,11 +375,162 @@ export class CreationEngine {
     if (this.closed) return
     this.closed = true
     this.stop.abort()
+    this.study?.abort.abort()
+    this.watching?.abort()
     this.active?.abort.abort()
     this.deps.store.close()
   }
 
   settled(): Promise<void> { return this.active?.done ?? Promise.resolve() }
+  async studied(): Promise<void> { while (this.study || this.active) await (this.study?.done ?? this.active?.done) }
+
+  /** The user opens the editor: the timeline that the user knows comes back, and the second look goes on without it. */
+  async setScreen(open: unknown): Promise<void> {
+    this.screen = open === true
+    const job = this.active?.job
+    if (this.screen || !job || !inBackground(job.body)) return
+    await this.stepAside('running')
+    this.lookDeeper(job)
+    this.changed()
+  }
+
+  /** The user always comes first. Work in the background stops and leaves the timeline as it was. */
+  private async stepAside(study: 'cancelled' | 'running' = 'cancelled'): Promise<void> {
+    const job = this.active?.job
+    if (!job || !inBackground(job.body)) return
+    await this.interrupt()
+    if (job.state === 'running') this.putBack(job, study)
+  }
+
+  /** The video service watches the finished video. The user asks for this, and it can cost money. */
+  async watch(id: string): Promise<CreationState> {
+    const project = this.needProject()
+    this.refuseWhileBusy()
+    const watch = this.deps.watch?.()
+    if (!watch) throw new CreationRefused('no_watch')
+    const versions = this.deps.store.versions(project.project_id)
+    const version = versions.find(v => v.id === id)
+    if (!version || version.info.fingerprint !== timelineMark(project)) throw new CreationRefused('no_version')
+    if (this.watching) throw new CreationRefused('busy')
+    const watching = this.watching = new AbortController()
+    this.changed()
+    try {
+      const watched = await watch.look(version.info.length_us, (from, to) => sectionMark(project, from, to), versions.flatMap(v => v.info.watched?.sections ?? []), watching.signal)
+      if (!this.closed) this.deps.store.setInfo(project.project_id, id, { ...version.info, watched })
+    } finally { if (this.watching === watching) this.watching = null; this.changed() }
+    return this.state()
+  }
+
+  private studyView(job: CreationJob | null): StudyView | null {
+    if (this.study) return { state: 'running', step: this.study.step, progress: this.study.progress, version: null }
+    if (!job) return null
+    if (this.active?.job === job && inBackground(job.body)) return { state: 'running', step: job.stage === 'rendering' || job.stage === 'reviewing' || job.stage === 'finishing' ? 'reviewing' : 'improving', progress: null, version: null }
+    const { study } = job.body
+    return job.state !== 'ready' && job.state !== 'cancelled' || !study || study === 'wait' || study === 'running' ? null : { state: study, step: null, progress: null, version: job.body.better ?? null }
+  }
+
+  /** The first video never waits for a model. After it is ready, the models of this computer look at the best files, and the app tries to make a better version. */
+  private lookDeeper(job: CreationJob): void {
+    if (this.deps.without?.has('second_look') || this.closed || this.study || this.active || job.state !== 'ready' || !stillLooks(job.body) || job.project_id !== this.deps.project()?.project_id) return
+    const abort = new AbortController()
+    const study: Study = this.study = { job, abort, step: 'looking', progress: null, done: Promise.resolve() }
+    const end = (state: NonNullable<JobBody['study']> | undefined, better: string | null = null) => {
+      Object.assign(job.body, { study: state, better })
+      this.record(job)
+    }
+    let next: Parameters<CreationEngine['begin']>[0] | null = null
+    study.done = this.improve(study, end).then(n => { next = n }).catch(e => {
+      if (abort.signal.aborted || e instanceof Interrupted) return
+      console.warn('[creation] the second look stopped', e)
+      end('failed')
+    }).finally(() => {
+      if (this.study === study) this.study = null
+      if (next && !abort.signal.aborted && !this.active && !this.closed) this.begin(next)
+      this.changed()
+    })
+  }
+
+  /** The files on the timeline first, then the best other files. */
+  private byValue(moments: readonly EditorialMoment[]): string[] {
+    const { media_pool } = this.needProject()
+    const best = [...moments].filter(m => m.usable).sort((a, b) => (b.scores.hook ?? 0) - (a.scores.hook ?? 0)).map(m => m.hash)
+    return [...new Set([...this.deps.editor.getClips().map(c => media_pool[c.media_id]?.file_hash_blake3 ?? ''), ...best])].filter(h => HASH.test(h)).slice(0, MOST_DEEP_FILES)
+  }
+
+  private async improve(study: Study, end: (state: NonNullable<JobBody['study']> | undefined, better?: string | null) => void): Promise<Parameters<CreationEngine['begin']>[0] | null> {
+    const { job, abort: { signal } } = study
+    const library = this.deps.library()
+    const show = (step: StudyStep, progress: StudyView['progress'] = null) => {
+      if (study.step === step && study.progress?.done === progress?.done && study.progress?.total === progress?.total) return
+      Object.assign(study, { step, progress })
+      this.changed()
+    }
+    const think = this.deps.without?.has('story_model') ? null : this.deps.think?.() ?? null
+    const files = library ? this.byValue(this.material().moments) : []
+    if (!library || (job.body.study === 'wait' && !library.unseen(DEEP_LAYERS, files) && !think) || this.deps.editor.getClips().some(c => c.locked)) { end(undefined); return null }
+    job.body.study = 'running'
+    this.record(job)
+    library.analyze(DEEP_LAYERS, files)
+    for (;;) {
+      const { done, total } = library.progress(DEEP_LAYERS)
+      show('looking', { done, total })
+      if (done >= total) break
+      await wait(POLL_MS * 2, signal)
+      library.resume()
+    }
+    show('story')
+    let material = this.material()
+    const { options } = job.body
+    const profile = (m: Material) => this.profileFor(m, options)
+    const concept = think ? await conceptOf(material, profile(material), directionsFor(profile(material), material), think, signal) : null
+    show('improving')
+    for (let attempt = 0; attempt < 3; attempt++) {
+      while (this.deps.locked() || this.active) await wait(POLL_MS, signal)
+      signal.throwIfAborted()
+      const project = this.needProject()
+      const mark = timelineMark(project)
+      material = this.material()
+      const canvas = profile(material)
+      const kept = this.kept(material.moments, material.clips, canvas.fps)
+      const music = options.music ? await this.chooseMusic(canvas.target_us) : null
+      const best = this.candidates(material, canvas, options, kept, music, concept)[0]
+      const now = this.valueNow(material)
+      if (!best || best.score < now + BETTER_VERSION || this.isLike(best.sequence)) { end('nothing_better'); return null }
+      const versions = this.deps.store.versions(project.project_id)
+      if (this.screen && versions.some(v => v.kind !== 'yours' && v.info.fingerprint === mark)) {
+        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: { kind: 'enhance' }, concept, must_beat: now, study: 'running' }) }
+      }
+      const cut = await this.cutOf(best.sequence, canvas, music, options.captions, signal, () => {})
+      if (timelineMark(this.needProject()) !== mark || this.deps.locked()) continue
+      const cutting = this.deps.editor.draft(cut)
+      const id = randomUUID()
+      const story = requirementsOf(best.sequence.coverage, material.events)
+      this.keep({ ...project, ...cutting }, 'enhanced', { id, name: concept?.title || null, body: { ...this.newBody({ paths: [], name: '' }), options, story, profile: canvas, direction: best.direction, directions: directionsFor(canvas, material).map(d => d.id), media: this.pictures(project).map(m => m.file_hash_blake3) }, clips: cut.shots.map(s => ({ media_id: s.media_id, src_in_us: s.src_in_us, t_start_us: 0, t_end_us: s.length_us })) })
+      end('ready', id)
+      return null
+    }
+    end('nothing_better')
+    return null
+  }
+
+  private isLike({ shots }: Sequence): boolean {
+    const now = this.deps.editor.getClips()
+    return shots.length === now.length && shots.every((s, i) => s.moment.media_id === now[i]!.media_id && Math.abs(s.src_in_us - now[i]!.src_in_us) < 200_000)
+  }
+
+  private onTimeline(moments: readonly EditorialMoment[], clips: readonly Clip[]): OnTimeline[] {
+    const timeline = this.deps.editor.getClips()
+    return this.placed(timeline, moments, clips).map((p, i) => ({ ...p, id: timeline[i]!.id, t_start_us: timeline[i]!.t_start_us }))
+  }
+
+  /** The value of the video on the timeline, from the plan and from the checks that need no finished video. */
+  private valueNow(material: Material): number {
+    const { fps } = rootOf(this.needProject())
+    const shots = this.onTimeline(material.moments, material.clips).map((s, i, all) => ({ moment: s.moment, src_in_us: s.src_in_us, frames: usToFrames(s.length_us, fps), role: (i === 0 ? 'opening' : i === all.length - 1 ? 'closing' : 'build') as Role, keep: null }))
+    const frames = shots.reduce((n, s) => n + s.frames, 0)
+    const missing = this.covers(this.storyNow(this.needProject().project_id), this.deps.editor.getClips()).missing.map((_, i) => i)
+    return scoreOf({ shots, frames, target: frames, coverage: [], missing_events: missing, value: 0 }, new Set(material.moments.filter(m => m.usable).map(m => m.media_id)).size, reviewTimeline(this.needProject(), id => this.deps.library()!.segments(id)))
+  }
 
   private learn(id: string, source: keyof typeof SOURCE_WEIGHT): void {
     const { store } = this.deps
@@ -411,10 +614,12 @@ export class CreationEngine {
 
   private view(job: CreationJob): CreationJobView {
     return { id: job.id, state: job.state === 'running' && this.active?.job.id !== job.id ? 'paused' : job.state, stage: job.stage, error: job.error, skipped: job.body.skipped, dir: job.dir,
-      progress: this.active?.job.id === job.id ? this.progress : null }
+      progress: this.active?.job.id === job.id ? this.progress : null, background: inBackground(job.body) }
   }
 
   private begin(job: Pick<CreationJob, 'project_id' | 'dir' | 'stage' | 'body'>): void {
+    this.study?.abort.abort()
+    this.study = null
     const old = job.project_id && this.deps.store.jobOf(job.project_id)
     if (old && (old.state === 'failed' || old.state === 'paused' || old.state === 'running')) this.deps.store.saveJob({ ...old, state: 'cancelled' })
     const id = randomUUID()
@@ -445,12 +650,14 @@ export class CreationEngine {
     active.done = this.work(job, abort.signal).catch(e => { console.error('[creation] the job stopped', e) }).finally(() => {
       if (this.active === active) this.active = null
       this.progress = null
+      this.lookDeeper(job)
       this.changed()
     })
     this.changed()
   }
 
   private async interrupt(): Promise<void> {
+    this.study?.abort.abort()
     const active = this.active
     if (!active) return
     active.abort.abort()
@@ -462,9 +669,34 @@ export class CreationEngine {
     const id = asked ?? this.active?.job.id ?? (project && this.deps.store.jobOf(project.project_id)?.id)
     if (!asked || asked === this.active?.job.id) await this.interrupt()
     const job = id && this.deps.store.job(id)
-    if (job && (job.state === 'running' || job.state === 'paused' || job.state === 'failed')) this.deps.store.saveJob({ ...job, state })
+    if (job && inBackground(job.body) && job.state === 'running') this.putBack(job, 'cancelled')
+    else if (job && (job.state === 'running' || job.state === 'paused' || job.state === 'failed')) this.deps.store.saveJob({ ...job, state })
+    else if (job && stillLooks(job.body)) {
+      this.deps.library()?.cancel()
+      this.deps.store.saveJob({ ...job, body: { ...job.body, study: 'cancelled' } })
+    }
     this.changed()
     return this.state()
+  }
+
+  /** The version from the second look goes, and the video that the user knows comes back. */
+  private putBack(job: CreationJob, study: 'cancelled' | 'failed' | 'nothing_better' | 'running'): void {
+    const { body } = job
+    const project = this.deps.project()
+    if (project && project.project_id === job.project_id) {
+      if (body.laid && body.laid !== body.base && timelineMark(project) === body.laid) this.backTo(body.base)
+      if (body.version_id && timelineMark(this.needProject()) === body.base) this.deps.store.removeVersion(project.project_id, body.version_id)
+    }
+    Object.assign(job, { state: study === 'nothing_better' || study === 'running' ? 'ready' : 'cancelled' })
+    Object.assign(body, { study, better: null })
+    this.record(job)
+  }
+
+  private backTo(mark: string | null): void {
+    const { project_id } = this.needProject()
+    const version = this.deps.store.versions(project_id).find(v => v.info.fingerprint === mark)
+    const cutting = version && this.deps.store.cutting(project_id, version.id)
+    if (cutting) this.deps.editor.restore('Keep the video on the timeline', cutting)
   }
 
   private record(job: CreationJob): void { if (!this.closed) this.deps.store.saveJob(job) }
@@ -501,6 +733,7 @@ export class CreationEngine {
           continue
         }
         if (e instanceof Interrupted || signal.aborted) { job.attempts = 0; this.record(job); return }
+        if (inBackground(job.body)) { console.warn('[creation] the better version stopped', e); this.putBack(job, 'failed'); return }
         Object.assign(job, { state: 'failed', error: e instanceof Error ? e.message : String(e) })
         this.record(job)
         return
@@ -597,39 +830,57 @@ export class CreationEngine {
     const library = this.deps.library()!
     const clips = this.pictures(this.needProject()).map((m): Clip => {
       const notes = library.notesOf(m.file_hash_blake3)
+      const watched = library.watchedOf(m.file_hash_blake3)
       return {
         media_id: m.id, hash: m.file_hash_blake3, label: m.label ?? path.basename(m.path_abs), still: m.kind === 'Image',
         width: m.metadata.video?.width ?? 0, height: m.metadata.video?.height ?? 0, length_us: m.metadata.duration_us ?? 0,
         captured_ms: this.deps.store.captured(m.file_hash_blake3) ?? null, segments: library.segments(m.id), signals: this.deps.store.signals(m.file_hash_blake3), speech: notes.speech,
-        opinions: notes.moments.flatMap(o => o.shows ? [{ start_us: o.start_us, end_us: o.end_us, opening: o.shows.opening / 10, ending: o.shows.ending / 10 }] : []),
+        views: library.viewsOf(m.file_hash_blake3),
+        opinions: [
+          ...watched.map(({ start_us, end_us, note }) => ({ start_us, end_us, opening: note.opening / 10, ending: note.ending / 10, peak_us: note.best_us, about: { text: note.text, activities: [], objects: [], setting: '', shot: null } })),
+          ...notes.moments.flatMap(o => o.shows ? [{ start_us: o.start_us, end_us: o.end_us, opening: o.shows.opening / 10, ending: o.shows.ending / 10, about: { text: o.shows.text, activities: o.shows.activities, objects: o.shows.objects, setting: o.shows.setting, shot: o.shows.shot } }] : []),
+        ],
       }
     })
     let moments = momentsOf(clips)
     if (!moments.some(m => m.usable)) moments = moments.map(m => ({ ...m, usable: !m.flags.some(f => f.code === 'black' || f.code === 'too_short') }))
-    return { clips, moments, ...eventsOf(moments) }
+    return { clips, moments, ...eventsOf(moments, this.storyNow(this.needProject().project_id)) }
+  }
+
+  private preferences(moments: readonly EditorialMoment[]) {
+    const { store } = this.deps
+    const { project_id } = this.needProject()
+    return store.learning() ? preferencesFor(store.evidence().filter(e => e.project !== project_id), typeOf(moments.filter(m => m.usable)).type, Date.now()) : undefined
+  }
+
+  private profileFor({ moments, events, dated }: Material, given: CreationOptions): ProjectProfile {
+    const project = this.needProject()
+    const root = rootOf(project)
+    const filled = hasContent(project)
+    const rates = this.pictures(project).flatMap(m => m.metadata.video?.fps_num && m.kind === 'Video' ? [m.metadata.video.fps_num / (m.metadata.video.fps_den ?? 1)] : [])
+    const options = filled && !given.shape ? { ...given, shape: shapeOfCanvas(root.width, root.height)! } : given
+    // The options of this project already hold its own changes, so its evidence would count two times.
+    const preferences = this.preferences(moments)
+    const profile = profileOf({ moments, events, dated, rates, options, style: this.styleFor(options), ...(preferences ? { preferences } : {}) })
+    if (filled) {
+      profile.fps = root.fps
+      if (profile.shape === shapeOfCanvas(root.width, root.height)) Object.assign(profile, { width: root.width, height: root.height })
+    }
+    return profile
   }
 
   private async profiling(job: CreationJob, _signal: AbortSignal): Promise<void> {
     const { body } = job
     if (keepsCut(body)) return
     const project = this.needProject()
-    const { moments, events, dated } = this.material()
+    const material = this.material()
+    const { moments, events, dated } = material
     if (!moments.some(m => m.usable)) throw new CreationRefused('no_usable')
-    const filled = hasContent(project)
     const root = rootOf(project)
-    const rates = this.pictures(project).flatMap(m => m.metadata.video?.fps_num && m.kind === 'Video' ? [m.metadata.video.fps_num / (m.metadata.video.fps_den ?? 1)] : [])
-    const usable = moments.filter(m => m.usable)
-    // The options of this project already hold its own changes, so its evidence would count two times.
-    const preferences = this.deps.store.learning() ? preferencesFor(this.deps.store.evidence().filter(e => e.project !== project.project_id), typeOf(usable).type, Date.now()) : undefined
-    if (preferences && !filled && !body.refine && !this.deps.store.versions(project.project_id).length) {
-      body.options = { ...body.options, captions: body.options.captions || preferences.captions, ...(preferences.shape && !body.options.shape ? { shape: preferences.shape } : {}) }
-    }
-    const options = filled && !body.options.shape ? { ...body.options, shape: shapeOfCanvas(root.width, root.height)! } : body.options
-    const profile = profileOf({ moments, events, dated, rates, options, style: this.styleFor(options), ...(preferences ? { preferences } : {}) })
-    if (filled) {
-      profile.fps = root.fps
-      if (profile.shape === shapeOfCanvas(root.width, root.height)) Object.assign(profile, { width: root.width, height: root.height })
-    } else if (root.width !== profile.width || root.height !== profile.height || root.fps.num !== profile.fps.num || root.fps.den !== profile.fps.den) {
+    const preferences = body.refine || hasContent(project) || this.deps.store.versions(project.project_id).length ? undefined : this.preferences(moments)
+    if (preferences) body.options = { ...body.options, captions: body.options.captions || preferences.captions, ...(preferences.shape && !body.options.shape ? { shape: preferences.shape } : {}) }
+    const profile = this.profileFor(material, body.options)
+    if (!hasContent(project) && (root.width !== profile.width || root.height !== profile.height || root.fps.num !== profile.fps.num || root.fps.den !== profile.fps.den)) {
       try { this.deps.setCanvas({ width: profile.width, height: profile.height, fps: profile.fps }) } catch {
         // The frame rate is locked after the first clip, also when the timeline is empty again.
         profile.fps = root.fps
@@ -654,6 +905,29 @@ export class CreationEngine {
     })
   }
 
+  /** Each telling that the footage supports, the best first. The list has the most different ones before their near copies. */
+  private candidates({ moments, events, scenes }: Material, profile: ProjectProfile, options: CreationOptions, kept: readonly KeptClip[], music: { beats_us: number[] } | null, concept: Concept | null) {
+    const files = new Set(moments.filter(m => m.usable).map(m => m.media_id)).size
+    const all = directionsFor(profile, { events, scenes }).filter(d => d.id === 'journey' || !this.deps.without?.has('directions'))
+    const chosen = all.filter(d => d.id === options.direction)
+    const make = (direction: (typeof all)[number], style: (typeof STYLES)[number], plan: Concept | null) => {
+      const inPlan = plan && [...plan.order.flatMap(id => events.filter(e => e.id === id)), ...events.filter(e => !plan.order.includes(e.id))]
+      const list = inPlan ? inPlan.map((e, index) => ({ ...e, index })) : events
+      const sequence = makeSequence({
+        moments, events: list, scenes, direction, profile: inPlan ? { ...profile, chronological: true } : profile, style, seed: options.seed, people: options.people, kept,
+        ...(plan ? { ends: plan } : {}), ...(music ? { beats_us: music.beats_us } : {}),
+        blueprint: n => {
+          const base = directed(blueprintOf(profile, list, n), direction)
+          return inPlan ? { ...base, chronological: true, coverage: base.coverage.map(c => c.need !== 'unavailable' && plan.order.includes(list[c.event]!.id) ? { ...c, need: 'required' as const } : c) } : base
+        },
+      })
+      return { sequence, direction: direction.id, plan, score: scoreOf(sequence, files, []) + (plan ? PLANNED_TELLING : direction.id === 'journey' ? USUAL_TELLING : 0) }
+    }
+    const list = (chosen.length ? chosen : all).flatMap(d => (d.id === 'journey' || chosen.length ? STYLES : STYLES.slice(0, 1)).map(style => make(d, style, null)))
+    if (concept && !chosen.length) list.push(make(all.find(d => d.id === concept.direction) ?? all[0]!, STYLES[0]!, concept))
+    return diverse(list.filter(c => c.sequence.shots.length))
+  }
+
   private async selecting(job: CreationJob, signal: AbortSignal): Promise<void> {
     const { body } = job
     if (body.refine?.kind === 'captions') {
@@ -667,13 +941,14 @@ export class CreationEngine {
     const kept = this.kept(moments, material.clips, profile.fps)
     if (kept.length) body.notes.push({ code: 'kept_clips', value: kept.length })
     const music = body.options.music ? await this.chooseMusic(profile.target_us) : null
-    const files = new Set(moments.filter(m => m.usable).map(m => m.media_id)).size
-    const rated = STYLES.map(style => {
-      const sequence = makeSequence({ moments, events, profile, style, seed: body.options.seed, people: body.options.people, kept, ...(music ? { beats_us: music.beats_us } : {}), blueprint: n => blueprintOf(profile, events, n) })
-      return { sequence, score: scoreOf(sequence, files, []) }
-    }).sort((a, b) => b.score - a.score)
-    const best = rated[body.options.seed % rated.length]!.sequence
-    if (!best.shots.length) throw new CreationRefused('no_usable')
+    const rated = this.candidates(material, profile, body.options, kept, music, body.concept ?? null)
+    const pick = rated[body.options.seed % Math.max(1, rated.length)]
+    if (!pick) throw new CreationRefused('no_usable')
+    const best = pick.sequence
+    body.direction = pick.direction
+    body.directions = directionsFor(profile, material).map(d => d.id)
+    this.deps.record?.({ kind: 'candidates', options: body.options, profile, events: events.map(e => ({ id: e.id, firm: e.firm, files: [...new Set(e.moments.map(m => m.hash))] })), concept: body.concept ?? null,
+      chosen: rated.indexOf(pick), list: rated.map(c => ({ direction: c.direction, planned: !!c.plan, score: c.score, missing: c.sequence.missing_events.length, shots: c.sequence.shots.map(s => ({ moment: s.moment.id, role: s.role, src_in_us: s.src_in_us, frames: s.frames })) })) })
     if (Math.abs(best.frames - best.target) >= 1) body.notes.push({ code: 'length_short', value: seconds(frameToUs(best.frames - best.target, profile.fps)) })
     body.story = requirementsOf(best.coverage, events)
     body.cut = await this.cutOf(best, profile, music, body.options.captions, signal)
@@ -701,13 +976,13 @@ export class CreationEngine {
     return captionLines(this.deps.library()!.notesOf(item.file_hash_blake3).speech, src_in_us, length_us)
   }
 
-  private async cutOf(sequence: Sequence, profile: ProjectProfile, music: Awaited<ReturnType<CreationEngine['chooseMusic']>>, captions: boolean, signal: AbortSignal): Promise<Cut> {
+  private async cutOf(sequence: Sequence, profile: ProjectProfile, music: Awaited<ReturnType<CreationEngine['chooseMusic']>>, captions: boolean, signal: AbortSignal, count = (done: number, total: number) => { this.count(done, total) }): Promise<Cut> {
     const shots: CutShot[] = []
     const duck: NonNullable<Cut['music']>['duck'] = []
     let frame = 0
     for (const s of sequence.shots) {
       if (signal.aborted) throw new Interrupted()
-      this.count(shots.length, sequence.shots.length)
+      count(shots.length, sequence.shots.length)
       frame = s.start ?? frame
       const start_us = frameToUs(frame, profile.fps)
       frame += s.frames
@@ -745,13 +1020,20 @@ export class CreationEngine {
     const { body } = job
     const timeline = this.deps.editor.getClips()
     body.story = this.storyNow(this.needProject().project_id)
-    const index = body.refine!.kind === 'replace' ? timeline.findIndex(c => c.id === (body.refine as { clip: string }).clip) : 0
+    const index = body.refine!.kind === 'ending' ? timeline.length - 1 : body.refine!.kind === 'replace' ? timeline.findIndex(c => c.id === (body.refine as { clip: string }).clip) : 0
     const clip = timeline[index]
     if (!clip) throw new CreationRefused('no_video')
     if (clip.locked) throw new CreationRefused('locked')
     const { story } = body as { story: Requirement[] }
-    const why = body.refine!.kind === 'opening' ? 'opening' : 'asked'
-    const found = this.findSwap(timeline, index, moments, clips, why, story)
+    const why = body.refine!.kind === 'replace' ? 'asked' : 'better'
+    const canvas = rootOf(this.needProject())
+    const music = canvas.tracks.some(t => t.layers.some(l => l.params.kind === 'Audio' && l.params.role === 'music'))
+    const lay = async (list: ReturnType<CreationEngine['repairs']>) => { body.swap = await this.swapsOf(list, music, body.options.captions); if (signal.aborted) throw new Interrupted() }
+    if (body.refine!.kind === 'opening') {
+      const plan = this.betterOpening(timeline, moments, clips, story)
+      if (plan) { await lay(plan); return }
+    }
+    const found = body.refine!.kind === 'opening' ? null : this.findSwap(timeline, index, moments, clips, why, story)
     if (!found) {
       const length_us = clip.t_end_us - clip.t_start_us
       const shorter = timeline.map(c => c === clip ? { ...c, t_end_us: c.t_start_us + Math.min(length_us, USUAL_SHOT_US) } : c)
@@ -760,30 +1042,54 @@ export class CreationEngine {
       job.state = 'ready'
       return
     }
-    const music = rootOf(this.needProject()).tracks.some(t => t.layers.some(l => l.params.kind === 'Audio' && l.params.role === 'music'))
-    if (signal.aborted) throw new Interrupted()
-    body.swap = { clip: clip.id, shot: await this.shotOf(found.moment, found.src_in_us, clip.t_end_us - clip.t_start_us, rootOf(this.needProject()), music, null, body.options.captions) }
+    await lay([{ clip: clip.id, shots: [{ moment: found.moment, src_in_us: found.src_in_us, length_us: clip.t_end_us - clip.t_start_us }] }])
   }
 
-  /** Only the user can take the last shot of a required event out of the story, and then other shots of that event still come first. */
-  private findSwap(timeline: ReturnType<EditorAdapter['getClips']>, index: number, moments: readonly EditorialMoment[], clips: readonly Clip[], why: 'opening' | 'asked' | 'repair', story: readonly Requirement[]) {
-    const at = timeline.map(c => {
+  private async swapsOf(list: ReadonlyArray<{ clip: string; shots: readonly Placed[] }>, music: boolean, captions: boolean): Promise<Swap[]> {
+    const out: Swap[] = []
+    for (const { clip, shots } of list) {
+      const laid: CutShot[] = []
+      for (const s of shots) laid.push(await this.shotOf(s.moment, s.src_in_us, s.length_us, rootOf(this.needProject()), music, null, captions))
+      out.push({ clip, shots: laid })
+    }
+    return out
+  }
+
+  /** The first seconds can also change with two shorter shots, a later highlight or another part of the same shot. */
+  private betterOpening(timeline: ReturnType<EditorAdapter['getClips']>, moments: readonly EditorialMoment[], clips: readonly Clip[], story: readonly Requirement[]) {
+    const { fps } = rootOf(this.needProject())
+    const gaps = this.covers(story, timeline).missing.length
+    const [plan] = openingsFor({
+      timeline: this.placed(timeline, moments, clips), free: timeline.map((c, i) => !c.locked && (i === 0 || c.mine)), moments, section: SWAP_SECTIONS.opening,
+      grid: us => frameToUs(Math.max(1, usToFrames(us, fps)), fps),
+      allows: moves => this.covers(story, timeline.flatMap((c, i) => moves.find(m => m.index === i)?.shots.map(s => ({ media_id: s.moment.media_id, src_in_us: s.src_in_us, t_start_us: 0, t_end_us: s.length_us })) ?? [c])).missing.length <= gaps,
+    })
+    return plan ? plan.moves.map(m => ({ clip: timeline[m.index]!.id, shots: m.shots })) : null
+  }
+
+  /** The timeline as the search sees it. */
+  private placed(timeline: ReturnType<EditorAdapter['getClips']>, moments: readonly EditorialMoment[], clips: readonly Clip[]): Placed[] {
+    return timeline.map(c => {
       const length_us = c.t_end_us - c.t_start_us
       const span = { start_us: c.src_in_us, end_us: c.src_in_us + length_us }
       const same = moments.filter(m => m.media_id === c.media_id)
       const moment = same.reduce<EditorialMoment | undefined>((a, b) => !a || overlapUs(b.room, span) > overlapUs(a.room, span) ? b : a, undefined)
       return { moment: moment ?? unknownMoment(c.media_id, span, clips), src_in_us: c.src_in_us, length_us }
     })
+  }
+
+  /** Only the user can take the last shot of a required event out of the story, and then other shots of that event still come first. */
+  private findSwap(timeline: ReturnType<EditorAdapter['getClips']>, index: number, moments: readonly EditorialMoment[], clips: readonly Clip[], why: 'better' | 'asked' | 'repair', story: readonly Requirement[]) {
+    const at = this.placed(timeline, moments, clips)
     const role: Role = index === 0 ? 'opening' : index === timeline.length - 1 ? 'closing' : 'build'
-    const blueprint = { type: 'mixed' as const, chronological: false, coverage: [], sections: blueprintOf({ type: 'mixed' } as ProjectProfile, [], 1).sections }
-    const section = sectionsFor(blueprint, 3)[role === 'opening' ? 0 : role === 'closing' ? 2 : 1]!
+    const section = SWAP_SECTIONS[role]
     const now = at[index]!
     const missing = (list: typeof timeline) => this.covers(story, list).missing.length
     const gaps = missing(timeline)
     const keepsStory = (r: { moment: EditorialMoment; src_in_us: number }) => missing(timeline.map((c, i) => i === index ? { ...c, media_id: r.moment.media_id, src_in_us: r.src_in_us } : c)) <= gaps
     const all = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, [at[index - 1], at[index + 1]].flatMap(n => n ? [n.moment] : []), section)
     const best = all.find(keepsStory) ?? (why === 'asked' ? all[0] : undefined)
-    if (!best || (why === 'opening' && best.value < meritOf(now.moment, section, WEIGHTS) + BETTER_OPENING)) return null
+    if (!best || (why === 'better' && best.value < meritOf(now.moment, section, WEIGHTS) + BETTER_SHOT)) return null
     return best
   }
 
@@ -800,7 +1106,7 @@ export class CreationEngine {
     }
     this.saveYours(project)
     if (body.captions) this.lastEdit = this.deps.editor.caption(body.captions.length ? 'Add captions' : 'Remove the captions', body.captions)
-    else if (body.swap) this.lastEdit = this.deps.editor.swap(body.refine?.kind === 'opening' ? 'A stronger opening' : 'A different shot', body.swap.clip, body.swap.shot)
+    else if (body.swap) this.lastEdit = this.deps.editor.swap(body.refine?.kind === 'opening' ? 'A stronger opening' : body.refine?.kind === 'ending' ? 'A better ending' : 'A different shot', body.swap)
     else this.lastEdit = this.deps.editor.recut('Make the video', body.cut!)
     body.laid = timelineMark(this.needProject())
     this.keepDraft(job)
@@ -810,7 +1116,7 @@ export class CreationEngine {
     const { body } = job
     body.version_id ??= randomUUID()
     this.record(job)
-    this.keep(this.needProject(), body.refine ? 'refined' : 'draft', { id: body.version_id, name: null, body })
+    this.keep(this.needProject(), inBackground(body) ? 'enhanced' : body.refine ? 'refined' : 'draft', { id: body.version_id, name: body.concept?.title || null, body })
   }
 
   /** True when a crash came between the edit and its record. */
@@ -818,7 +1124,7 @@ export class CreationEngine {
     if (captions) return rootOf(this.needProject()).tracks.some(t => t.role === 'Caption' && t.layers.length) === captions.length > 0
     const clips = this.deps.editor.getClips()
     const like = (c: (typeof clips)[number], s: CutShot) => c.media_id === s.media_id && (c.still || Math.abs(c.src_in_us - s.src_in_us) < 50_000)
-    if (swap) return clips.some(c => like(c, swap.shot)) && !clips.some(c => c.id === swap.clip)
+    if (swap) return swap.every(s => s.shots.every(shot => clips.some(c => like(c, shot))) && !clips.some(c => c.id === s.clip))
     return !!cut && clips.length === cut.shots.length && clips.every((c, i) => like(c, cut.shots[i]!))
   }
 
@@ -859,19 +1165,20 @@ export class CreationEngine {
       const { missing } = this.covers(story, this.deps.editor.getClips())
       const frames = shots.reduce((n, s) => n + s.frames, 0)
       const score = scoreOf({ shots, frames, target: body.profile && !keepsCut(body) ? usToFrames(body.profile.target_us, fps) : frames, coverage: [], missing_events: missing.map((_, i) => i), value: 0 }, files, issues)
-      return { facts, issues, score, frames, missing: missing.length }
+      const findings = findingsOf(this.onTimeline(material.moments, material.clips), { missing: missing.length, scenes: material.scenes, kept: new Map() })
+      return { facts, issues, findings, score, frames, missing: missing.length }
     }
     let now = await look()
     let repairs = 0
     let swapping = !keepsCut(body)
     for (let pass = 0; pass <= MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
       const before = { compositions: this.needProject().compositions, root_id: this.needProject().root_id }
-      const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now.issues, material, story) : []
+      const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now, material, story) : []
       const delta = swaps.length ? 0 : levelChange(now.facts)
       if (!delta && !swaps.length) break
       while (this.deps.locked()) await wait(POLL_MS, signal)
       const mark = timelineMark(this.needProject())
-      for (const s of swaps) this.deps.editor.swap('Repair the video', s.clip, await this.shotOf(s.moment, s.src_in_us, s.length_us, rootOf(this.needProject()), !!body.cut?.music, null, body.options.captions))
+      if (swaps.length) this.deps.editor.swap('Repair the video', await this.swapsOf(swaps, !!body.cut?.music, body.options.captions))
       if (delta) this.deps.editor.level('Set the sound level', delta)
       const laid = timelineMark(this.needProject())
       if (laid === mark) break
@@ -880,7 +1187,9 @@ export class CreationEngine {
       body.preview = await this.renderPreview(job, signal)
       this.record(job)
       const after = await look()
-      if (after.score < now.score || after.missing > now.missing || after.frames !== now.frames || (after.facts.lufs === null && now.facts.lufs !== null)) {
+      const worse = after.score < now.score || burdenOf(after.findings) > burdenOf(now.findings) || after.missing > now.missing || after.frames !== now.frames  || (after.facts.lufs === null && now.facts.lufs !== null)
+      this.deps.record?.({ kind: 'repair', pass, level: delta, swaps: swaps.map(s => ({ clip: s.clip, shots: s.shots.map(x => ({ moment: x.moment.id, src_in_us: x.src_in_us, length_us: x.length_us })) })), before: { score: now.score, findings: now.findings.map(f => f.code), issues: now.issues.map(i => i.code) }, after: { score: after.score, findings: after.findings.map(f => f.code), issues: after.issues.map(i => i.code) }, kept: !worse })
+      if (worse) {
         this.deps.editor.restore('Take back a repair', before)
         body.laid = timelineMark(this.needProject())
         this.keepDraft(job)
@@ -892,24 +1201,43 @@ export class CreationEngine {
       repairs += swaps.length + (delta ? 1 : 0)
       now = after
     }
-    body.review = { score: now.score, issues: now.issues, lufs: now.facts.lufs, peak_db: now.facts.peak_db, repairs }
+    body.review = { score: now.score, issues: now.issues, lufs: now.facts.lufs, peak_db: now.facts.peak_db, repairs, editorial: now.findings }
     if (now.missing) body.notes.push({ code: 'events_missing', value: now.missing })
     const silence = now.issues.find(i => i.code === 'music_short')
     if (silence) body.notes.push({ code: 'music_short', value: silence.value })
   }
 
-  private repairs(issues: Awaited<ReturnType<typeof reviewTimeline>>, { moments, clips }: Material, story: readonly Requirement[]) {
+  /** A small number of changes, each with one clear cause. A clip of the user never changes. */
+  private repairs({ issues, findings }: { issues: ReturnType<typeof reviewTimeline>; findings: ReturnType<typeof findingsOf> }, { moments, clips }: Material, story: readonly Requirement[]): Array<{ clip: string; shots: Placed[] }> {
     const timeline = this.deps.editor.getClips()
-    const out: Array<{ clip: string; moment: EditorialMoment; src_in_us: number; length_us: number }> = []
-    for (const issue of issues) {
-      const index = timeline.findIndex(c => c.id === issue.layer_id)
+    const out: Array<{ clip: string; shots: Placed[] }> = []
+    const wrong = [
+      ...issues.filter(i => ['black', 'poor', 'repeat', 'similar'].includes(i.code)).map(i => ({ layer: i.layer_id, how: 'other' })),
+      ...(this.deps.without?.has('editorial_repairs') ? [] : findings).flatMap(f => f.code === 'cut_action' || f.code === 'cut_speech' ? [{ layer: f.layer_ids[0]!, how: 'slip' }] : f.code === 'jump_cut' ? [{ layer: f.layer_ids[1]!, how: 'other' }] : f.code === 'weak_ending' ? [{ layer: f.layer_ids[0]!, how: 'better' }] : []),
+    ]
+    for (const { layer, how } of wrong) {
+      const index = timeline.findIndex(c => c.id === layer)
       const clip = timeline[index]
-      if (!clip?.mine || clip.locked || out.some(o => o.clip === clip.id) || !['black', 'poor', 'repeat', 'similar'].includes(issue.code)) continue
-      const now = timeline.map(c => { const o = out.find(x => x.clip === c.id); return o ? { ...c, media_id: o.moment.media_id, src_in_us: o.src_in_us } : c })
-      const found = this.findSwap(now, index, moments, clips, 'repair', story)
-      if (found) out.push({ clip: clip.id, moment: found.moment, src_in_us: found.src_in_us, length_us: clip.t_end_us - clip.t_start_us })
+      if (out.length >= MOST_REPAIRS) break
+      if (!clip?.mine || clip.locked || out.some(o => o.clip === clip.id)) continue
+      const now = timeline.map(c => { const o = out.find(x => x.clip === c.id)?.shots[0]; return o ? { ...c, media_id: o.moment.media_id, src_in_us: o.src_in_us } : c })
+      const found = how === 'slip' ? this.slip(now, index, moments, clips) : this.findSwap(now, index, moments, clips, how === 'better' ? 'better' : 'repair', story)
+      if (found) out.push({ clip: clip.id, shots: [{ moment: found.moment, src_in_us: found.src_in_us, length_us: clip.t_end_us - clip.t_start_us }] })
     }
-    return out.slice(0, 4)
+    if (!out.length && !this.deps.without?.has('editorial_repairs') && timeline[0]?.mine && findings.some(f => f.code === 'weak_opening')) return this.betterOpening(timeline, moments, clips, story) ?? []
+    return out
+  }
+
+  /** Another part of the same shot, so the movement or the phrase is whole. */
+  private slip(timeline: ReturnType<EditorAdapter['getClips']>, index: number, moments: readonly EditorialMoment[], clips: readonly Clip[]) {
+    const at = this.placed(timeline, moments, clips)
+    const p = at[index]!
+    if (p.length_us > p.moment.room.end_us - p.moment.room.start_us) return null
+    const src_in_us = bestStart(p.moment, p.length_us)
+    const span = { start_us: src_in_us, end_us: src_in_us + p.length_us }
+    const faults = (s: Placed) => findingsOf([{ ...s, id: '', t_start_us: 0 }], { missing: 0, scenes: new Map(), kept: new Map() }).length
+    if (faults({ ...p, src_in_us }) >= faults(p) || at.some((o, i) => i !== index && o.moment.media_id === p.moment.media_id && overlapUs(span, { start_us: o.src_in_us, end_us: o.src_in_us + o.length_us }) > 0)) return null
+    return { moment: p.moment, src_in_us }
   }
 
   private async finishing(job: CreationJob): Promise<void> {
@@ -917,6 +1245,11 @@ export class CreationEngine {
     const { project_id } = this.needProject()
     const version = this.deps.store.versions(project_id).find(v => v.id === body.version_id)
     if (version) this.deps.store.setInfo(project_id, version.id, { ...version.info, preview: body.preview, review: body.review, notes: body.notes })
+    if (!inBackground(body)) return
+    if ((body.review?.score ?? 0) < (body.must_beat ?? 0)) { this.putBack(job, 'nothing_better'); return }
+    // The user knows the first video, so it stays on the timeline until the user takes the new one.
+    if (timelineMark(this.needProject()) === body.laid) this.backTo(body.base)
+    Object.assign(body, { study: 'ready', better: body.version_id })
   }
 
   /** Save the edits of the user as a version of their own before the app changes the timeline. */
@@ -927,18 +1260,20 @@ export class CreationEngine {
     this.keep(project, 'yours', { name: null })
   }
 
-  private keep(project: Project, kind: CreationVersion['kind'], { id = randomUUID(), name, body }: { id?: string; name: string | null; body?: JobBody }): string {
+  private keep(project: Project, kind: CreationVersion['kind'], { id = randomUUID(), name, body, clips = this.deps.editor.getClips() }: { id?: string; name: string | null; body?: JobBody; clips?: Parameters<CreationEngine['shown']>[0] }): string {
     const root = rootOf(project)
     const notes: CreationNote[] = body?.notes ?? []
     const { current } = this.state()
     const options = body?.options ?? this.optionsNow(this.deps.store.versions(project.project_id), current)
     const story = body?.story ?? this.storyNow(project.project_id)
     const edits = kind === 'yours' && this.deps.store.learning() ? this.editsNow(project) : undefined
+    const directions: DirectionId[] = body?.directions ?? this.state().directions
     this.deps.store.addVersion({
       id, project_id: project.project_id, name, kind, cutting: { compositions: project.compositions, root_id: project.root_id },
       info: {
-        length_us: Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))), width: root.width, height: root.height, clips: this.deps.editor.getClips().length,
-        preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [], story, coverage: this.covers(story, this.deps.editor.getClips()),
+        length_us: Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))), width: root.width, height: root.height, clips: clips.length,
+        preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [], story, coverage: this.covers(story, clips),
+        ...(body?.direction ? { direction: body.direction } : {}), ...(directions.length ? { directions } : {}),
         asked: body ? body.asked ?? {} : this.askedNow(), ...(edits ? { edits } : {}),
       },
     })
@@ -946,11 +1281,13 @@ export class CreationEngine {
   }
 }
 
+const SWAP_SECTIONS = ((all: ReturnType<typeof sectionsFor>) => ({ opening: all[0]!, build: all[1]!, setting: all[1]!, highlight: all[1]!, closing: all[2]! }))(sectionsFor({ type: 'mixed', chronological: false, coverage: [], sections: SECTIONS.mixed }, 3)) satisfies Record<Role, Section>
+
 function unknownMoment(media_id: string, span: { start_us: number; end_us: number }, clips: readonly Clip[]): EditorialMoment {
   const clip = clips.find(c => c.media_id === media_id)
   return {
     id: `${media_id}:${span.start_us}`, media_id, hash: clip?.hash ?? '', label: clip?.label ?? '', still: clip?.still ?? false, room: span, ...span, peak_us: span.start_us,
     scores: { technical: null, composition: null, motion: null, people: null, sound: null, hook: null, closing: null }, flags: [], usable: true, captured_ms: clip?.captured_ms ?? null,
-    tags: [], text: [], faces: 0, print: null, shape: 'square', width: clip?.width ?? 0, height: clip?.height ?? 0, curve: null, speech: [], light: null, loud_db: null, confidence: 0, version: 0,
+    tags: [], text: [], faces: 0, print: null, shape: 'square', width: clip?.width ?? 0, height: clip?.height ?? 0, curve: null, speech: [], light: null, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 0, version: 0,
   }
 }

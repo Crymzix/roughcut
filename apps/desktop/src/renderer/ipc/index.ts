@@ -880,6 +880,8 @@ export const creationStyleRename = (id: string, name: string): Promise<CreationS
 export const creationStyleDelete = (id: string): Promise<CreationState> => invoke<CreationState>("creation_style_delete", { id });
 export const creationLearning = (on: boolean): Promise<CreationState> => invoke<CreationState>("creation_learning", { on });
 export const creationLearningReset = (): Promise<CreationState> => invoke<CreationState>("creation_learning_reset");
+export const creationScreen = (open: boolean): Promise<void> => invoke<void>("creation_screen", { open });
+export const creationWatch = (id: string): Promise<CreationState> => invoke<CreationState>("creation_watch", { id });
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
 export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");
