@@ -18,13 +18,13 @@ describe("model settings migration", () => {
     state.active.speech = "whisper-base"; store.set(state);
     state.active.speech = null; store.set(state);
     const restored = factory().get();
-    expect(restored.active).toEqual({ speech: null, vlm: null, voiceover: null });
+    expect(restored.active).toEqual({ speech: null, vlm: null, voiceover: null, search: null });
     expect(restored.profiles[0]?.verified).toBe(true);
   });
   it("keeps a fresh installation inactive", () => {
     const next = migrateModelSettings({ speech: { preferred_engine: "auto", local: {} }, vlm: VLM_CONFIG_DEFAULTS,
       managedLocal: managed, exists: () => true, keys: NO_KEYS });
-    expect(next.active).toEqual({ speech: null, vlm: null, voiceover: null });
+    expect(next.active).toEqual({ speech: null, vlm: null, voiceover: null, search: null });
   });
   it("preserves manual model paths and resolves legacy auto only once", () => {
     const next = migrateModelSettings({ speech: { preferred_engine: "auto", local: { whisper_cpp: { binary: "C:/my/run.exe", model: "D:/my/model.bin" } } },
@@ -212,7 +212,7 @@ describe("model settings migration", () => {
     const restored = createModelSettingsStore({ dir: "/config", path: "/config/models.json", migrate: freshModelSettings, keys: ALL_KEYS,
       fs: { exists: p => files.has(p), readFile: p => files.get(p)!, writeFile: (p, s) => { files.set(p, s); }, mkdirp: () => {} } }).get();
     expect(restored.profiles.some(p => p.custom)).toBe(false);
-    expect(restored.active).toEqual({ speech: null, vlm: null, voiceover: null });
+    expect(restored.active).toEqual({ speech: null, vlm: null, voiceover: null, search: null });
   });
   // A selection naming an id this build does not have (another build's
   // per-model ElevenLabs entries) reads as None, not as a crash or a

@@ -1,5 +1,5 @@
 import type { ReviewIssue } from '../../shared/assistant'
-import { isUsable } from '../library/search'
+import { isUsable } from '../library/usable'
 import { alike, vectorOf } from '../library/similar'
 import type { StoredSegment } from '../library/store'
 import type { Composition, Layer, Project, Track } from '../state/model'

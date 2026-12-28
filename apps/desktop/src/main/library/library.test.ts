@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryQuery } from '../../shared/library'
+import type { LibraryAi } from '../ai/local-models'
 import type { MediaItem } from '../state/model'
 import { FootageLibrary, splitLong, type LibraryDeps } from './library'
 import { queryTerms } from './search'
@@ -28,19 +29,25 @@ const segment = (over: Partial<Segment> = {}): Segment => ({
 })
 const ask = (text: string, over: Partial<LibraryQuery> = {}): LibraryQuery => ({ text, orientation: 'any', usable_only: true, hide_similar: false, ...over })
 
+const noModels: LibraryAi = {
+  route: () => ({ ready: false, model: null, off: 'not_selected' }), picturesPerDescription: () => 1, settle: () => {},
+  pictures: async () => { throw new Error('off') }, texts: async () => { throw new Error('off') }, speech: async () => { throw new Error('off') }, describe: async () => { throw new Error('off') },
+}
+
 function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over: Partial<LibraryDeps> = {}) {
   const pool = Object.fromEntries(items.map(i => [i.id, i]))
   const vision: Vision = {
     available: () => true,
+    pixels: async files => new Uint8Array(files.length), jpeg: async files => files.map(() => ''),
     look: async files => files.map(f => pictures[f] ?? picture()),
     related: async terms => Object.fromEntries(terms.map(t => [t, t === 'sea' ? [{ label: 'ocean', distance: 0.93 }, { label: 'street', distance: 1.1 }] : []])),
   }
   const deps: LibraryDeps = {
-    store: open(), vision, pool: () => pool, busy: () => false, send: vi.fn(),
+    store: open(), vision, ai: noModels, pool: () => pool, busy: () => false, send: vi.fn(),
     shots: vi.fn(async () => [{ start_us: 0, end_us: 4_000_000 }]),
     sound: vi.fn(async () => new Float32Array(0)),
     stats: async (_item, spans) => spans.map(() => ({ brightness: 0.5, motion: 0.1, sharpness: 0.02, flags: [] })),
-    frames: async item => ({ files: [item.label!], dispose: async () => {} }),
+    frames: async (item, times) => ({ files: times.map(() => item.label!), dispose: async () => {} }),
     idleMs: 1, ...over,
   }
   return { library: new FootageLibrary(deps), deps, pool }
@@ -119,7 +126,7 @@ describe('FootageLibrary', () => {
     const gate = new Promise<void>(done => { finish = done })
     const { library } = setup([media(BEACH, 'beach.mov')], {}, { shots: async () => { await gate; return [{ start_us: 0, end_us: 1_000_000 }] } })
     library.analyze()
-    await vi.waitFor(() => expect(library.status().running).toBe('beach.mov'))
+    await vi.waitFor(() => expect(library.status().running?.label).toBe('beach.mov'))
     library.cancel()
     finish()
     await vi.waitFor(() => expect(library.status().running).toBeNull())
@@ -132,7 +139,7 @@ describe('FootageLibrary', () => {
   it('returns a job to the queue on close', async () => {
     const { library } = setup([media(BEACH, 'beach.mov')], {}, { shots: () => new Promise(() => {}) })
     library.analyze()
-    await vi.waitFor(() => expect(library.status().running).toBe('beach.mov'))
+    await vi.waitFor(() => expect(library.status().running?.label).toBe('beach.mov'))
     library.close()
     const store = open()
     expect(store.jobs([BEACH])[0]).toMatchObject({ state: 'queued', attempts: 0 })
@@ -236,4 +243,105 @@ it('splits a long take without gaps', () => {
   expect(parts).toHaveLength(4)
   parts.slice(1).forEach((p, i) => expect(p.start_us).toBe(parts[i]!.end_us))
   expect(parts.at(-1)!.end_us).toBe(21_000_000)
+})
+
+describe('the layers of the models', () => {
+  const sea = [1, 0], food = [0, 1]
+  const shows = (text: string) => ({ text, activities: [], objects: [], setting: '', mood: [], shot: 'wide' as const, opening: 5, ending: 5 })
+  /** Models with two directions of meaning: the sea and the food. */
+  function models(over: Partial<LibraryAi> = {}, version: Record<string, string> = {}): LibraryAi & { [K in keyof LibraryAi]: LibraryAi[K] } {
+    const towards = (t: string) => new Float32Array(/sea|boat|mer/i.test(t) ? sea : /food|soup/i.test(t) ? food : [0, 0])
+    return {
+      route: layer => ({ ready: true, model: layer, name: layer, maker: `${layer}@${version[layer] ?? '1'}` }),
+      picturesPerDescription: () => 1, settle: vi.fn(),
+      pictures: vi.fn(async (files: readonly string[]) => files.map(f => new Float32Array(f.startsWith('beach') ? sea : food))),
+      texts: vi.fn(async (_kind: string, texts: readonly string[]) => texts.map(towards)),
+      speech: vi.fn(async () => ({ language: 'fr', phrases: [{ start_us: 0, end_us: 2_000_000, text: 'Regardez la mer' }] })),
+      describe: vi.fn(async (files: readonly string[]) => shows(files[0]!.startsWith('beach') ? 'A long shore.' : 'A bowl of soup.')),
+      ...over,
+    }
+  }
+  const spoken = (hash: string, label: string): MediaItem => { const m = media(hash, label); return { ...m, metadata: { ...m.metadata, audio: {} } } as MediaItem }
+  const done = (library: FootageLibrary) => vi.waitFor(() => expect(library.status().steps_left).toBe(0))
+  const labels = async (library: FootageLibrary, q: LibraryQuery) => (await library.search(q)).moments.map(m => m.label)
+
+  it('adds each layer once, and uses it again after a restart', async () => {
+    const ai = models()
+    const first = setup([spoken(BEACH, 'beach.mov')], {}, { ai })
+    first.library.analyze()
+    await done(first.library)
+    expect(first.library.status()).toMatchObject({ steps_done: 5, improvable: 0, failed: [] })
+    first.library.close()
+    const again = models()
+    const second = setup([spoken(BEACH, 'beach.mov')], {}, { ai: again })
+    second.library.analyze()
+    await done(second.library)
+    for (const job of ['pictures', 'speech', 'describe'] as const) expect(again[job]).not.toHaveBeenCalled()
+    expect((await second.library.search(ask('sea'))).moments[0]).toMatchObject({ label: 'beach.mov', shows: { text: 'A long shore.' }, says: 'Regardez la mer' })
+    second.library.close()
+  })
+
+  it('finds a moment by the picture, by a sentence in another language and by the description', async () => {
+    const { library } = setup([spoken(BEACH, 'beach.mov'), media(MARKET, 'market.mov')], {}, { ai: models() })
+    library.analyze()
+    await done(library)
+    const found = (await library.search(ask('boat'))).moments
+    expect(found.map(m => m.label)).toEqual(['beach.mov'])
+    expect(found[0]!.found_by).toEqual(expect.arrayContaining(['picture', 'meaning']))
+    expect(found[0]!.says).toBe('Regardez la mer')
+    expect((await library.search(ask('soup'))).moments[0]).toMatchObject({ label: 'market.mov', found_by: expect.arrayContaining(['description']) })
+    expect(await labels(library, ask('snow'))).toEqual([])
+    expect(await labels(library, ask('', { speech: 'with' }))).toEqual(['beach.mov'])
+    expect(await labels(library, ask('', { speech: 'without' }))).toEqual(['market.mov'])
+    library.close()
+  })
+
+  it('keeps old results, offers new ones after a model change, and makes only the changed layers', async () => {
+    const first = setup([spoken(BEACH, 'beach.mov')], {}, { ai: models() })
+    first.library.analyze()
+    await done(first.library)
+    first.library.close()
+    const ai = models({}, { speech: '2' })
+    const { library } = setup([spoken(BEACH, 'beach.mov')], {}, { ai })
+    expect(library.status()).toMatchObject({ improvable: 1, steps_left: 0 })
+    expect((await library.search(ask('mer'))).moments[0]!.says).toBe('Regardez la mer')
+    library.analyze()
+    await done(library)
+    expect(ai.speech).toHaveBeenCalledTimes(1)
+    expect(ai.pictures).not.toHaveBeenCalled()
+    expect(ai.describe).not.toHaveBeenCalled()
+    library.close()
+  })
+
+  it('keeps the other layers when one model fails', async () => {
+    const { library } = setup([spoken(BEACH, 'beach.mov')], {}, { ai: models({ speech: async () => { throw new Error('no sound') } }) })
+    library.analyze()
+    await done(library)
+    expect(library.status()).toMatchObject({ analyzed: 1, improvable: 0, failed: [{ label: 'beach.mov', layer: 'speech', error: 'no sound' }] })
+    expect((await library.search(ask('sea'))).moments).toHaveLength(1)
+    library.close()
+  })
+
+  it('stops a model at the request of the user, and continues later', async () => {
+    let stopped = false
+    const hang = (_: unknown, signal: AbortSignal) => new Promise<never>((_ok, no) => signal.addEventListener('abort', () => { stopped = true; no(new Error('aborted')) }))
+    const { library } = setup([spoken(BEACH, 'beach.mov')], {}, { ai: models({ describe: hang }) })
+    library.analyze()
+    await vi.waitFor(() => expect(library.status().running?.layer).toBe('description'))
+    library.cancel()
+    await done(library)
+    expect(stopped).toBe(true)
+    expect(library.status()).toMatchObject({ failed: [], improvable: 1 })
+    library.close()
+  })
+
+  it('still searches with words when a model cannot answer', async () => {
+    const { library } = setup([media(BEACH, 'beach.mov')], { 'beach.mov': picture({ labels: [{ name: 'ocean', confidence: 0.9 }] }) }, { ai: models({ texts: async (kind, t) => { if (kind !== 'passage') throw new Error('stopped'); return t.map(() => new Float32Array(sea)) } }) })
+    library.analyze()
+    await done(library)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await labels(library, ask('ocean'))).toEqual(['beach.mov'])
+    vi.restoreAllMocks()
+    library.close()
+  })
 })

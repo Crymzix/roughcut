@@ -79,6 +79,10 @@ third-party dependency (`go.mod` has no `require`), so there is no further
 notice to carry; adding one adds its licence here and in
 `THIRD-PARTY-NOTICES.md`.
 
+## Models and ONNX Runtime
+
+ONNX Runtime (MIT) is in the package. Models are not: the user downloads them, and the catalog records the license of each one. All recommended models have the MIT or Apache-2.0 license. A new model needs a license that permits commercial use.
+
 ## Pack-time enforcement
 
 `apps/desktop/scripts/after-pack-licensing.mjs` (run from the `afterPack` hook

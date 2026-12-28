@@ -16,7 +16,7 @@ type Props = {
 };
 const adapterNames: Record<ModelBackend, string> = {
   whisper_cpp: "Whisper · whisper.cpp", funasr: "FunASR · sherpa-onnx", openai: "OpenAI Whisper · whisper-1", elevenlabs: "ElevenLabs",
-  qwen3_vl: "Qwen3-VL · llama-mtmd", minicpm_v: "MiniCPM-V · llama-mtmd", byo_endpoint: "OpenAI-compatible",
+  qwen3_vl: "Qwen3-VL · llama-mtmd", minicpm_v: "MiniCPM-V · llama-mtmd", byo_endpoint: "OpenAI-compatible", onnx: "ONNX Runtime",
 };
 export function ModelEditor({ model, name: displayName, mode, backendOverride, operation, submittingRequest, onUse, onError, onCancel, draft }: Props) {
   const { t } = useTranslation();

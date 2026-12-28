@@ -53,8 +53,9 @@ export interface ContentArtifact {
 /// [`VlmLocalEngineConfig`](./vlm-config.ts) for vision ones. One union rather
 /// than two because an artifact declares its own layout; which family may name
 /// which field is a catalog invariant (content-catalog.test.ts), since only
-/// vision needs `mmproj` and only FunASR needs `tokens`.
-export type ContentField = "binary" | "model" | "tokens" | "mmproj";
+/// vision needs `mmproj` and only FunASR needs `tokens`. `file` fills no engine
+/// config: the footage library finds that artifact by its item id.
+export type ContentField = "binary" | "model" | "tokens" | "mmproj" | "file";
 
 /// Which speech backend consumes an item. The main-process auto-fill consumer
 /// keys off this instead of hard-coding item ids; what the item's files fill is
@@ -82,7 +83,7 @@ export interface VlmConsumer {
 /// install, never an in-place mutation.
 export interface ContentItem {
   id: string;
-  kind: "speech-runtime" | "speech-model" | "vlm-runtime" | "vlm-model";
+  kind: "speech-runtime" | "speech-model" | "vlm-runtime" | "vlm-model" | "search-model";
   version: string;
   /// i18n key for the human label (en-US + zh-CN).
   labelKey: string;

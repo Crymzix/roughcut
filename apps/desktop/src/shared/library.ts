@@ -1,7 +1,14 @@
+import type { Layer } from './ai'
+
 export const LIBRARY_CHANGED_EVENT = 'library:changed'
 export const LIBRARY_SEARCH_LIMIT = 60
 
 export type LibraryOrientation = 'any' | 'portrait' | 'landscape'
+
+export type LibrarySpeech = 'any' | 'with' | 'without'
+
+/** Why a moment is a result. `picture` and `meaning` compare the sense, not the words. */
+export type FoundBy = 'label' | 'text' | 'name' | 'picture' | 'speech' | 'description' | 'meaning'
 
 export interface LibraryQuery {
   text: string
@@ -10,6 +17,8 @@ export interface LibraryQuery {
   usable_only: boolean
   /** Show one of the moments that look almost the same. */
   hide_similar: boolean
+  /** Moments with speech, or without it. A file with no speech analysis counts as without. */
+  speech?: LibrarySpeech
 }
 
 export interface LibraryMoment {
@@ -30,6 +39,11 @@ export interface LibraryMoment {
   similar_to: string | null
   /** What the query matched: a tag, a word in the picture, or the file name. */
   matched: string[]
+  found_by: FoundBy[]
+  /** What a local model saw, or null without that analysis. The model can be wrong. */
+  shows: { text: string; shot: string; opening: number; ending: number } | null
+  /** The words that a person says in this moment, or null. */
+  says: string | null
 }
 
 export interface LibrarySearchResult { total: number; hidden_similar: number; moments: LibraryMoment[] }
@@ -39,8 +53,13 @@ export interface LibraryStatus {
   total: number
   analyzed: number
   queued: number
-  running: string | null
-  failed: Array<{ label: string; error: string }>
+  /** One step is the first analysis of a file, or one more layer for it. */
+  steps_done: number
+  steps_left: number
+  running: { label: string; layer: Layer | null } | null
+  failed: Array<{ label: string; layer: Layer | null; error: string }>
+  /** Analyzed files that the installed models can add more to. */
+  improvable: number
   /** False where this system has no picture labels; search then uses names and measurements only. */
   labels_available: boolean
 }

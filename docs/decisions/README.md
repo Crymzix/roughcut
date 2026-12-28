@@ -25,3 +25,12 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Measure faults with fixed rules, not with a model | The check is free, private and repeatable, and the assistant gets the same result as the user. |
 | Protect a moved clip by its place in the order | Assistant edits shift later clips in time, so a time change alone does not show that the user moved a clip. |
 | "Make this" fills the message box and does not send | The user reads and changes the request before it costs money. |
+| Local only is the default profile | Nothing leaves the computer until the user chooses a service and gives consent. |
+| Never analyze footage with an online service | The library reads all private footage. A user who wants an online assistant did not agree to that. |
+| Store each analysis step apart, with the name of its model | A new speech model must not repeat the picture work. |
+| Search all vectors in memory, with no vector database | It takes less than 0.1 seconds for the test library, and it adds no dependency. |
+| Run ONNX models on the processor, not with Core ML | Core ML was slower for these models on an M5. |
+| Give the footage workers their own memory limit | The upstream limit is 2,252 MiB on 16 GB, and the description model needs 3.2 GB. |
+| Run one large model at a time | Two of them together can fill 16 GB of memory. |
+| Recommend Claude Opus 5.6 for the assistant, and keep the local model as a private choice | The local model fails exact edits. A test with real edit jobs puts the earlier Opus version in the first group, at half the price of its rivals there. |
+| Correct a plan in code, and do not refuse it | A small model broke the rules of its prompt, and sent the same plan again after each refusal. |

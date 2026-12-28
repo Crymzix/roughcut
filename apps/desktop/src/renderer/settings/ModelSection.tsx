@@ -30,9 +30,10 @@ const adapters: Record<ModelFamily, { id: string; backend: ModelBackend; label: 
   ],
   // Built-in providers only (ADR 0184).
   voiceover: [],
+  search: [],
 };
 const blurbs: Record<ModelFamily, string> = {
-  speech: "settings.speech_blurb", vlm: "settings.vlm_blurb", voiceover: "settings.voiceover_blurb",
+  speech: "settings.speech_blurb", vlm: "settings.vlm_blurb", voiceover: "settings.voiceover_blurb", search: "footage_ai.blurb",
 };
 export function ModelSection({ family, onError }: { family: ModelFamily; onError(msg: string): void }) {
   const { t } = useTranslation();

@@ -24,6 +24,7 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
   const patch = (p: Partial<AssistantSettings>) => setDraft((d) => ({ ...d, ...p }));
   const { provider } = draft;
   const anthropic = provider === "anthropic";
+  const local = provider === "local";
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -65,7 +66,7 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
             options={PROVIDER_IDS.map((id) => ({ value: id, label: t(`assistant.provider_${id}`) }))}
             onValueChange={(value) => {
               setKey("");
-              patch({ provider: value as ProviderId, model: value === "anthropic" ? ANTHROPIC_MODELS[0].id : "", input_price: null, output_price: null });
+              patch({ provider: value as ProviderId, model: value === "anthropic" ? ANTHROPIC_MODELS[0].id : value === "local" ? "local" : "", input_price: null, output_price: null });
             }}
           />
         </Field>
@@ -75,7 +76,9 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
           </Field>
         )}
         <Field label={t("assistant.model")}>
-          {anthropic ? (
+          {local ? (
+            <span>{state.local_model ?? t("assistant.local_missing")}</span>
+          ) : anthropic ? (
             <AppSelect
               value={draft.model}
               ariaLabel={t("assistant.model")}
@@ -86,7 +89,8 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
             <AppInput value={draft.model} ariaLabel={t("assistant.model")} spellCheck={false} onValueChange={(model) => patch({ model })} />
           )}
         </Field>
-        {provider !== "ollama" && (
+        {local && <p>{t("assistant.local_hint")}</p>}
+        {provider !== "ollama" && !local && (
           <Field label={t("assistant.key")}>
             <AppInput
               type="password"
@@ -100,15 +104,15 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
             {hasKey[provider] && <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => void removeKey()}>{t("assistant.key_remove")}</Button>}
           </Field>
         )}
-        {!anthropic && provider !== "ollama" && (
+        {!anthropic && provider !== "ollama" && !local && (
           <>
             <Dollars label={t("assistant.input_price")} value={draft.input_price} onChange={(input_price) => patch({ input_price })} />
             <Dollars label={t("assistant.output_price")} value={draft.output_price} onChange={(output_price) => patch({ output_price })} />
           </>
         )}
-        <Dollars label={t("assistant.message_limit")} value={draft.message_limit_usd} min={0.01} max={100} onChange={(v) => v !== null && patch({ message_limit_usd: v })} />
-        <Dollars label={t("assistant.month_limit")} value={draft.month_limit_usd} min={0.01} onChange={(v) => v !== null && patch({ month_limit_usd: v })} />
-        <p>{t("assistant.limits_hint")}</p>
+        {!local && <Dollars label={t("assistant.message_limit")} value={draft.message_limit_usd} min={0.01} max={100} onChange={(v) => v !== null && patch({ message_limit_usd: v })} />}
+        {!local && <Dollars label={t("assistant.month_limit")} value={draft.month_limit_usd} min={0.01} onChange={(v) => v !== null && patch({ month_limit_usd: v })} />}
+        {!local && <p>{t("assistant.limits_hint")}</p>}
         {error && <p role="alert" className="assistant-notice is-error">{error}</p>}
         <div className="assistant-settings-actions">
           <Button variant="default" size="lg" type="submit" disabled={busy}>{t("assistant.save")}</Button>

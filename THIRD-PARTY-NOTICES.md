@@ -82,6 +82,14 @@ The interface bundles the Geist Sans and Geist Mono typefaces
 `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` packages,
 under the **SIL Open Font License 1.1**. Each package carries its `LICENSE`.
 
+## ONNX Runtime
+
+The footage search runs its models with the prebuilt ONNX Runtime library from the npm package `onnxruntime-node` (© Microsoft Corporation, <https://github.com/microsoft/onnxruntime>), under the **MIT License**.
+
+## Models that the user downloads
+
+The installer has no model. When the user asks for one, the app downloads it from its publisher: SigLIP 2 and Qwen3-VL (Apache-2.0), and multilingual-e5-small, Whisper and Silero VAD (MIT). [`docs/model-selection.md`](docs/model-selection.md) lists the exact versions.
+
 ## npm and Rust dependencies
 
 Bundled JavaScript/TypeScript dependencies (npm) and statically linked Rust

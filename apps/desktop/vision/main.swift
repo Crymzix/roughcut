@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import NaturalLanguage
+import UniformTypeIdentifiers
 import Vision
 
 struct Label: Encodable { let name: String; let confidence: Float }
@@ -67,6 +70,45 @@ func related(_ question: Question) -> [String: [Related]] {
   return out
 }
 
+struct Unreadable: LocalizedError {
+  let path: String
+  var errorDescription: String? { "A picture cannot be read: \(path)" }
+}
+struct Resize: Decodable { let files: [String]; let side: Int }
+
+func picture(_ path: String, _ longest: Int) throws -> CGImage {
+  let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: longest]
+  guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+    let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+  else { throw Unreadable(path: path) }
+  return image
+}
+
+/// The whole picture in a square, three bytes for each pixel. The search model learned from pictures in this form.
+func square(_ path: String, _ side: Int) throws -> Data {
+  let image = try picture(path, side * 3)
+  var rgba = [UInt8](repeating: 0, count: side * side * 4)
+  let drawn = rgba.withUnsafeMutableBytes { bytes -> Bool in
+    guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+    context.interpolationQuality = .high
+    context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+    return true
+  }
+  guard drawn else { throw Unreadable(path: path) }
+  var out = Data(capacity: side * side * 3)
+  for i in stride(from: 0, to: rgba.count, by: 4) { out.append(contentsOf: rgba[i..<i + 3]) }
+  return out
+}
+
+func jpeg(_ path: String, _ longest: Int) throws -> String {
+  let out = NSMutableData()
+  guard let target = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { throw Unreadable(path: path) }
+  CGImageDestinationAddImage(target, try picture(path, longest), [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+  guard CGImageDestinationFinalize(target) else { throw Unreadable(path: path) }
+  return (out as Data).base64EncodedString()
+}
+
 func emit<T: Encodable>(_ value: T) throws {
   FileHandle.standardOutput.write(try JSONEncoder().encode(value) + Data("\n".utf8))
 }
@@ -75,7 +117,13 @@ let input = FileHandle.standardInput.readDataToEndOfFile()
 switch CommandLine.arguments.dropFirst().first {
 case "look": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { look(path) } })
 case "related": try emit(related(try JSONDecoder().decode(Question.self, from: input)))
+case "pixels":
+  let ask = try JSONDecoder().decode(Resize.self, from: input)
+  for path in ask.files { FileHandle.standardOutput.write(try autoreleasepool { try square(path, ask.side) }) }
+case "jpeg":
+  let ask = try JSONDecoder().decode(Resize.self, from: input)
+  try emit(try ask.files.map { path in try autoreleasepool { try jpeg(path, ask.side) } })
 default:
-  FileHandle.standardError.write(Data("usage: travel-vision look|related < input.json\n".utf8))
+  FileHandle.standardError.write(Data("usage: travel-vision look|related|pixels|jpeg < input.json\n".utf8))
   exit(2)
 }

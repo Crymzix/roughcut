@@ -29,7 +29,7 @@ export interface Provenance {
 }
 
 export interface Scope { allowProtected: boolean }
-export interface ClipView { id: string; start_s: number; length_s: number; file: string; from_s: number; protected: boolean; locked: boolean }
+export interface ClipView { id: string; media_id: string; start_s: number; length_s: number; file: string; from_s: number; protected: boolean; locked: boolean }
 export interface TimelineView {
   width: number; height: number; length_s: number
   clips: ClipView[]
@@ -108,6 +108,8 @@ function shotRange(moment: Moment, durationUs: number, from: 'start' | 'middle' 
 class Rehearsal {
   readonly touched = new Set<string>()
   readonly made = new Set<string>()
+  /** A replaced clip is a new layer, but later commands of the batch still use the old id. */
+  private readonly replacedBy = new Map<string, string>()
 
   constructor(private readonly actor: ActorHandle, private readonly mine: (l: Layer) => boolean, private readonly scope: Scope) {}
 
@@ -122,7 +124,9 @@ class Rehearsal {
 
   find(ref: string, what: 'clip' | 'text'): Layer {
     const fits = (l: Layer) => what === 'clip' ? isVisual(l) : l.params.kind === 'Text'
-    const hits = everyLayer(this.root()).filter(({ layer }) => fits(layer) && (layer.id === ref || shortId(layer.id) === ref))
+    let id = shortId(ref)
+    while (this.replacedBy.has(id)) id = this.replacedBy.get(id)!
+    const hits = everyLayer(this.root()).filter(({ layer }) => fits(layer) && shortId(layer.id) === id)
     if (hits.length !== 1) throw new EditRefused(`No ${what} has the id "${ref}". Call read_timeline for the current ids.`)
     return hits[0]!.layer
   }
@@ -360,6 +364,11 @@ class Rehearsal {
     const start = clip.t_start_us
     const before = clip.t_end_us - start
     const shot = shotRange(moment, c.duration_s === undefined ? before : microseconds(c.duration_s), c.from)
+    const now = clip.params as { media: string; src_in_us?: number }
+    const from = now.src_in_us ?? 0
+    if (now.media === moment.media_id && shot.duration_us <= before && (now.src_in_us === undefined || (shot.src_in_us < from + before && shot.src_in_us + shot.duration_us > from))) {
+      throw new EditRefused(`Clip ${c.clip} shows these pictures already. Use search_footage to find a different moment, or use trim to make the clip shorter.`)
+    }
     const length = this.grid(start + shot.duration_us) - start
     const track = everyLayer(this.root()).find(x => x.layer.id === clip.id)!.track.id
     this.fitTexts(start, clip.t_end_us, start + length)
@@ -367,6 +376,8 @@ class Rehearsal {
     if (length > before) this.openRoom(clip.t_end_us, length - before)
     else if (length < before) this.closeRoom(clip.t_end_us, before - length)
     this.lay([{ moment, ...shot }], start, track)
+    const next = visuals(this.root().tracks.find(t => t.id === track)!).find(l => l.t_start_us === start)!
+    this.replacedBy.set(shortId(clip.id), shortId(next.id))
   }
 
   private closeRoom(at: number, length: number): void {
@@ -446,6 +457,37 @@ function planShots(plan: CreativePlan, sources: Sources) {
   })
 }
 
+const SHORTEST_SCALED_S = 0.8
+const LENGTH_TOLERANCE = 0.2
+
+/** Corrects the faults that have one clear answer. A small model sends the same wrong plan again after a refusal. */
+export function tidyPlan(plan: CreativePlan, sources: Sources, hasMusic: boolean): { plan: CreativePlan; corrected: string[] } {
+  const corrected: string[] = []
+  let { music } = plan
+  if (music && !hasMusic) { music = undefined; corrected.push('removed the music, because the project has no sound file') }
+  const used = new Map<string, Array<[number, number]>>()
+  let repeats = 0
+  const scenes = plan.scenes.map(scene => ({ ...scene, shots: scene.shots.filter(shot => {
+    const moment = needMoment(shot.moment, sources)
+    const { src_in_us, duration_us } = shotRange(moment, microseconds(shot.duration_s), shot.from)
+    const still = moment.src_end_us === moment.src_start_us
+    const ranges = used.get(moment.media_id) ?? []
+    if (ranges.some(([from, to]) => still || (src_in_us < to && src_in_us + duration_us > from))) { repeats++; return false }
+    used.set(moment.media_id, [...ranges, [src_in_us, src_in_us + duration_us]])
+    return true
+  }) })).filter(scene => scene.shots.length)
+  if (repeats) corrected.push(`removed ${repeats} repeated shots`)
+  const tidy: CreativePlan = { ...plan, scenes, music }
+  const lengthOf = (p: CreativePlan) => secondsOf(planShots(p, sources).reduce((n, s) => n + s.duration_us, 0))
+  const length = lengthOf(tidy)
+  if (!plan.length_s || Math.abs(length - plan.length_s) <= Math.max(1, plan.length_s * LENGTH_TOLERANCE)) return { plan: tidy, corrected }
+  const factor = plan.length_s / length
+  const scaled: CreativePlan = { ...tidy, scenes: scenes.map(scene => ({ ...scene, shots: scene.shots.map(shot => (
+    { ...shot, duration_s: Math.min(30, Math.max(Math.min(shot.duration_s, SHORTEST_SCALED_S), Math.round(shot.duration_s * factor * 10) / 10)) })) })) }
+  corrected.push(`changed the shot lengths: ${length} s before, ${lengthOf(scaled)} s now`)
+  return { plan: scaled, corrected }
+}
+
 export function editorAdapter(deps: { actor: () => ActorHandle; client: string; provenance: Provenance }): EditorAdapter {
   /** The clips that the user moved. An undo can bring back an older order, so the order with the best fit counts. */
   const movedClips = (p: Project): Set<string> => {
@@ -519,7 +561,7 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
         length_s: secondsOf(Math.max(0, ...layers.map(({ layer }) => layer.t_end_us))),
         clips: clips.map(l => {
           const p = l.params as { media: string; src_in_us?: number }
-          return { id: shortId(l.id), start_s: secondsOf(l.t_start_us), length_s: secondsOf(l.t_end_us - l.t_start_us),
+          return { id: shortId(l.id), media_id: p.media, start_s: secondsOf(l.t_start_us), length_s: secondsOf(l.t_end_us - l.t_start_us),
             file: fileOf(project.media_pool[p.media]), from_s: secondsOf(p.src_in_us ?? 0), protected: !mine(l), locked: layerEditLock(l, track!) != null }
         }),
         texts: texts.map(({ layer }) => ({ id: shortId(layer.id), text: (layer.params as { content: string }).content,

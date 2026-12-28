@@ -1,4 +1,5 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
+import { LAYERS, type Layer } from '../../shared/ai'
 import type { Beats } from './beats'
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
@@ -32,7 +33,18 @@ const MIGRATIONS = [`
     attempts INTEGER NOT NULL DEFAULT 0, error TEXT, seq INTEGER NOT NULL,
     PRIMARY KEY (hash, version)
   );
-`, `CREATE TABLE music (hash TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (hash, version))`]
+`, `CREATE TABLE music (hash TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (hash, version))`,
+`CREATE TABLE layers (
+    hash TEXT NOT NULL, layer TEXT NOT NULL, wanted TEXT NOT NULL, state TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, error TEXT, seq INTEGER NOT NULL,
+    made_by TEXT, made_at TEXT, took_ms INTEGER, body TEXT, vectors BLOB,
+    PRIMARY KEY (hash, layer)
+  )`]
+
+export interface LayerJob { hash: string; layer: Layer; wanted: string }
+/** What a model made from one file. `made_by` names the model, its version, the method and the input. */
+export interface LayerRow { hash: string; layer: Layer; made_by: string; made_at: string; body: unknown; vectors: Float32Array | null }
+export interface LayerUse { layer: Layer; files: number; average_ms: number | null }
 
 /** Analysis results and the job queue, keyed by file content, so every project
  *  that holds the same file shares one analysis. */
@@ -53,6 +65,9 @@ export class LibraryStore {
     this.db.prepare(`UPDATE jobs SET state = 'failed', error = 'The app stopped during this analysis ${MAX_ATTEMPTS} times.'
       WHERE state = 'running' AND attempts >= ?`).run(MAX_ATTEMPTS)
     this.db.exec(`UPDATE jobs SET state = 'queued' WHERE state = 'running'`)
+    this.db.prepare(`UPDATE layers SET state = 'failed', error = 'The app stopped during this step ${MAX_ATTEMPTS} times.'
+      WHERE state = 'running' AND attempts >= ?`).run(MAX_ATTEMPTS)
+    this.db.exec(`UPDATE layers SET state = 'queued' WHERE state = 'running'`)
   }
 
   close(): void { this.db.close() }
@@ -100,6 +115,8 @@ export class LibraryStore {
   cancel(hashes: readonly string[]): void {
     this.db.prepare(`UPDATE jobs SET state = 'cancelled' WHERE version = ? AND state IN ('queued', 'running')
       AND hash IN (SELECT value FROM json_each(?))`).run(ANALYSIS_VERSION, JSON.stringify(hashes))
+    this.db.prepare(`UPDATE layers SET state = 'cancelled' WHERE state IN ('queued', 'running') AND hash IN (SELECT value FROM json_each(?))`)
+      .run(JSON.stringify(hashes))
   }
 
   jobs(hashes: readonly string[]): Job[] {
@@ -113,6 +130,60 @@ export class LibraryStore {
       AND hash IN (SELECT value FROM json_each(?)) ORDER BY id`)
       .all(ANALYSIS_VERSION, JSON.stringify(hashes)) as Array<{ id: number; hash: string; body: string }>
     return rows.map(row => ({ ...JSON.parse(row.body) as Segment, id: row.id, hash: row.hash }))
+  }
+
+  /** Queue the layers that are missing, or that another model or method made. The old result stays until the new one is ready. */
+  wantLayers(jobs: readonly LayerJob[]): void {
+    const add = this.db.prepare(`INSERT INTO layers (hash, layer, wanted, state, seq)
+      VALUES (?, ?, ?, 'queued', (SELECT coalesce(max(seq), 0) + 1 FROM layers))
+      ON CONFLICT (hash, layer) DO UPDATE SET state = 'queued', attempts = 0, error = NULL, wanted = excluded.wanted, seq = excluded.seq
+      WHERE state IN ('failed', 'cancelled') OR wanted <> excluded.wanted`)
+    this.transaction(() => { for (const j of jobs) add.run(j.hash, j.layer, j.wanted) })
+  }
+
+  /** The next layer of an analyzed file. One layer runs for all files before the next, so each model loads one time. */
+  claimLayer(hashes: readonly string[]): LayerJob | null {
+    const order = LAYERS.map((layer, i) => `WHEN '${layer}' THEN ${i}`).join(' ')
+    const row = this.db.prepare(`UPDATE layers SET state = 'running', attempts = attempts + 1
+      WHERE (hash, layer) = (SELECT l.hash, l.layer FROM layers l JOIN jobs j ON j.hash = l.hash AND j.version = ? AND j.state = 'done'
+        WHERE l.state = 'queued' AND l.hash IN (SELECT value FROM json_each(?)) ORDER BY CASE l.layer ${order} END, l.seq LIMIT 1)
+      RETURNING hash, layer, wanted`).get(ANALYSIS_VERSION, JSON.stringify(hashes)) as unknown as LayerJob | undefined
+    return row ? { ...row } : null
+  }
+
+  finishLayer({ hash, layer, wanted }: LayerJob, body: unknown, vectors: readonly Float32Array[] | null, took_ms: number): void {
+    const all = vectors && new Float32Array(vectors.reduce((n, v) => n + v.length, 0))
+    vectors?.reduce((at, v) => { all!.set(v, at); return at + v.length }, 0)
+    this.db.prepare(`UPDATE layers SET state = 'done', error = NULL, made_by = ?, made_at = ?, took_ms = ?, body = ?, vectors = ? WHERE hash = ? AND layer = ?`)
+      .run(wanted, new Date().toISOString(), Math.round(took_ms), JSON.stringify(body), all && new Uint8Array(all.buffer), hash, layer)
+  }
+
+  /** `failed` keeps the cause, and `queued` puts a step back that stopped for a reason outside the file. */
+  endLayer({ hash, layer }: Pick<LayerJob, 'hash' | 'layer'>, state: 'failed' | 'queued' | 'cancelled', error: string | null = null): void {
+    this.db.prepare(`UPDATE layers SET state = ?, error = ?, attempts = CASE ? WHEN 'queued' THEN max(attempts - 1, 0) ELSE attempts END
+      WHERE hash = ? AND layer = ? AND state = 'running'`).run(state, error, state, hash, layer)
+  }
+
+  layerJobs(hashes: readonly string[]): Array<LayerJob & { state: JobState; error: string | null }> {
+    return this.db.prepare(`SELECT hash, layer, wanted, state, error FROM layers WHERE hash IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+      .all(JSON.stringify(hashes)) as unknown as Array<LayerJob & { state: JobState; error: string | null }>
+  }
+
+  layers(hashes: readonly string[], withVectors = true): LayerRow[] {
+    const rows = this.db.prepare(`SELECT hash, layer, made_by, made_at, body, ${withVectors ? 'vectors' : 'NULL AS vectors'} FROM layers WHERE made_by IS NOT NULL AND hash IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(hashes)) as unknown as Array<{ hash: string; layer: Layer; made_by: string; made_at: string; body: string; vectors: Uint8Array | null }>
+    return rows.map(({ body, vectors, ...row }) => ({ ...row, body: JSON.parse(body) as unknown, vectors: vectors && new Float32Array(vectors.slice().buffer) }))
+  }
+
+  /** The origin of each stored layer, without the results. */
+  makers(hashes: readonly string[]): Array<Pick<LayerRow, 'hash' | 'layer' | 'made_by' | 'made_at'>> {
+    return this.db.prepare(`SELECT hash, layer, made_by, made_at FROM layers WHERE made_by IS NOT NULL AND hash IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(hashes)) as unknown as Array<Pick<LayerRow, 'hash' | 'layer' | 'made_by' | 'made_at'>>
+  }
+
+  /** Real work on this computer, for all projects. */
+  layerUse(): LayerUse[] {
+    return this.db.prepare(`SELECT layer, count(*) AS files, avg(took_ms) AS average_ms FROM layers WHERE made_by IS NOT NULL GROUP BY layer`).all() as unknown as LayerUse[]
   }
 
   beats(hash: string): Beats | null {

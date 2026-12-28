@@ -18,11 +18,12 @@ import { VlmSection } from "./VlmSection";
 import { onDescribeViewChanged } from "../search/searchIndexStore";
 
 function initial(): ModelsView {
-  return { active: { speech: null, vlm: null, voiceover: null }, operations: [], models: MODEL_DEFINITIONS.map(p => ({
+  return { active: { speech: null, vlm: null, voiceover: null, search: null }, operations: [], models: MODEL_DEFINITIONS.map(p => ({
     ...p, active: false, installed: false, supported: true, missingBytes: 123000000, hasKey: false, customized: false,
     ...(p.locality === "local" ? { local: { binary: `/managed/${p.id}/run.exe`, model: `/managed/${p.id}/weights`, ...(p.backend === "funasr" ? { tokens: "/managed/tokens.txt" } : {}), ...(p.family === "vlm" ? { mmproj: "/managed/projector" } : {}) } } : {}),
   })) };
 }
+const of = (v: ModelsView, id: string) => v.models.find(m => m.id === id)!;
 beforeEach(() => {
   cleanup(); vi.clearAllMocks();
   resetAppNoticesForTests();
@@ -46,8 +47,8 @@ describe("model settings", () => {
   function readySpeech() {
     const v = initial();
     v.active.speech = "whisper-base";
-    Object.assign(v.models[0]!, { active: true, installed: true, verified: true, downloadedBytes: 100 });
-    Object.assign(v.models[1]!, { installed: true, verified: false, missingBytes: 0 });
+    Object.assign(of(v, "whisper-base"), { active: true, installed: true, verified: true, downloadedBytes: 100 });
+    Object.assign(of(v, "paraformer-zh"), { installed: true, verified: false, missingBytes: 0 });
     ipc.modelsList.mockImplementation(async () => structuredClone(v));
     return v;
   }
@@ -79,7 +80,7 @@ describe("model settings", () => {
     expect(screen.getByTestId("current-model-summary").textContent).toContain("Whisper Base");
     expect(screen.queryByRole("dialog")).toBeNull();
     v.operations = []; v.active.speech = "paraformer-zh";
-    v.models[0]!.active = false; Object.assign(v.models[1]!, { active: true, verified: true });
+    of(v, "whisper-base").active = false; Object.assign(of(v, "paraformer-zh"), { active: true, verified: true });
     await act(async () => events.refresh());
     await waitFor(() => expect(screen.getByTestId("current-model-summary").textContent).toContain("Paraformer"));
   });
@@ -94,7 +95,7 @@ describe("model settings", () => {
     expect(ipc.modelsUse).toHaveBeenCalledExactlyOnceWith({ id: "elevenlabs-scribe" });
   });
   it("opens explicit download setup without replacing the selected summary", async () => {
-    const v = readySpeech(); v.models[1]!.installed = false; v.models[1]!.missingBytes = 123000000;
+    const v = readySpeech(); of(v, "paraformer-zh").installed = false; of(v, "paraformer-zh").missingBytes = 123000000;
     const user = userEvent.setup(); render(<ModelSection family="speech" onError={vi.fn()} />);
     await choose(user, /Paraformer/);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -107,7 +108,7 @@ describe("model settings", () => {
   it("starts a first download from empty path fields rather than predicted ones", async () => {
     const v = readySpeech();
     // What the main process reports before anything is downloaded: no paths yet.
-    Object.assign(v.models[1]!, { installed: false, missingBytes: 123000000, local: { binary: "", model: "" } });
+    Object.assign(of(v, "paraformer-zh"), { installed: false, missingBytes: 123000000, local: { binary: "", model: "" } });
     const user = userEvent.setup(); render(<ModelSection family="speech" onError={vi.fn()} />);
     await choose(user, /Paraformer/);
     expect(screen.queryByRole("textbox", { name: "Custom model name" })).toBeNull();
@@ -117,7 +118,7 @@ describe("model settings", () => {
     expect(ipc.modelsUse).toHaveBeenCalledExactlyOnceWith({ id: "paraformer-zh", local: { binary: "", model: "" } });
   });
   it("leaves the Edit toggle out of the setup card while the current model keeps its own", async () => {
-    const v = readySpeech(); v.models[1]!.installed = false; v.models[1]!.missingBytes = 123000000;
+    const v = readySpeech(); of(v, "paraformer-zh").installed = false; of(v, "paraformer-zh").missingBytes = 123000000;
     const user = userEvent.setup(); render(<ModelSection family="speech" onError={vi.fn()} />);
     await screen.findByTestId("current-model-summary");
     await choose(user, /Paraformer/);
@@ -129,7 +130,7 @@ describe("model settings", () => {
     expect(within(screen.getByTestId("current-model-summary")).getByRole("button", { name: "Edit" })).toBeTruthy();
   });
   it("abandons a setup from its own card, before the download starts", async () => {
-    const v = readySpeech(); v.models[1]!.installed = false; v.models[1]!.missingBytes = 123000000;
+    const v = readySpeech(); of(v, "paraformer-zh").installed = false; of(v, "paraformer-zh").missingBytes = 123000000;
     const user = userEvent.setup(); render(<ModelSection family="speech" onError={vi.fn()} />);
     await choose(user, /Paraformer/);
     const candidate = document.querySelector<HTMLElement>(".settings-model-candidate")!;
@@ -141,7 +142,7 @@ describe("model settings", () => {
     expect(ipc.modelsUnselect).not.toHaveBeenCalled();
   });
   it("abandoning a running download cancels it and closes the card", async () => {
-    const v = readySpeech(); v.models[1]!.installed = false; v.models[1]!.missingBytes = 123000000;
+    const v = readySpeech(); of(v, "paraformer-zh").installed = false; of(v, "paraformer-zh").missingBytes = 123000000;
     ipc.modelsUse.mockImplementation(async () => { v.operations = [{ id: "paraformer-zh", family: "speech", phase: "downloading" }]; });
     ipc.modelsCancel.mockImplementation(async () => { v.operations = []; });
     const user = userEvent.setup(); render(<ModelSection family="speech" onError={vi.fn()} />);
@@ -244,7 +245,7 @@ describe("model settings", () => {
     expect(screen.getByTestId("current-model-summary").textContent).toContain("Whisper Base");
   });
   it("confirms removal of an active custom entry with a None fallback", async () => {
-    const v = readySpeech(); Object.assign(v.models[0]!, { custom: true, name: "My Whisper" });
+    const v = readySpeech(); Object.assign(of(v, "whisper-base"), { custom: true, name: "My Whisper" });
     const user = userEvent.setup(); render(<ModelSection family="speech" onError={vi.fn()} />);
     await user.click(await screen.findByRole("button", { name: "Remove custom entry" }));
     expect(screen.getByText(/selection will be None/)).toBeTruthy();
@@ -278,7 +279,7 @@ describe("model settings", () => {
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Device" });
     await user.type(input, "cpu");
-    v.models[0]!.downloadedBytes = 300;
+    of(v, "whisper-base").downloadedBytes = 300;
     await act(async () => events.refresh());
     expect((input as HTMLInputElement).value).toBe("cpu");
     await user.click(screen.getByRole("button", { name: "Save settings" }));

@@ -1,8 +1,11 @@
+import { LAYERS, type Layer, type LayerView } from '../../shared/ai'
 import { LIBRARY_CHANGED_EVENT, type LibraryQuery, type LibrarySearchResult, type LibraryStatus } from '../../shared/library'
+import type { LibraryAi } from '../ai/local-models'
 import type { MediaItem } from '../state/model'
 import { findBeats, NO_BEATS, type Beats } from './beats'
-import { searchLibrary } from './search'
-import type { LibraryStore, Segment, StoredSegment } from './store'
+import { makeLayer, wantedMaker } from './layers'
+import { Searcher } from './search'
+import type { LayerJob, LibraryStore, Segment, StoredSegment } from './store'
 import type { Vision } from './vision'
 
 const LONGEST_SEGMENT_US = 8_000_000
@@ -14,6 +17,7 @@ interface SpanStats { brightness: number; motion: number; sharpness: number; fla
 export interface LibraryDeps {
   store: LibraryStore
   vision: Vision
+  ai: LibraryAi
   /** The open project's media, or null with no project open. */
   pool: () => Record<string, MediaItem> | null
   shots: (item: MediaItem) => Promise<Span[]>
@@ -40,11 +44,13 @@ export function splitLong(spans: readonly Span[], longestUs = LONGEST_SEGMENT_US
 class Stopped extends Error {}
 
 export class FootageLibrary {
-  private running: { hash: string; label: string } | null = null
+  private running: { hash: string; label: string; layer: Layer | null; abort: AbortController } | null = null
   private loop: Promise<void> | null = null
   private closed = false
 
-  constructor(private readonly deps: LibraryDeps) {}
+  private readonly searcher: Searcher
+
+  constructor(private readonly deps: LibraryDeps) { this.searcher = new Searcher(deps.store, deps.vision, deps.ai) }
 
   /** Continue waiting jobs of the open project. */
   resume(): void {
@@ -55,7 +61,9 @@ export class FootageLibrary {
   }
 
   analyze(): LibraryStatus {
-    this.deps.store.enqueue([...this.items().keys()])
+    const hashes = [...this.items().keys()]
+    this.deps.store.enqueue(hashes)
+    this.deps.store.wantLayers(this.missing(hashes))
     this.resume()
     this.changed()
     return this.status()
@@ -63,26 +71,62 @@ export class FootageLibrary {
 
   cancel(): LibraryStatus {
     this.deps.store.cancel([...this.items().keys()])
+    this.running?.abort.abort()
     this.changed()
     return this.status()
   }
 
   status(): LibraryStatus {
     const items = this.items()
-    const jobs = this.deps.store.jobs([...items.keys()])
+    const hashes = [...items.keys()]
+    const { store } = this.deps
+    const jobs = store.jobs(hashes)
+    const layers = store.layerJobs(hashes)
+    const possible = new Set(jobs.filter(j => j.state !== 'failed' && j.state !== 'cancelled').map(j => j.hash))
     const name = (hash: string) => labelOf(items.get(hash)!)
+    const waits = (j: { state: string }) => j.state === 'queued' || j.state === 'running'
+    const steps = [...jobs.map(j => ({ ...j, layer: null })), ...layers.filter(l => possible.has(l.hash))]
     return {
       total: items.size,
       analyzed: jobs.filter(j => j.state === 'done').length,
-      queued: jobs.filter(j => j.state === 'queued' || j.state === 'running').length,
-      running: this.running && items.has(this.running.hash) ? this.running.label : null,
-      failed: jobs.filter(j => j.state === 'failed').map(j => ({ label: name(j.hash), error: j.error ?? '' })),
+      queued: jobs.filter(waits).length,
+      steps_done: steps.filter(s => s.state === 'done').length,
+      steps_left: steps.filter(waits).length,
+      running: this.running && items.has(this.running.hash) ? { label: this.running.label, layer: this.running.layer } : null,
+      failed: steps.filter(s => s.state === 'failed').map(s => ({ label: name(s.hash), layer: s.layer, error: s.error ?? '' })),
+      improvable: new Set(this.missing(jobs.filter(j => j.state === 'done').map(j => j.hash))
+        .filter(m => !layers.some(l => l.state === 'failed' && l.hash === m.hash && l.layer === m.layer)).map(m => m.hash)).size,
       labels_available: this.deps.vision.available(),
     }
   }
 
+  /** The layers that the models of this computer can add. */
+  private missing(hashes: readonly string[]): LayerJob[] {
+    const { store } = this.deps
+    const routes = new Map(LAYERS.map(layer => [layer, this.deps.ai.route(layer)] as const))
+    const ai = { route: (layer: Layer) => routes.get(layer)!, picturesPerDescription: () => this.deps.ai.picturesPerDescription() }
+    const rows = byHash(store.makers(hashes))
+    const jobs = byHash(store.layerJobs(hashes))
+    return hashes.flatMap(hash => LAYERS.flatMap((layer): LayerJob[] => {
+      const wanted = wantedMaker(ai, layer, rows.get(hash) ?? [])
+      if (!wanted) return []
+      const job = jobs.get(hash)?.find(j => j.layer === layer)
+      return job?.wanted === wanted && job.state !== 'cancelled' && job.state !== 'failed' ? [] : [{ hash, layer, wanted }]
+    }))
+  }
+
+  /** Each analysis step with its model and the real time it took on this computer. */
+  layers(): LayerView[] {
+    const use = this.deps.store.layerUse()
+    return LAYERS.map(layer => {
+      const route = this.deps.ai.route(layer)
+      const { files = 0, average_ms = null } = use.find(u => u.layer === layer) ?? {}
+      return { layer, model: route.ready ? route.name : route.model, off: route.ready ? null : route.off, files, average_ms }
+    })
+  }
+
   search(query: LibraryQuery, limit?: number): Promise<LibrarySearchResult> {
-    return searchLibrary(this.deps.store, this.deps.vision, this.items(), query, limit)
+    return this.searcher.search(this.items(), query, limit)
   }
 
   /** The analyzed parts of one file, by media id. */
@@ -109,7 +153,12 @@ export class FootageLibrary {
 
   close(): void {
     this.closed = true
-    if (this.running) this.deps.store.release(this.running.hash)
+    if (this.running) {
+      this.running.abort.abort()
+      if (this.running.layer) this.deps.store.endLayer({ hash: this.running.hash, layer: this.running.layer }, 'queued')
+      else this.deps.store.release(this.running.hash)
+    }
+    this.deps.ai.settle(null)
     this.deps.store.close()
   }
 
@@ -125,27 +174,53 @@ export class FootageLibrary {
 
   private async work(): Promise<void> {
     while (!this.closed) {
-      if (this.deps.busy()) { await new Promise(done => setTimeout(done, this.deps.idleMs ?? 2000)); continue }
+      if (this.deps.busy()) { this.deps.ai.settle(null); await new Promise(done => setTimeout(done, this.deps.idleMs ?? 2000)); continue }
       const items = this.items()
       const hash = this.deps.store.claim([...items.keys()])
-      if (!hash) return
-      const item = items.get(hash)!
-      this.running = { hash, label: labelOf(item) }
+      const job = hash ? null : this.deps.store.claimLayer([...items.keys()])
+      if (!hash && !job) { this.deps.ai.settle('meaning'); return }
+      const item = items.get(hash ?? job!.hash)!
+      this.running = { hash: hash ?? job!.hash, label: labelOf(item), layer: job?.layer ?? null, abort: new AbortController() }
       this.changed()
       try {
-        const segments = await this.segmentsOf(item, () => this.check(hash))
-        this.check(hash)
-        this.deps.store.finish(hash, segments)
-      } catch (e) {
-        if (this.closed) return
-        if (!(e instanceof Stopped)) {
-          if (this.items().has(hash)) this.deps.store.fail(hash, e instanceof Error ? e.message : String(e))
-          else this.deps.store.release(hash)
-        }
+        if (hash) await this.analyzeFile(hash, item)
+        else await this.addLayer(job!, item, this.running.abort.signal)
       } finally {
         this.running = null
         this.changed()
       }
+    }
+  }
+
+  private async analyzeFile(hash: string, item: MediaItem): Promise<void> {
+    const { store } = this.deps
+    try {
+      const segments = await this.segmentsOf(item, () => this.check(hash))
+      this.check(hash)
+      store.finish(hash, segments)
+    } catch (e) {
+      if (this.closed || e instanceof Stopped) return
+      if (this.items().has(hash)) store.fail(hash, e instanceof Error ? e.message : String(e))
+      else store.release(hash)
+    }
+  }
+
+  private async addLayer(job: LayerJob, item: MediaItem, signal: AbortSignal): Promise<void> {
+    const { store, ai } = this.deps
+    const check = () => { if (this.closed || signal.aborted) throw new Stopped() }
+    if (!ai.route(job.layer).ready) { store.endLayer(job, 'cancelled'); return }
+    ai.settle(job.layer)
+    const began = performance.now()
+    try {
+      const made = await makeLayer({ ai, frames: this.deps.frames }, job, item, store.segments([job.hash]), store.layers([job.hash], false), check, signal)
+      check()
+      store.finishLayer(job, made.body, made.vectors, performance.now() - began)
+      this.searcher.forget(job.hash)
+      if (job.layer === 'speech' || job.layer === 'description') store.wantLayers(this.missing([job.hash]).filter(j => j.layer === 'meaning'))
+    } catch (e) {
+      if (this.closed || signal.aborted || e instanceof Stopped) return
+      if (this.items().has(job.hash)) store.endLayer(job, 'failed', e instanceof Error ? e.message : String(e))
+      else store.endLayer(job, 'queued')
     }
   }
 
@@ -179,9 +254,18 @@ export class FootageLibrary {
     })
   }
 
+  /** The user chose, added or removed a model. */
+  modelsChanged(): void { this.changed() }
+
   private changed(): void {
     if (!this.closed) this.deps.send(LIBRARY_CHANGED_EVENT, this.status())
   }
+}
+
+function byHash<T extends { hash: string }>(rows: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>()
+  for (const row of rows) { const list = out.get(row.hash); if (list) list.push(row); else out.set(row.hash, [row]) }
+  return out
 }
 
 function labelOf(item: MediaItem): string {

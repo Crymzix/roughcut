@@ -19,21 +19,32 @@ export interface Vision {
   available(): boolean
   look(files: readonly string[]): Promise<Picture[]>
   related(terms: readonly string[], labels: readonly string[]): Promise<Related>
+  /** Each picture as a square of RGB bytes. */
+  pixels(files: readonly string[], side: number): Promise<Uint8Array>
+  /** Each picture as a JPEG in base64, with a limit for the longest side. */
+  jpeg(files: readonly string[], side: number): Promise<string[]>
 }
 
 /** The on-device picture helper (`vision/main.swift`). It opens no network connection. */
 export function visionHelper(binary: string): Vision {
-  const ask = (command: string, input: unknown): Promise<unknown> => new Promise((resolve, reject) => {
-    const child = execFile(binary, [command], { timeout: 120_000, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
-      if (error) { reject(new Error(`The picture analysis stopped: ${error.message}`)); return }
-      try { resolve(JSON.parse(stdout)) } catch (e) { reject(e as Error) }
+  const run = (command: string, input: unknown): Promise<Buffer> => new Promise((resolve, reject) => {
+    const child = execFile(binary, [command], { encoding: 'buffer', timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
+      if (error) reject(new Error(`The picture analysis stopped: ${error.message}`))
+      else resolve(stdout)
     })
     child.stdin?.on('error', () => {})
     child.stdin?.end(JSON.stringify(input))
   })
+  const ask = async (command: string, input: unknown): Promise<unknown> => JSON.parse((await run(command, input)).toString('utf8'))
   return {
     available: () => existsSync(binary),
     look: async files => z.array(Picture).length(files.length).parse(await ask('look', files)),
     related: async (terms, labels) => Related.parse(await ask('related', { terms, labels })),
+    pixels: async (files, side) => {
+      const bytes = await run('pixels', { files, side })
+      if (bytes.length !== files.length * side * side * 3) throw new Error('The picture analysis gave an incomplete answer.')
+      return new Uint8Array(bytes)
+    },
+    jpeg: async (files, side) => z.array(z.base64()).length(files.length).parse(await ask('jpeg', { files, side })),
   }
 }

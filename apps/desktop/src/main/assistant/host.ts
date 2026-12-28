@@ -7,15 +7,17 @@ import type { FootageLibrary } from '../library/library'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { editorAdapter } from './adapter'
 import { Assistant } from './assistant'
-import { openProvider } from './providers'
+import type { LocalModels } from '../ai/local-models'
+import { compatibleProvider, openProvider } from './providers'
 import { AssistantStore } from './store'
 
 const keyTag = (id: ProviderId) => `assistant:${id}`
 
-export function openAssistant({ dir, host, library, send }: {
+export function openAssistant({ dir, host, library, local, send }: {
   dir: string
   host: Pick<TsActorHost, 'actor' | 'agent' | 'openedProject'>
   library: () => FootageLibrary | null
+  local: () => LocalModels | null
   send: (event: string, payload: unknown) => void
 }): Assistant {
   mkdirSync(dir, { recursive: true })
@@ -24,7 +26,11 @@ export function openAssistant({ dir, host, library, send }: {
     store, library, send,
     editor: editorAdapter({ actor: () => host.actor, client: BRAND.name, provenance: store }),
     project: () => host.openedProject() ? host.actor.snapshot().project_id : null,
-    provider: openProvider,
+    localModel: () => local()?.chatModel() ?? null,
+    provider: (settings, key) => settings.provider !== 'local' ? openProvider(settings, key) : {
+      id: 'local',
+      turn: request => local()!.chat(server => compatibleProvider('local', server.key, { url: `${server.url}/v1`, host: 'The local model', local: true }).turn(request)),
+    },
     hasKey: id => hasStoredKey(keyTag(id)),
     key: id => loadAllKeys()[keyTag(id)] ?? null,
     setKey: (id, key) => setKey(keyTag(id), key),

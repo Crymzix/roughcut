@@ -130,7 +130,8 @@ import { contentPlatformKey } from '../shared/content-download.js'
 import { downloadItem, itemStatus, speechAutofillPlan, vlmAutofillPlan, sweepStalePartials, type ContentDeps } from './contentDownload.js'
 import { resignInvalidMachO, type ContentSignDeps } from './contentSign.js'
 import { ContentQueue } from './contentQueue.js'
-import { createModelFeature } from './model-feature.js'
+import { contentFile, createModelFeature } from './model-feature.js'
+import type { LocalModels } from './ai/local-models.js'
 import { ModelManager } from './model-manager.js'
 import { MODEL_EVENTS, isCloudBackend, speechModelLanguages, type ModelUseRequest, type ModelFamily } from '../shared/inference-models.js'
 import { stalledEncoderLimitMs } from './exportE2EStall.js'
@@ -204,6 +205,8 @@ let tsHost: import('./state/ts-actor-host.js').TsActorHost | null = null
 // built after the Backend that emits them.
 let computeJobs: ComputeJobs | null = null
 let library: FootageLibrary | null = null
+let localModels: LocalModels | null = null
+let installedContent: (id: string) => string | null = () => null
 let assistant: import('./assistant/assistant.js').Assistant | null = null
 // Audio-effect bake orchestrator (ADR 0063). Module-scoped for the same reason
 // as `tsHost`: the `backend:invoke` handler and the before-quit hook both reach
@@ -1241,13 +1244,23 @@ void app.whenReady().then(async () => {
   })
   try {
     const { openLibrary } = await import('./library/host.js')
+    const { visionHelper } = await import('./library/vision.js')
+    const { openLocalModels } = await import('./ai/host.js')
+    const vision = visionHelper(app.isPackaged ? path.join(process.resourcesPath, 'vision', 'travel-vision') : path.join(import.meta.dirname, '../vision/travel-vision'))
+    localModels = openLocalModels({
+      vision, scratch: path.join(dataRoot.cacheDir, 'library-speech'),
+      active: family => models?.active(family) ?? null,
+      installed: id => installedContent(id),
+      profile: () => assistant?.profile() ?? 'local',
+      guard: { hold: pid => { guardProcess(pid) }, release: pid => { releaseProcess(pid) } },
+    })
     library = openLibrary({
       dir: path.join(dataRoot.dataRoot, 'library'),
       scratch: path.join(dataRoot.cacheDir, 'library-frames'),
-      visionBinary: app.isPackaged ? path.join(process.resourcesPath, 'vision', 'travel-vision') : path.join(import.meta.dirname, '../vision/travel-vision'),
+      vision, ai: localModels,
       backend: backend!,
       pool: () => tsHost?.openedProject() ? tsHost.actor.snapshot().media_pool : null,
-      busy: () => exportJobs.isActive(),
+      busy: () => exportJobs.isActive() || assistant?.usesThisComputer() === true,
       send: emitToRenderer,
     })
   } catch (error) { console.warn('[library] not available', error) }
@@ -1411,7 +1424,7 @@ void app.whenReady().then(async () => {
   })
   try {
     const { openAssistant } = await import('./assistant/host.js')
-    assistant = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), host: tsHost, library: () => library, send: emitToRenderer })
+    assistant = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer })
   } catch (error) { console.warn('[assistant] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
@@ -2043,6 +2056,12 @@ void app.whenReady().then(async () => {
         case 'library_cancel': return library.cancel()
         case 'library_search': return library.search(args.query as LibraryQuery)
       }
+    }
+    if (channel === 'ai_overview' || channel === 'ai_set_profile') {
+      if (!library || !assistant) throw new Error('The footage library cannot open. See the app log.')
+      if (channel === 'ai_set_profile') { assistant.setProfile(args.profile); library.modelsChanged() }
+      const { overviewOf } = await import('./ai/host.js')
+      return overviewOf(models!, library, assistant.profile(), dataRoot.dataRoot)
     }
     if (channel.startsWith('assistant_')) {
       if (!assistant) throw new Error('The assistant cannot open. See the app log.')
@@ -2968,11 +2987,13 @@ void app.whenReady().then(async () => {
     now: () => Date.now(),
   })
   contentQueue = queue
+  installedContent = id => contentFile(contentDeps, contentPlatform, id)
   models = createModelFeature({
     dir: app.getPath('userData'), cacheDir: dataRoot.cacheDir, atomicFs,
     content: contentDeps, platform: contentPlatform, queue,
     speech: speechConfig, vlm: vlmConfig, backend: backend!,
-    changed: () => emitToRenderer(MODEL_EVENTS.changed, {}),
+    verifyFootageModel: (p, signal) => localModels ? localModels.verify(p, signal) : Promise.reject(new Error('The footage library cannot open. See the app log.')),
+    changed: () => { emitToRenderer(MODEL_EVENTS.changed, {}); library?.modelsChanged() },
     activated: () => emitToRenderer(MODEL_EVENTS.activated, {}),
   })
 

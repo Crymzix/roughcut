@@ -83,6 +83,7 @@ export function updatePathTransform(layerId: string, dx: number, dy: number, ent
 }
 
 import type { ExportSettings } from "../render/exportSettings";
+import type { AiOverview, AiProfile } from "../../shared/ai";
 import type { ModelsView, ModelUseRequest, ModelFamily } from "../../shared/inference-models";
 export const modelsUnselect = (family: ModelFamily): Promise<void> => invoke("models_unselect", { family });
 export const modelsClearDownloads = (id: string): Promise<void> => invoke("models_clear_downloads", { id });
@@ -849,6 +850,9 @@ export const assistantConfigure = (settings: AssistantSettings): Promise<Assista
 export const assistantSaveKey = (provider: ProviderId, key: string): Promise<AssistantState> =>
   invoke<AssistantState>("assistant_save_key", { provider, key });
 export const assistantConsent = (host: string): Promise<AssistantState> => invoke<AssistantState>("assistant_consent", { host });
+
+export const aiOverview = (): Promise<AiOverview> => invoke<AiOverview>("ai_overview");
+export const aiSetProfile = (profile: AiProfile): Promise<AiOverview> => invoke<AiOverview>("ai_set_profile", { profile });
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
 export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
 import type { Backend } from "@weftcut/core";
 import { CONTENT_CATALOG } from "../shared/content-catalog";
-import { MODEL_DEFINITIONS, type ModelLocalConfig } from "../shared/inference-models";
+import { type ModelProfile, MODEL_DEFINITIONS, type ModelLocalConfig } from "../shared/inference-models";
 import type { ContentPlatformKey } from "../shared/content-download";
 import { ModelManager } from "./model-manager";
 import { createModelSettingsStore, migrateModelSettings, verifiedIdentity } from "./model-settings";
@@ -16,10 +16,19 @@ import { installModelComponents, missingModelComponents } from "./model-componen
 import { createModelDownloads } from "./model-downloads";
 import { assertModelsIdle, beginModelUse } from "./model-usage";
 
+/** The file of an installed catalog item, or null. */
+export function contentFile(content: ContentDeps, platform: ContentPlatformKey | null, id: string): string | null {
+  const item = CONTENT_CATALOG.find(c => c.id === id);
+  const status = item && itemStatus(content, item, platform);
+  return status?.state === "installed" ? status.entryPath : null;
+}
+
 export function createModelFeature(deps: {
   dir: string; cacheDir: string; atomicFs: SpeechConfigFs;
   content: ContentDeps; platform: ContentPlatformKey | null; queue: ContentQueue;
   speech: SpeechConfigStore; vlm: VlmConfigStore; backend: Backend;
+  /** Run a model of the footage analysis one time. False for a model that the native check covers. */
+  verifyFootageModel(profile: ModelProfile, signal: AbortSignal): Promise<boolean>;
   changed(): void;
   activated(): void;
 }): ModelManager {
@@ -33,6 +42,7 @@ export function createModelFeature(deps: {
       const item = CONTENT_CATALOG.find(c => c.id === artifact)!;
       const fields = (deps.platform ? item.platforms[deps.platform]?.fields : undefined) ?? {};
       for (const [field, relative] of Object.entries(fields)) {
+        if (field === "file") continue;
         (config as unknown as Record<string, string>)[field] = path.join(deps.content.downloadsDir, item.id, item.version, relative);
       }
     }
@@ -93,6 +103,7 @@ export function createModelFeature(deps: {
     },
     installComponents: () => installModelComponents(deps.cacheDir),
     verify: async (p, key, signal) => {
+      if (await deps.verifyFootageModel(p, signal)) return { device: "auto" };
       const bundledSpeech = !p.custom && p.family === "speech" && p.locality === "local" && p.local?.binary === managedLocal(p.id).binary;
       if (bundledSpeech && p.local?.device && p.local.device !== "cpu") {
         throw new Error("This bundled speech runtime supports CPU only. Choose Automatic or CPU, or configure a custom runtime.");

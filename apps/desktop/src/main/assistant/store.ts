@@ -1,3 +1,4 @@
+import { AI_PROFILES, type AiProfile } from '../../shared/ai'
 import type { DatabaseSync as Database } from 'node:sqlite'
 import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PlanSceneView, type PlanState, type ReviewIssue, type StoryView } from '../../shared/assistant'
 import type { ClipOrder, Provenance } from './adapter'
@@ -101,8 +102,11 @@ export class AssistantStore implements Provenance {
     return saved.success ? saved.data : DEFAULT_SETTINGS
   }
   setSettings(s: AssistantSettings): void { this.setFact('settings', s) }
-  consents(): string[] { return this.fact<string[]>('consents') ?? [] }
-  consent(host: string): void { this.setFact('consents', [...new Set([...this.consents(), host])]) }
+  /** The second consent text also names the speech and the descriptions of the footage. */
+  consents(): string[] { return this.fact<string[]>('consents-2') ?? [] }
+  consent(host: string): void { this.setFact('consents-2', [...new Set([...this.consents(), host])]) }
+  profile(): AiProfile { return AI_PROFILES.find(p => p === this.fact('profile')) ?? 'local' }
+  setProfile(profile: AiProfile): void { this.setFact('profile', profile) }
 
   private fact<T>(name: string): T | undefined {
     const row = this.db.prepare('SELECT body FROM facts WHERE name = ?').get(name) as { body: string } | undefined

@@ -1,7 +1,7 @@
 /** Model identity is independent of its execution backend and downloaded artifacts. */
-export type ModelFamily = "speech" | "vlm" | "voiceover";
-export const MODEL_FAMILIES: readonly ModelFamily[] = ["speech", "vlm", "voiceover"];
-export type ModelBackend = "whisper_cpp" | "funasr" | "openai" | "elevenlabs" | "qwen3_vl" | "minicpm_v" | "byo_endpoint";
+export type ModelFamily = "speech" | "vlm" | "voiceover" | "search";
+export const MODEL_FAMILIES: readonly ModelFamily[] = ["speech", "vlm", "voiceover", "search"];
+export type ModelBackend = "onnx" | "whisper_cpp" | "funasr" | "openai" | "elevenlabs" | "qwen3_vl" | "minicpm_v" | "byo_endpoint";
 /** A provider's own service, reached with only an API key: no address, no
  *  files. One key per provider, under the provider's tag, serves every family
  *  it runs (ADR 0184). */
@@ -74,6 +74,8 @@ export interface ModelDefinition {
    *  another from `voiceoverModels` and the profile stores it. Absent for a
    *  provider with one model (OpenAI `tts-1`). */
   ttsModel?: string;
+  /** Peak memory of the running model, measured on an Apple M5 (docs/model-benchmarks.md). */
+  memoryMiB?: number;
 }
 export interface VoiceoverModel { id: string; label: string }
 /** The ElevenLabs voiceover models Settings offers, in display order, the
@@ -100,7 +102,8 @@ export function speechModelLanguages(profileId: string): readonly string[] | nul
   return MODEL_DEFINITIONS.find((d) => d.id === profileId && d.family === "speech")?.languages ?? null;
 }
 export const MODEL_DEFINITIONS: readonly ModelDefinition[] = [
-  { id: "whisper-base", name: "Whisper Base", family: "speech", backend: "whisper_cpp", locality: "local", artifacts: ["whisper-cpp-runtime", "whisper-model-base"] },
+  { id: "whisper-base", name: "Whisper Base", family: "speech", backend: "whisper_cpp", locality: "local", artifacts: ["whisper-cpp-runtime", "whisper-model-base"], memoryMiB: 420 },
+  { id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", family: "speech", backend: "whisper_cpp", locality: "local", artifacts: ["whisper-cpp-runtime", "whisper-model-large-v3-turbo", "silero-vad"], memoryMiB: 900 },
   { id: "paraformer-zh", name: "Paraformer 中文", family: "speech", backend: "funasr", locality: "local", artifacts: ["funasr-runtime", "funasr-model-paraformer-zh"], languages: ["zh"] },
   { id: "openai-whisper", name: "OpenAI Whisper", family: "speech", backend: "openai", locality: "online", artifacts: [] },
   // No `languages`: Scribe is multilingual, and it names rare languages by
@@ -109,7 +112,8 @@ export const MODEL_DEFINITIONS: readonly ModelDefinition[] = [
   // Any OpenAI-compatible transcription server (whisper.cpp's whisper-server,
   // speaches, vLLM, a hosted provider) — the speech twin of `vlm-online`.
   { id: "speech-online", name: "Online model", family: "speech", backend: "byo_endpoint", locality: "online", artifacts: [] },
-  { id: "qwen3-vl-4b", name: "Qwen3-VL-4B", family: "vlm", backend: "qwen3_vl", locality: "local", artifacts: ["llama-mtmd-runtime", "qwen3-vl-4b-model", "qwen3-vl-4b-mmproj"] },
+  { id: "qwen3-vl-4b", name: "Qwen3-VL-4B", family: "vlm", backend: "qwen3_vl", locality: "local", artifacts: ["llama-mtmd-runtime", "qwen3-vl-4b-model", "qwen3-vl-4b-mmproj"], memoryMiB: 4600 },
+  { id: "footage-search", name: "SigLIP 2 + E5", family: "search", backend: "onnx", locality: "local", artifacts: ["siglip2-vision", "siglip2-text", "siglip2-tokenizer", "e5-small-text", "e5-small-tokenizer"], memoryMiB: 1300 },
   // An entry point for the existing compatible-endpoint adapter, not a new provider preset.
   { id: "vlm-online", name: "Online model", family: "vlm", backend: "byo_endpoint", locality: "online", artifacts: [] },
   // Voiceover runs only these: no custom profiles, no local engine. Each

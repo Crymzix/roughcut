@@ -1,5 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk'
+import type { AiProfile } from '../../shared/ai'
 import { ANTHROPIC_MODELS, type AssistantProblem, type AssistantSettings, type ProviderId } from '../../shared/assistant'
+
+/** How long the model thinks. Only the Anthropic service uses it. */
+export type Effort = 'low' | 'medium' | 'high'
+export const EFFORT: Record<AiProfile, Effort> = { local: 'medium', balanced: 'medium', maximum: 'high', fast: 'low' }
 
 export interface ToolCall { id: string; name: string; input: unknown }
 export interface ToolAnswer { id: string; name: string; content: string; is_error: boolean }
@@ -11,7 +16,7 @@ export type Turn =
 export interface ToolSpec { name: string; description: string; schema: Record<string, unknown> }
 export interface TokenUse { model: string; input: number; output: number; cache_read: number; cache_write: number }
 export interface TurnRequest {
-  model: string; system: string; tools: ToolSpec[]; history: Turn[]; max_tokens: number
+  model: string; system: string; tools: ToolSpec[]; history: Turn[]; max_tokens: number; effort: Effort
   signal: AbortSignal; onText(text: string): void
 }
 export interface TurnReply {
@@ -33,7 +38,7 @@ const FALLBACK_PRICE: Record<string, Price> = {
 }
 const CACHE_READ: Record<string, number> = { 'claude-opus-5-6': 0.2, 'claude-sonnet-5-6': 0.1, 'claude-haiku-5-5': 0.01 }
 
-const BASE_URL: Record<Exclude<ProviderId, 'custom'>, string> = {
+const BASE_URL: Record<Exclude<ProviderId, 'custom' | 'local'>, string> = {
   anthropic: 'https://api.anthropic.com',
   openai: 'https://api.openai.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -45,6 +50,7 @@ export interface Destination { url: string; host: string; local: boolean }
 
 /** Null when the address is not safe to send a key and project text to. */
 export function destinationOf(s: Pick<AssistantSettings, 'provider' | 'url'>): Destination | null {
+  if (s.provider === 'local') return { url: '', host: 'localhost', local: true }
   let url: URL
   try { url = new URL(s.provider === 'custom' ? s.url : BASE_URL[s.provider]) } catch { return null }
   const local = LOOPBACK.has(url.hostname)
@@ -87,20 +93,21 @@ export function neverStarted(e: unknown): boolean {
 
 export const highTokenGuess = (text: string): number => Math.ceil(Buffer.byteLength(text) / 2)
 
-export function problemOf(s: AssistantSettings, hasKey: boolean, consented: readonly string[]): AssistantProblem {
+export function problemOf(s: AssistantSettings, hasKey: boolean, consented: readonly string[], profile: AiProfile, localModel: string | null): AssistantProblem {
+  if (s.provider === 'local') return localModel ? null : 'no_local_model'
   const to = destinationOf(s)
   if (!to) return 'bad_url'
   if (!s.model) return 'no_model'
   if (!hasKey && s.provider !== 'custom' && s.provider !== 'ollama') return 'no_key'
   if (!pricesOf(s)) return 'no_price'
-  return to.local || consented.includes(to.host) ? null : 'needs_consent'
+  return to.local || (profile !== 'local' && consented.includes(to.host)) ? null : 'needs_consent'
 }
 
 export function anthropicProvider(apiKey: string, baseURL: string): AIProvider {
   const client = new Anthropic({ apiKey, authToken: null, baseURL })
   return {
     id: 'anthropic',
-    async turn({ model, system, tools, history, max_tokens, signal, onText }) {
+    async turn({ model, system, tools, history, max_tokens, effort, signal, onText }) {
       const messages = history.map((t): Anthropic.Beta.BetaMessageParam => {
         if (t.kind === 'user') return { role: 'user', content: t.text }
         if (t.kind === 'results') {
@@ -116,7 +123,7 @@ export function anthropicProvider(apiKey: string, baseURL: string): AIProvider {
       const stream = client.beta.messages.stream({
         model, max_tokens, system, messages,
         cache_control: { type: 'ephemeral' },
-        output_config: { effort: 'medium' },
+        output_config: { effort },
         tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.schema as Anthropic.Beta.BetaTool.InputSchema, eager_input_streaming: true })),
         ...(canFallBack ? { betas: [FALLBACK_BETA], fallbacks: 'default' as const } : {}),
       }, { signal })
@@ -216,6 +223,6 @@ export function compatibleProvider(id: ProviderId, apiKey: string | null, to: De
 
 export function openProvider(s: AssistantSettings, apiKey: string | null): AIProvider {
   const to = destinationOf(s)
-  if (!to) throw new Error('The address of the AI service is not valid.')
+  if (!to || s.provider === 'local') throw new Error('The address of the AI service is not valid.')
   return s.provider === 'anthropic' ? anthropicProvider(apiKey ?? '', to.url) : compatibleProvider(s.provider, apiKey, to)
 }

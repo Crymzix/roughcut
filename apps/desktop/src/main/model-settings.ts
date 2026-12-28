@@ -11,6 +11,7 @@ const BACKENDS: Record<ModelFamily, readonly ModelBackend[]> = {
   speech: ["whisper_cpp", "funasr", "openai", "byo_endpoint"],
   vlm: ["qwen3_vl", "minicpm_v", "byo_endpoint"],
   voiceover: [],
+  search: [],
 };
 export function cleanModelLocal(raw: unknown): ModelLocalConfig {
   const o = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
@@ -48,7 +49,7 @@ export function freshModelSettings(): ModelSettings {
   return { version: 1, profiles: MODEL_DEFINITIONS.map(d => {
     const keyTag = isCloudBackend(d.backend) ? builtinKeyTag(d.family, d.backend) : undefined;
     return { ...d, artifacts: [...d.artifacts], ...(keyTag ? { keyTag } : {}) };
-  }), active: { speech: null, vlm: null, voiceover: null } };
+  }), active: { speech: null, vlm: null, voiceover: null, search: null } };
 }
 
 /** The safeStorage tag a BUILT-IN profile's key lives under (custom profiles

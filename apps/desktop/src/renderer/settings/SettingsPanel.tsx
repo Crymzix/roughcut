@@ -36,6 +36,7 @@ import { ACTION_DEFS } from "../shortcuts/defs";
 import { RecordingSection } from "./RecordingSection";
 import { GridOpacitySection } from "./GridOpacitySection";
 import { PerformanceSection } from "./PerformanceSection";
+import { FootageAiSection } from "./FootageAiSection";
 import { ModelSection } from "./ModelSection";
 import { VlmSection } from "./VlmSection";
 import { ProjectFontsSection } from "./ProjectFontsSection";
@@ -90,6 +91,7 @@ export type SettingsCategory =
   | "performance"
   | "project"
   | "keyboard"
+  | "footage"
   | "speech"
   | "vlm"
   | "voiceover"
@@ -103,6 +105,7 @@ const CATEGORIES: ReadonlyArray<{ id: SettingsCategory; labelKey: string }> = [
   { id: "performance", labelKey: "performance.heading" },
   { id: "project", labelKey: "settings.cat_project" },
   { id: "keyboard", labelKey: "settings.cat_keyboard" },
+  { id: "footage", labelKey: "footage_ai.title" },
   { id: "speech", labelKey: "settings.cat_speech" },
   // Next to Transcription, not folded into it: both configure a model that
   // reads the footage, and a user looking for one will look beside the other.
@@ -400,6 +403,16 @@ export function SettingsPanel({
               onChanged={onKeybindingsChanged}
               onError={setError}
             />
+          </div>
+
+          <div
+            role="tabpanel"
+            id="settings-panel-footage"
+            aria-labelledby="settings-tab-footage"
+            hidden={category !== "footage"}
+            className="settings-pane"
+          >
+            <FootageAiSection onError={setError} />
           </div>
 
           <div

@@ -31,7 +31,8 @@ The loop stops after 16 steps, at a spending limit, or when the user clicks Stop
 
 | Service | Protocol | State |
 |---|---|---|
-| Anthropic | Official SDK | Built, tested against a stand-in, **not with a real model** |
+| This computer (Qwen3-VL-4B) | Chat completions to our own `llama-server` | **Experimental.** Tested with the real model: see [model-benchmarks.md](model-benchmarks.md) |
+| Anthropic (recommended, see [frontier-models.md](frontier-models.md)) | Official SDK | Built, tested against a stand-in, **not with a real model** |
 | OpenAI, Gemini, Ollama, custom address | Chat completions | Built, tested against a local stand-in, **not with the real services** |
 
 - Electron `safeStorage` encrypts the key. After you save the key, the app never sends it back to the window, to the model, or into the project.
@@ -44,7 +45,13 @@ The app has a limit for one message (US$1) and for one month (US$10). Before eac
 
 ## What leaves the computer
 
-The app asks once for each service address before it sends anything. It sends the chat, file names, picture labels, text that is visible in pictures, face counts, clip times and the names of music files. It does not send video, pictures, sound or file paths. **The model therefore does not see the pictures.** It chooses from the labels of the footage search.
+The app asks once for each service address before it sends anything. It sends the chat, file names, picture labels, descriptions of shots, the words that people say in the clips, text that is visible in pictures, face counts, clip times and the names of music files. It does not send video, pictures, sound or file paths. **The assistant therefore does not see the pictures.** It reads the descriptions that a model on this computer made.
+
+The default profile is **Local only**. Then no online service can get anything, and the assistant uses the model on this computer. Consent to a service changes the profile to **Balanced**. See [model-management.md](model-management.md).
+
+## The assistant on this computer
+
+It has a context of 24,576 tokens. When a chat does not fit, the app sends the old tool results as a short note, and the stored chat does not change. An online service always gets the full history, because a changed history can be refused.
 
 ## Safety rules
 

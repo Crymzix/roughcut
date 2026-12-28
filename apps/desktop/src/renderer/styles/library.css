@@ -111,6 +111,15 @@
 .library-results strong { margin-top: calc(4 * var(--ui-px)); font-weight: 500; }
 .library-results small { color: var(--muted-foreground); }
 
+.library-results p {
+  display: -webkit-box;
+  margin: calc(2 * var(--ui-px)) 0;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .library-still {
   position: relative;
   aspect-ratio: 16 / 9;

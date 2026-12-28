@@ -55,6 +55,12 @@ files:
   - "**/node_modules/@weftcut/native-decode/*.so"
   - "**/node_modules/@weftcut/native-decode/*.so.*"
   - "**/node_modules/@weftcut/native-decode/*.dylib"
+  # ONNX Runtime ships the libraries of all systems. Its Mac folder holds one
+  # library under two names, and the binding loads only the short one.
+  - "!**/node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**"
+  - "!**/node_modules/onnxruntime-node/bin/napi-v6/*/!(${arch})/**"
+  - "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.1.*.dylib"
+  - "!**/node_modules/{adm-zip,global-agent}/**"
 asarUnpack:
   - "**/*.node"
   - "**/node_modules/@weftcut/core/weftcut-reaper"
@@ -65,6 +71,7 @@ asarUnpack:
   - "**/node_modules/@weftcut/native-decode/*.so"
   - "**/node_modules/@weftcut/native-decode/*.so.*"
   - "**/node_modules/@weftcut/native-decode/*.dylib"
+  - "**/node_modules/onnxruntime-node/bin/**"
 extraResources:
   # The `weftcut` binary (apps/desktop/cli, built by scripts/build-weftcut-cli.mjs;
   # ADR 0165). The app copies it to <userData>/cli/ at startup — THAT copy is

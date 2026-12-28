@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The core of Phases 2, 3 and 4 works. **No real AI model has run in the app yet.** From Phase 5, only cuts on the beat exist. Phase 6 is not started.
+Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The core of Phases 2, 3 and 4 works. Real models run on this computer for search, speech, descriptions and, as an experiment, the assistant. **No online model has run in the app yet.** From Phase 5, only cuts on the beat exist. Phase 6 is not started.
 
 ## What works, with proof
 
@@ -12,6 +12,8 @@ Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The
 | Footage analysis, search, one placed moment, reuse in a second project, and recovery after a forced stop | `travel-library.spec.ts`, with one real photo and generated clips |
 | Assistant: setup, consent, plan, reel on the timeline, manual trim kept, protected clip refused, go back, stop, restart, 1080×1920 export with the title | `travel-assistant.spec.ts`, with a local stand-in model |
 | Story cards, a plan with music, cuts on the beat in the exported file, and the video check without a service | `travel-assistant.spec.ts`, with a stand-in model and generated music |
+| Search by meaning, speech and pictures, with real local models: 20 of 22 labelled questions had a correct first result | `travel-eval.spec.ts`, on request. See [model-benchmarks.md](model-benchmarks.md) |
+| Models: download, check, test, select and remove in Settings, and profiles with **Local only** as the default | `travel-eval.spec.ts` and unit tests |
 | Similar shots | `travel-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
 
@@ -19,22 +21,24 @@ Last update: 2026-12-28. Phases 0 and 1 are complete, with the limits below. The
 
 | Suite | Result |
 |---|---|
-| Unit | 14,726 pass, 9 skip. The file-watcher tests below fail on some runs |
-| End to end, parallel project | 461 tests: 414 pass, 43 skip, 4 fail. The four are below. |
+| Unit | 14,757 pass, 9 skip. The file-watcher tests below fail on some runs |
+| End to end, parallel project | 464 tests: 413 pass, 46 skip, 5 fail. Four are below. The fifth, `model-settings.spec.ts:8`, needed the new `search` entry and passes since then. |
 | Build scripts, Go command, type check, lint | Pass |
 
-**Three end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62`, `shortcuts.spec.ts:147`, `timeline-snap-feedback.spec.ts:229`. A fourth, `motif-params-page.spec.ts:271`, is unstable: it failed 3 of 5 times on upstream source, and in the last run here. The unit tests in `motif/watcher.test.ts` fail on some runs, also on upstream source.
+**Three end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62`, `shortcuts.spec.ts:147`, `timeline-snap-feedback.spec.ts:229`. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known. The unit tests in `motif/watcher.test.ts` fail on some runs, also on upstream source.
+
+**On request only, with real local models:** `travel-eval.spec.ts` passes. `travel-reel.spec.ts` fails, because the local model does not replace one shot correctly. See [model-benchmarks.md](model-benchmarks.md).
 
 **Not run:** the `@serial` end-to-end project, the Rust tests, a packaged or signed build, Windows, Linux.
 
 ## Known limits
 
-- **The assistant has no test with a real model.** That needs a key and an approval of the cost. The quality of its plans is not known.
-- **The model does not see pictures.** It uses the labels of the footage search.
+- **The assistant on this computer is experimental.** It makes plans, but it failed 3 of 3 times to replace one shot with a better one.
+- **No test with an online model.** That needs a key and an approval of the cost. [frontier-models.md](frontier-models.md) has the comparison and the recommendation.
+- **The assistant does not see pictures.** It reads the descriptions of the shots.
 - **A move that changes only a gap does not protect a clip** from the assistant. A new place in the order, a trim or a lock protects it.
-- The analysis format changed, so footage from an earlier build needs one new analysis.
-- **No real footage and no real song yet.** Tests use generated clips and one macOS sample photo, so the quality of search on travel footage is not known.
-- **Phase 2 remainder:** speech in the footage search, and collections. Speech needs a model download or a macOS permission, so it waits for the owner. [media-intelligence.md](media-intelligence.md) lists the limits of the search.
+- **No real footage and no real song yet.** Tests use generated clips, some from openly licensed photos and videos of Thailand. The quality on the footage of the owner is not known.
+- **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, so a project needs that much free disk space.
 - At a window width of 1000 pixels, the inspector number fields are narrow and can cut a value.
 - Checkpoints last for one project opening only.

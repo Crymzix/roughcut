@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, promises as fs, rmSync } from 'node:fs'
 import path from 'node:path'
 import type { MediaItem } from '../state/model'
+import type { LibraryAi } from '../ai/local-models'
 import { decodeMono } from './beats'
 import { FootageLibrary, type LibraryDeps, type Span } from './library'
 import { LibraryStore } from './store'
-import { visionHelper } from './vision'
+import type { Vision } from './vision'
 
 interface Native {
   analyzeShotsFloor(mediaJson: string): Promise<string>
@@ -18,13 +19,14 @@ interface Native {
 interface LibraryHost extends Pick<LibraryDeps, 'pool' | 'busy' | 'send'> {
   dir: string
   scratch: string
-  visionBinary: string
+  vision: Vision
+  ai: LibraryAi
   backend: Native
 }
 
 const FRAMES_AT_ONCE = 3
 
-export function openLibrary({ dir, scratch, visionBinary, backend, ...rest }: LibraryHost): FootageLibrary {
+export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): FootageLibrary {
   mkdirSync(dir, { recursive: true })
   rmSync(scratch, { recursive: true, force: true })
 
@@ -39,7 +41,6 @@ export function openLibrary({ dir, scratch, visionBinary, backend, ...rest }: Li
   return new FootageLibrary({
     ...rest,
     store: new LibraryStore(path.join(dir, 'library.db')),
-    vision: visionHelper(visionBinary),
     shots: async (item): Promise<Span[]> => {
       const end = item.metadata.duration_us ?? 0
       const { sensitivity, min_shot_us } = JSON.parse(backend.shotDefaultOpts()) as { sensitivity: number; min_shot_us: number }

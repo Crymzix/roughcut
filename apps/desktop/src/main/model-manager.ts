@@ -59,7 +59,7 @@ export class ModelManager {
         const p = this.resolved(stored);
         const content = p.artifacts.map(id => this.deps.content(id));
         const lc = p.local;
-        const installed = p.locality === "online" ? true : !!lc?.binary && !!lc.model && this.deps.exists(lc.binary) && this.deps.exists(lc.model) &&
+        const installed = p.locality === "online" ? true : p.family === "search" ? content.every(c => c.installed) : !!lc?.binary && !!lc.model && this.deps.exists(lc.binary) && this.deps.exists(lc.model) &&
           (p.backend !== "funasr" || !!lc.tokens && this.deps.exists(lc.tokens)) &&
           (p.family !== "vlm" || !!lc.mmproj && this.deps.exists(lc.mmproj)) && content.every(c => c.installed);
         return { ...p, ...(lc ? { local: this.reported(p.id, lc) } : {}),
@@ -135,6 +135,7 @@ export class ModelManager {
     const endpointChanged = !!candidate.endpoint && (candidate.endpoint.model !== original.endpoint?.model || candidate.endpoint.url !== original.endpoint?.url);
     if (request.createCustom || !original.custom && (filesChanged || endpointChanged)) {
       if (original.family === "voiceover") throw new Error("Voiceover runs only its built-in providers");
+      if (original.family === "search") throw new Error("Footage search runs only its built-in model");
       if (!request.name?.trim()) throw new Error("Name the custom model");
       const id = `custom-${this.deps.uuid()}`;
       candidate = { ...candidate, id, custom: true, artifacts: [], name: request.name.trim().slice(0, 120), keyTag: `model-${id}` };

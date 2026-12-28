@@ -32,6 +32,7 @@ import {
 import { Still } from "../library/LibraryPanel";
 import { useProjectSummary } from "../state/projectStore";
 import { layerIdsOf, useSelectionStore } from "../state/selectionStore";
+import { requestSettings } from "../settings/settingsRequest";
 import { AssistantSettingsDialog } from "./AssistantSettingsDialog";
 import { useComposer } from "./composerStore";
 import "./assistant.css";
@@ -154,7 +155,8 @@ export function AssistantChat() {
               <>
                 <h3>{t("assistant.setup_title")}</h3>
                 <p>{t(`assistant.problem_${problem}`)}</p>
-                <Button variant="default" onClick={() => setSettings(true)}>{t("assistant.open_settings")}</Button>
+                <Button variant="default" onClick={() => (problem === "no_local_model" ? requestSettings("footage") : setSettings(true))}>{t("assistant.open_settings")}</Button>
+                {problem === "no_key" && state.local_model && <p>{t("assistant.local_offer", { model: state.local_model })}</p>}
               </>
             )}
           </div>

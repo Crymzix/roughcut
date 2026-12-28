@@ -83,6 +83,7 @@ const ALL_CHANNELS: readonly string[] = [
 const NEVER_ROUTED: ReadonlySet<string> = new Set([
   'agent_activity_snapshot', 'agent_connections', 'agent_unlock_history',
   'assistant_configure', 'assistant_consent', 'assistant_decide', 'assistant_new_chat', 'assistant_review', 'assistant_save_key', 'assistant_send', 'assistant_state', 'assistant_stop',
+  'ai_overview', 'ai_set_profile',
   'library_analyze', 'library_cancel', 'library_search', 'library_status',
   'calibration_devices', 'calibration_input', 'calibration_publish',
   'companion_attach', 'companion_detach', 'companion_mirror_chunk', 'companion_mirror_config',

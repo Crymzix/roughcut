@@ -6,7 +6,7 @@ export const ASSISTANT_DRAFT_EVENT = 'assistant:draft'
 export const ASSISTANT_MODES = ['ask', 'plan', 'edit', 'autopilot'] as const
 export type AssistantMode = (typeof ASSISTANT_MODES)[number]
 
-export const PROVIDER_IDS = ['anthropic', 'openai', 'gemini', 'ollama', 'custom'] as const
+export const PROVIDER_IDS = ['local', 'anthropic', 'openai', 'gemini', 'ollama', 'custom'] as const
 export type ProviderId = (typeof PROVIDER_IDS)[number]
 
 const seconds = z.number().finite().min(0).max(3600)
@@ -31,6 +31,7 @@ export const MusicPlan = z.strictObject({ music, clip_sound, cut_to_beat: z.bool
 export const CreativePlan = z.strictObject({
   title: words(80),
   concept: words(500).describe('The idea of the video in one or two sentences.'),
+  length_s: z.number().min(1).max(1800).optional().describe('The total length that the user asked for. Always give it when the user names a length. The app then fits the shots to it.'),
   scenes: z.array(ScenePlan).min(1).max(20),
   music: MusicPlan.optional().describe('Only when the project has a fitting sound file.'),
 })
@@ -100,7 +101,7 @@ export interface AssistantSettings {
   month_limit_usd: number
 }
 
-export type AssistantProblem = 'no_key' | 'no_model' | 'no_price' | 'bad_url' | 'needs_consent' | null
+export type AssistantProblem = 'no_local_model' | 'no_key' | 'no_model' | 'no_price' | 'bad_url' | 'needs_consent' | null
 
 export interface AssistantState {
   project_id: string | null
@@ -113,6 +114,8 @@ export interface AssistantState {
   problem: AssistantProblem
   /** Where a request goes. A loopback host stays on this computer. */
   destination: { host: string; local: boolean } | null
+  /** The model on this computer that can run the assistant, or null. */
+  local_model: string | null
   spent_month_usd: number
   spent_chat_usd: number
 }

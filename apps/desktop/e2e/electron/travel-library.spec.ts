@@ -87,7 +87,7 @@ test('footage analysis survives a crash, answers searches, places a moment, and 
     expect(names(await find('')), 'a black clip is not usable').not.toContain('IMG_0003.mp4')
     expect(names(await find('', { usable_only: false }))).toContain('IMG_0003.mp4')
 
-    const search = page.getByRole('searchbox', { name: /Search: beach/ })
+    const search = page.getByRole('searchbox', { name: /^Search: / })
     await page.getByRole('button', { name: 'Not Now' }).click()
     await page.getByRole('button', { name: 'Find moments in your footage' }).click()
     await search.fill('sky')
