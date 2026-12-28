@@ -10,7 +10,7 @@ The user drops videos, photos or a folder on the start screen. The app makes a f
 | Wait | A list of eight stages with real counts. Pause, continue and cancel work at each stage |
 | Watch | The preview plays in the window, with the length, the shape and the result of the check |
 | Export | One button writes the full file into the `output` folder of the project |
-| Change | Shorter, longer, faster, calmer, more people, a variation, a stronger opening, an exact length, a shape, music, captions |
+| Change | Shorter, longer, faster, calmer, more people, a variation, a stronger opening, an exact length, a shape, music, captions, a look, a title |
 | Change one shot | The list of shots has a Replace button for each clip. All other clips, texts and sounds stay |
 | Compare | Each result is a version. A version can be shown, restored, named, copied and marked as a favourite |
 | Edit by hand | "Edit timeline" opens the normal editor. The clips are native clips |
@@ -29,6 +29,17 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 - **Crop:** the app looks at five pictures for each second of a shot and finds faces, people and objects. The crop rests when a fixed crop keeps the subject. Otherwise it moves slowly with normal keyframes on the clip, or the shot starts at a different time of the same take.
 - **Music:** only a sound file that the user gave. The app does not get or invent music.
 
+- **Sound:** the music gets lower under each spoken phrase and rises again in long pauses. In a few places, the natural sound of a shot continues for 0.7 seconds under the next shot.
+- **Dissolves:** only between shots that are more than six hours apart. All other joins are hard cuts.
+- **Looks:** natural, cinematic, documentary, vivid and film. A look changes contrast, highlights and saturation. The user chooses it, and the start is natural.
+- **Title:** only the words of the user, for 3.5 seconds at the start. The app never writes a title.
+
+## The second look
+
+The first video comes from fast measurements. With local models in Settings, the app then studies the footage in the background: pictures, descriptions, meaning and story. It makes a second version only when that version scores higher. The user can watch the first video, export it or edit it at the same time. An edit of the user stays, and the timeline never changes without a click.
+
+The app also tries several directions for the story, such as time order, a strong moment first, or people. The user can choose one.
+
 ## Rules that the code enforces
 
 - The app never writes to an original file. Tests compare the hashes before and after.
@@ -43,7 +54,7 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 
 The user can choose a finished video with a good rhythm. The app measures it on this computer: the length of the shots, the opening, the pace and the energy over time, the camera movement and the colors. It saves only these numbers with a name. The file does not enter the project, and nothing of its picture or sound goes into the video.
 
-A style changes the usual shot length, the difference between shots, the opening, the pace of each part and the wish for movement. The strength goes from 0 to 100 %. The normal limits of the app stay: a shot is between 0.7 and 5.5 seconds. The colors are in `profile.look`, and no step applies them yet. After a delete, the next cut is automatic.
+A style changes the usual shot length, the difference between shots, the opening, the pace of each part and the wish for movement. The strength goes from 0 to 100 %. The normal limits of the app stay: a shot is between 0.7 and 5.5 seconds. The colors of the style change contrast and saturation a little, when the user chose no look. After a delete, the next cut is automatic.
 
 ## What the app learns
 
@@ -58,10 +69,10 @@ A style changes the usual shot length, the difference between shots, the opening
 - **A reference needs hard cuts.** The app does not measure dissolves, or the balance of speech and music. It gives no colors for an HDR file. A reference has at least 3 shots and at most 20 minutes.
 - **A deleted shot teaches nothing**, because the app cannot tell who deleted it. A change that an outside agent makes over MCP looks like a change of the user.
 
-- **Captions need the speech model** from Settings. A phrase that a cut divides gets its words by their share of the time, so a word can be early or late.
+- **Captions need the speech model** from Settings. The speech model gives the time of each word, and those times can be wrong by a part of a second.
 - **The subject finder can fail.** When it finds no clear subject, the crop stays at the point that a viewer looks at first. It needs macOS. A subject or a group that is wider than the crop cannot be in the picture in full.
 - **HEIC photos work on a Mac only.** The app makes an upright JPEG copy in the project folder. A photo that macOS cannot decode is in the list of files that the app did not use.
 - **An import copies the files** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file must stay where it is, and its drive must be connected.
 - **The score of a version** compares versions of one project. It is not a grade of the art.
 
-Not built: stabilization, color looks, speed changes, dissolves, sound that starts before or after its picture, titles, the colors of a reference video, and a watch of the draft by a video model without a click. [roadmap.md](roadmap.md) has the order.
+Not built: stabilization, speed changes, sound that starts before its picture, a warm or cold look, and a watch of the draft by a video model without a click. [creative-intelligence.md](creative-intelligence.md) gives the reasons. [roadmap.md](roadmap.md) has the order.

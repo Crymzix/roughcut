@@ -122,6 +122,8 @@ const TEXT_WIDTH = 0.84
 const SHORTEST_SHOT_US = 400_000
 const MUSIC_FADE_US = 1_000_000
 const QUIET_DB = -14
+/** Each end of a shot is rounded to a microsecond, so its length can differ from the plan by this much. */
+const ROUNDING_US = 2
 const LAYERS_AT_ONCE = 50
 const SOFT_EDGE_US = 60_000
 const DISSOLVE_US = 400_000
@@ -362,9 +364,11 @@ class Rehearsal {
     const ids: string[] = []
     for (let i = 0; i < shots.length; i += LAYERS_AT_ONCE) {
       const layers = shots.slice(i, i + LAYERS_AT_ONCE).map(({ moment, src_in_us, start, end }) => {
-        const image = this.project().media_pool[moment.media_id]?.kind === 'Image'
+        const media = this.project().media_pool[moment.media_id]
+        const image = media?.kind === 'Image'
+        const over = src_in_us + end - start - (media?.metadata.duration_us ?? Infinity)
         return { track_id: trackId, t_start_us: start, t_end_us: end, transform: this.placement(moment.media_id),
-          content: image ? { kind: 'image', media_id: moment.media_id } : { kind: 'video', media_id: moment.media_id, src_in_us } }
+          content: image ? { kind: 'image', media_id: moment.media_id } : { kind: 'video', media_id: moment.media_id, src_in_us: over > 0 && over <= ROUNDING_US ? src_in_us - over : src_in_us } }
       })
       const placed = this.call<{ layers: Array<{ layer_id: string }> }>('add_layers', { layers })
       ids.push(...placed.layers.map(l => l.layer_id))

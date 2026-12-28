@@ -126,5 +126,17 @@ test('footage becomes a finished video without a prompt, and the user can change
       ffmpeg('-xerror', '-i', output, '-f', 'null', '-')
       expect(Math.abs(lengthOf(output) - version!.length_us / 1e6)).toBeLessThan(0.1)
     })
+
+    await test.step('the project opens again with its video and all versions', async () => {
+      const was = await state(page)
+      const cut = (await clips(page)).map(c => [c.id, c.t_start_us, c.t_end_us])
+      await invokeCmd(page, 'project_save')
+      await invokeCmd(page, 'project_open', { path: was.dir })
+      const now = await state(page)
+      expect(now.versions.map(v => [v.id, v.preview !== null])).toEqual(was.versions.map(v => [v.id, v.preview !== null]))
+      expect(now.current).toBe(was.current)
+      expect((await clips(page)).map(c => [c.id, c.t_start_us, c.t_end_us])).toEqual(cut)
+      expect(files.map(hashOf)).toEqual(before)
+    })
   } finally { await app.close() }
 })

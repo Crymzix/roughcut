@@ -11,6 +11,7 @@ import { seededGen } from '../state/ids'
 import { blankProject } from '../state/model'
 import { mediaItemTemplate } from '../state/mutations/media'
 import { captionLines } from './captions'
+import { frameToUs } from './frames'
 import { fitOf, loudnessOf } from './music'
 
 const S = 1_000_000
@@ -88,6 +89,18 @@ describe('soft cuts', () => {
     user('trim_layer', { layer_id: sound.id, edge: 'out', t_edge_us: 2_500_000, escape_link: true })
     editor.look('Look', LOOKS.film)
     expect(soundOf(first!.id).t_end_us).toBe(2_500_000)
+  })
+})
+
+describe('a shot at the end of its file', () => {
+  it('fits at each place, although the timeline rounds', () => {
+    const { fps } = root()
+    for (let frames = 40; frames < 46; frames++) {
+      const length_us = frameToUs(frames, fps)
+      const shots = Array.from({ length: 7 }, (_, i) => shot(1 + i % 5, { length_us, src_in_us: 6 * S - length_us }))
+      expect(() => editor.recut('Make', cut(shots)), `${frames} frames`).not.toThrow()
+      for (const [i, c] of editor.getClips().entries()) expect(Math.abs(c.src_in_us - shots[i]!.src_in_us)).toBeLessThanOrEqual(2)
+    }
   })
 })
 

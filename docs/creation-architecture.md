@@ -19,6 +19,12 @@ The job is saved before and after each stage. A job has one state: `running`, `p
 | `events.ts` | Groups of moments by recording time, or by file order |
 | `profile.ts` | The type, the canvas, the frame rate, the length |
 | `story.ts` | The sections of the video, and the events that it must show |
+| `directions.ts`, `director.ts` | Several directions for one story, and the local language model that can propose one |
+| `coverage.ts` | Which real events the video shows |
+| `opening.ts` | Plans for the first shots |
+| `editorial.ts` | Findings about the edit itself, each with a repair or a reason |
+| `crop-path.ts`, `framing.ts` | The crop that follows a subject |
+| `placed.ts` | The clips of the user and their places |
 | `sequence.ts` | The search for the best order of shots, and the search for another shot in one place |
 | `frames.ts` | Whole-frame arithmetic, also for 23.976 and 29.97 |
 | `music.ts`, `captions.ts` | The start point in a song, and the words of a shot |
@@ -41,6 +47,12 @@ The same input and the same seed give the same video.
 
 The engine renders a small preview and measures that file: black parts, loudness and peak. It adds the fixed rules of the assistant review. It replaces bad shots and corrects the level, at most two times. When the score is lower after a repair, it takes the repair back.
 
+## The second look
+
+After the first version, `improve` runs the deep layers of the library in the background and asks the local language model for a direction. It builds a version with kind `enhance` on the side, renders it and compares the scores. The timeline of the user comes back before the comparison ends. An edit during this work stops the switch, not the study, and a new version keeps the edited clips.
+
+`ENGINE_PARTS` names the four parts that a test build can turn off with `ROUGHCUT_E2E_WITHOUT`. `ROUGHCUT_E2E_CREATION_LOG` writes the candidates and repairs to a file. A normal build has neither.
+
 ## Recovery
 
 - `body.base` is the mark of the timeline when the job started, and `body.laid` is the mark after the edit. With both, the engine knows after a crash if the edit happened, so it does not happen two times.
@@ -50,4 +62,4 @@ The engine renders a small preview and measures that file: black parts, loudness
 
 ## Edits
 
-All edits go through `EditorAdapter`: `recut`, `swap`, `caption`, `level` and `restore`. Each one runs on a private copy first and is one undo step. The provenance of the assistant tells which clips the app made.
+All edits go through `EditorAdapter`: `recut`, `swap`, `caption`, `level`, `look`, `title` and `restore`. Each one runs on a private copy first and is one undo step. The provenance of the assistant tells which clips the app made.

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. **No online model has run in the app yet**. A test used one night clip of the owner, see [creation-evaluation.md](creation-evaluation.md).
+Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. **No online model has run in the app yet**. A test used one night clip of the owner, see [creation-evaluation.md](creation-evaluation.md).
 
 ## What works, with proof
 
@@ -21,7 +21,12 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | Search by meaning, speech and pictures, with real local models: 20 of 22 labelled questions had a correct first result | `roughcut-eval.spec.ts`, on request. See [model-benchmarks.md](model-benchmarks.md) |
 | Models: download, check, test, select and remove in Settings, and profiles with **Local only** as the default | `roughcut-eval.spec.ts` and unit tests |
 | HEIC photos: upright, with the color profile and the date, one copy for one photo, and the original does not change | `heicPhoto.test.ts`, with HEIC files that `sips` makes from a drawing |
-| Linked originals: no copy, missing when the drive is away, relink by content, no removal and no export over the original | `linkedOriginals.test.ts` and `mediaImport.model.test.ts`. `roughcut-linked-media.spec.ts` has not run yet |
+| Linked originals: no copy, missing when the drive is away, relink by content, no removal and no export over the original | `linkedOriginals.test.ts` and `mediaImport.model.test.ts`. `roughcut-linked-media.spec.ts` |
+| Looks, a title, and a change that touches nothing else | `roughcut-autocreate.spec.ts`, `finishing.test.ts` |
+| The crop follows a subject in the rendered file | `roughcut-reframe.spec.ts`, `crop-path.test.ts` |
+| Reference style and learned preferences | `roughcut-reference-style.spec.ts`, `reference.test.ts`, `preferences.test.ts` |
+| Second look with local models, with an edit of the user during the work | `roughcut-enhancement.spec.ts`, on request |
+| Blind comparison of versions | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. No person has rated yet. See [creative-evaluation.md](creative-evaluation.md) |
 | Similar shots | `roughcut-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
 
@@ -54,7 +59,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The check of the finished video uses the normal export**, so the progress window locks the editor for that time. It covers at most 120 seconds for each use.
 - **The notes of Gemini match by word only**, not by meaning.
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.
-- **The automatic video has no** stabilization, looks, speed changes, dissolves, titles or colors from a reference video. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
+- **The automatic video has no** stabilization, speed changes, or sound that starts before its picture. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
 - **No real footage and no real song yet.** Tests use generated clips, some from openly licensed photos and videos of Thailand. The quality on the footage of the owner is not known.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. There is no search for moved files: the user imports the file or its folder again, and the same bytes relink the clip. Files that an agent imports are always copies.

@@ -16,18 +16,19 @@
 |---|---|
 | 1. First draft without a prompt | Complete |
 | 2. Choice of moments and story | Complete in code. Open: the judgment of a person on real footage |
+| Second look with local models | Built: directions, events by picture, a story model, a better version in the background |
 | 3. Review, repair, versions | Complete. The review measures faults and does not judge the art |
-| 4. Finish | Music start, sound level, lower music under speech, reframe, light correction and captions work. Open: stabilization, looks, speed, dissolves, titles, sound that starts before its picture |
-| 5. Personal style | The app follows the rhythm of a reference video, and learns from repeated changes of the user. Open: the colors of a reference |
-| 6. Production | Recovery works. Open: import without a copy, more than 100 files, a signature |
+| 4. Finish | Music choice, sound level, lower music under speech, a crop that follows the subject, light correction, looks, a title, dissolves, long sounds and captions work. Open: stabilization, speed, sound that starts before its picture |
+| 5. Personal style | The app follows the rhythm of a reference video,, uses a little of its colors, and learns from repeated changes of the user. Open: proof with real use |
+| 6. Production | Recovery and import without a copy work. Open: a signature |
 
 **Next steps, in this order:**
 
-1. Test with phone footage of the owner, and correct the weights in `sequence.ts` from what a person sees.
-2. Import without a copy. `importFile` in `creation/host.ts` is the place, and the upstream importer must accept a link.
-3. Sound that starts before or after its picture, then stabilization. The bundled `ffmpeg` has `deshake`, and `vidstab` is not in it.
-4. Titles only from text that the user gives.
-5. Measure 250 and 500 files.
+1. A person rates the blind comparison in [creative-evaluation.md](creative-evaluation.md). The weights in `sequence.ts` change only from that.
+2. A test with more footage of the owner, with their approval.
+3. Sound that starts before its picture. The timeline needs a join that does not move the picture.
+4. Stabilization, when the bundled `ffmpeg` gets `vidstab`.
+5. A signature for the app package.
 
 ## First end-to-end milestone
 

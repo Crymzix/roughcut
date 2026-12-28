@@ -8,7 +8,8 @@ const SIZES = (process.env.ROUGHCUT_BENCH ?? '').split(',').map(Number).filter(n
 test.skip(!SIZES.length, 'runs only on request: ROUGHCUT_BENCH=10,50')
 
 for (const count of SIZES) test(`time for ${count} files`, async () => {
-  test.setTimeout(900_000)
+  const limit = 300_000 + count * 4_000
+  test.setTimeout(limit + 300_000)
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
   const views = makeFootage({ clips: 9, seconds: 6, size: '1920x1080' })
   const dir = tmpDir('roughcut-bench-')
@@ -27,7 +28,7 @@ for (const count of SIZES) test(`time for ${count} files`, async () => {
     await expect.poll(async () => {
       memory = Math.max(memory, await app.evaluate(({ app: a }) => a.getAppMetrics().reduce((n, m) => n + m.memory.workingSetSize, 0)))
       return (await invokeCmd<CreationState>(page, 'creation_state')).job?.state
-    }, { timeout: 800_000, intervals: [500] }).toBe('ready')
+    }, { timeout: limit, intervals: [500] }).toBe('ready')
     const seconds = (Date.now() - began) / 1000
     const root = await app.evaluate(({ app: a }) => a.getPath('userData'))
     const { readdirSync } = await import('node:fs')

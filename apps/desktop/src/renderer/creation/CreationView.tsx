@@ -364,14 +364,14 @@ function Notes({ version }: { version: CreationVersion }) {
   if (!review && !notes.length) return null;
   return (
     <ul className="creation-notes">
-      {notes.map((n) => (
+      {notes.filter((n) => n.code !== "events_missing" || !version.story).map((n) => (
         <li key={n.code}>{t(`creation.note.${n.code}`, { value: Math.abs(n.value), count: Math.abs(n.value) })}</li>
       ))}
       {version.story && version.story.parts > 1 && <li>{t("creation.story", { count: version.story.parts, shown: version.story.parts - version.story.missing })}</li>}
       {review && (review.issues.length === 0 ? !review.editorial?.length && <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
         <li key={`${i.code}${i.at_us}${n}`}>{formatMediaDuration(i.at_us)}: {t(`assistant.review_${i.code}`, { value: i.value })}</li>
       )))}
-      {review?.editorial?.slice(0, 5).map((f, n) => (
+      {review?.editorial?.filter((f) => f.code !== "missing_event").slice(0, 5).map((f, n) => (
         <li key={`${f.code}${f.start_us}${n}`}>{formatMediaDuration(f.start_us)}: {t(`creation.finding.${f.code}`, { value: f.value, count: f.value })}</li>
       ))}
       {review && review.repairs > 0 && <li>{t("creation.repairs", { count: review.repairs })}</li>}
