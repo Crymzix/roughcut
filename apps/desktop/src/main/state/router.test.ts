@@ -82,6 +82,7 @@ const ALL_CHANNELS: readonly string[] = [
  *  each before `routeChannel` is consulted. */
 const NEVER_ROUTED: ReadonlySet<string> = new Set([
   'agent_activity_snapshot', 'agent_connections', 'agent_unlock_history',
+  'library_analyze', 'library_cancel', 'library_search', 'library_status',
   'calibration_devices', 'calibration_input', 'calibration_publish',
   'companion_attach', 'companion_detach', 'companion_mirror_chunk', 'companion_mirror_config',
   'companion_mirror_failed', 'companion_transport',

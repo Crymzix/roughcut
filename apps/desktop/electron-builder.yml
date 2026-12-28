@@ -245,6 +245,9 @@ mac:
   identity: "-"
   notarize: false
   extraResources:
+    - from: out/vision
+      to: vision
+      filter: ["travel-vision"]
     # LGPL §6 obligations for @weftcut/native-decode's ffmpeg runtime. The
     # .dylib themselves ride co-located beside the .node (files + asarUnpack
     # above) so @loader_path resolves in the packaged app exactly as in dev;

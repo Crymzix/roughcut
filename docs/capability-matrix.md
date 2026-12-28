@@ -13,15 +13,16 @@
 | Checkpoint and restore | Upstream | Verified, for one project opening only | Persistent named versions |
 | Review of agent changes | Upstream | Inherited | Accept or reject for each scene |
 | Transitions, effects, keyframes, color, text, captions | Upstream | Inherited | None now |
-| Shot detection, audio analysis, pauses | Upstream | Inherited | Persistent segment records |
-| Speech to text, clip description | Upstream, optional model | Inherited | Segment-level records and a cost display |
-| Search palette and shortcuts | Upstream | Inherited | Search by content |
+| Shot detection, audio analysis, pauses | Upstream | Shot detection verified through the library, the rest inherited | None now |
+| Speech to text, clip description | Upstream, optional model | Inherited | Speech in the footage search, and a cost display |
+| Search palette and shortcuts | Upstream | Inherited | None |
 | Key storage in the OS keychain | Upstream | Inherited | More providers |
 | Project dashboard with formats and posters | This project | Verified | None |
 | Editor layout, header, assistant panel | This project | Verified | None |
 | Built-in AI creative director | This project | **Missing** | Phase 3 |
-| Media database across projects | This project | **Missing** | Phase 2 |
-| Semantic search and collections | This project | **Missing** | Phase 2 |
-| Story suggestions | This project | **Missing** | Phase 2 and Phase 4 |
+| Media database across projects | This project | Verified, macOS | Speech |
+| Search by picture content, text and near words | This project | Verified, macOS | Test with real travel footage |
+| Collections and duplicate detection | This project | **Missing** | Phase 2 remainder |
+| Story suggestions | This project | **Missing** | Phase 4 |
 | Beat detection | This project | **Missing** | Phase 4 |
-| Durable job queue | This project | **Missing** | Phase 2 |
+| Durable job queue | This project | Verified for analysis, with a forced stop | Use it for later AI jobs |

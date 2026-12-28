@@ -76,6 +76,8 @@ import type { SecondaryWinOpts } from './windowConfig.js'
 import { taskbarProgressArgs } from './taskbarProgress.js'
 import { shouldClearApplicationMenu } from './inputPolicy.js'
 import { summarizeRecents } from './recentSummaries.js'
+import type { FootageLibrary } from './library/library.js'
+import type { LibraryQuery } from '../shared/library.js'
 import { BRAND } from '../shared/brand.js'
 import { windowsAppIdentity } from './appIdentity.js'
 import { installWindowsNotifications } from './windowsNotifications.js'
@@ -201,6 +203,7 @@ let tsHost: import('./state/ts-actor-host.js').TsActorHost | null = null
 // closure's sake, like `tsHost`: native phase events route to it, and it is
 // built after the Backend that emits them.
 let computeJobs: ComputeJobs | null = null
+let library: FootageLibrary | null = null
 // Audio-effect bake orchestrator (ADR 0063). Module-scoped for the same reason
 // as `tsHost`: the `backend:invoke` handler and the before-quit hook both reach
 // it, and it does not exist until whenReady has built the actor it subscribes to.
@@ -1235,6 +1238,18 @@ void app.whenReady().then(async () => {
     cancel: (jobId) => backend!.cancelComputeJob(jobId),
     send: emitToRenderer,
   })
+  try {
+    const { openLibrary } = await import('./library/host.js')
+    library = openLibrary({
+      dir: path.join(dataRoot.dataRoot, 'library'),
+      scratch: path.join(dataRoot.cacheDir, 'library-frames'),
+      visionBinary: app.isPackaged ? path.join(process.resourcesPath, 'vision', 'travel-vision') : path.join(import.meta.dirname, '../vision/travel-vision'),
+      backend: backend!,
+      pool: () => tsHost?.openedProject() ? tsHost.actor.snapshot().media_pool : null,
+      busy: () => exportJobs.isActive(),
+      send: emitToRenderer,
+    })
+  } catch (error) { console.warn('[library] not available', error) }
   // The open project's `Fonts/`: what it draws with is copied in. Edits reach
   // it through the host (`fonts`); the exclusion list is written back through
   // the actor's unrecorded settings op.
@@ -1298,6 +1313,7 @@ void app.whenReady().then(async () => {
       user: path.join(dataRoot.dataRoot, 'taste', 'styles'),
     },
     computeJobs,
+    ...(library ? { library } : {}),
     onWorkspaceChanging: () => {
       viewer?.stop()
       void inspection?.suspend()
@@ -1317,6 +1333,7 @@ void app.whenReady().then(async () => {
       workspaceAdmissionOpen = tsHost?.openedProject()?.dir === wsCache
       if (workspaceAdmissionOpen) {
         void inspection?.resume()
+        library?.resume()
         motifBakes?.sync()
         // Opening can fail before actor replacement, restoring the same
         // project/generation without a project:changed notification. A ready
@@ -2013,6 +2030,15 @@ void app.whenReady().then(async () => {
     }
     if (channel === 'motif_bake_snapshot') return motifBakes!.snapshot()
     if (channel === 'motif_capture_diagnostics') return capturer.diagnostics(args?.reset === true)
+    if (channel.startsWith('library_')) {
+      if (!library) throw new Error('The footage library cannot open. See the app log.')
+      switch (channel) {
+        case 'library_status': return library.status()
+        case 'library_analyze': return library.analyze()
+        case 'library_cancel': return library.cancel()
+        case 'library_search': return library.search(args.query as LibraryQuery)
+      }
+    }
     if (channel === 'agent_connections') return mcpHost.connectionSnapshot()
     if (channel === COMPUTE_JOBS_SNAPSHOT_CHANNEL) return computeJobs!.snapshot()
     if (channel === COMPUTE_JOB_CANCEL_CHANNEL) return computeJobs!.cancel(String((args as { job_id?: unknown })?.job_id ?? ''))
@@ -3202,6 +3228,7 @@ app.on('before-quit', (event) => {
   // Abort in-flight bakes and stop watching the actor: an ffmpeg child that
   // outlives the quit holds the artifact's temp file open.
   audioFxBaker?.dispose(); audioFxBaker = null
+  library?.close(); library = null
   // Before Electron starts closing windows: a capture that outlives them rebuilds
   // the offscreen host and wedges the quit (see MotifCapturer.shutdown).
   motifCaptureClosed = true

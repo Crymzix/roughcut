@@ -11,3 +11,8 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Give the timeline 34% of the height, not 28% | At 28% only two tracks fit, and clips on a third track were out of view. |
 | Show an honest connect action in the assistant panel | The app has no built-in model yet, so a chat box would be a false feature. |
 | Leave the upstream release workflow unchanged | This project does not publish. The script tests hold that workflow to its own names. |
+| Use Apple Vision for labels, text and faces | It is on each Mac, needs no download, no key and no upload. The cost: macOS only, and a fixed list of nouns. |
+| Use the SQLite that is in Electron's Node | It has full-text search and adds no native dependency. |
+| Key the analysis by file content, not by project | Two projects with the same footage pay for one analysis. |
+| Start the analysis only when the user or an agent asks | It uses the processor for a long time. |
+| Increase the agent tool text budget by 1,000 bytes | The two footage tools give a capability that no other tool has. |

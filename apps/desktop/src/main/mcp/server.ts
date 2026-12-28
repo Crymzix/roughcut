@@ -50,6 +50,7 @@ import { libraryHost } from '../../shared/motifs/projectMotifs.js'
 import { argProblemMessage } from './argCheck.js'
 import { importRecord, shapeHybridResult } from './hybridResult.js'
 import { PROJECT_TOOLS, runProjectTool } from './projectTools.js'
+import { LIBRARY_TOOLS, runLibraryTool } from './libraryTools.js'
 import { OPEN_COMPANION, runOpenCompanion } from './companionTool.js'
 import { EditorNotReadyError } from './playheadView.js'
 import { SHOW_WALKTHROUGH, editorUiRefusal, readEditorUi, runShowWalkthrough } from './editorUi.js'
@@ -595,6 +596,7 @@ async function dispatchTool(
     // Opening swaps the actor's whole state and moves the editor with it, so
     // the host runs these, not the actor (`projectTools.ts`).
     if (PROJECT_TOOLS.has(name) && tsHost.projects) return runProjectTool(tsHost, name, args)
+    if (LIBRARY_TOOLS.has(name)) return runLibraryTool(tsHost.library, name, args)
     // The session view lives in the host's activity service, not the actor, so
     // it is answered here — the same record `project://session` serves.
     if (name === 'read_project' && args.view === 'taste' && tsHost.taste) {

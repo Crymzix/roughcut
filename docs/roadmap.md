@@ -4,8 +4,8 @@
 |---|---|---|
 | 0 | Validate the foundation | Complete |
 | 1 | Product identity and editor experience | Complete, with the limits in [implementation-status.md](implementation-status.md) |
-| 2 | Media intelligence: SQLite store, durable jobs, segment analysis, hybrid search | Next |
-| 3 | AI editing foundation: typed plans, `EditorAdapter`, providers, built-in assistant | Planned |
+| 2 | Media intelligence: SQLite store, durable jobs, segment analysis, hybrid search | Core complete. Open: speech in search, collections, duplicates. See [media-intelligence.md](media-intelligence.md) |
+| 3 | AI editing foundation: typed plans, `EditorAdapter`, providers, built-in assistant | Next |
 | 4 | Autonomous creation: story choice, reel and vlog generation, quality review | Planned |
 | 5 | Advanced editing: beat sync, reframe, color match, versions | Planned |
 | 6 | Production readiness: signed package, recovery, performance | Planned |

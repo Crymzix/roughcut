@@ -19,7 +19,7 @@
     "objdump",
     "move",
     "pulseaudio",
-    "tasklist",
+    "tasklist", "swiftc",
     "xdg-open"
   ],
   // ffmpeg's own configure script, run by fetch-ffmpeg-lgpl.mjs in the unpacked

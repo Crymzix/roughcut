@@ -176,6 +176,13 @@ export const PANEL_REGISTRY: Readonly<Record<PanelKind, PanelDefinition>> = {
     initiallyOpen: false,
     duringExport: "locked",
   },
+  library: {
+    kind: "library",
+    titleKey: "dock_workspace.panels.library",
+    ...TOOL_MINIMUM,
+    initiallyOpen: false,
+    duringExport: "locked",
+  },
 };
 
 export function panelTitle(kind: PanelKind): string {

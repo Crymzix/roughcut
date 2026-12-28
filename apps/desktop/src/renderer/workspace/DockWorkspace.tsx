@@ -64,6 +64,7 @@ import { RoleMixerPanel } from "../panels/RoleMixerPanel";
 import { AgentPanel } from "../agent/AgentPanel";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { ShotsPanel } from "../shots/ShotsPanel";
+import { LibraryPanel } from "../library/LibraryPanel";
 import {
   importCancel,
   restackLayer,
@@ -219,6 +220,7 @@ function useWorkspaceChrome(): WorkspaceChromeCommands {
 
 function MediaDockPanel() {
   const contracts = useContracts();
+  const chrome = useWorkspaceChrome();
   const summary = contracts.summary;
   // Every Panel below shows the FOCUSED composition — the one whose timeline
   // Panel last held the keyboard (`compositionAnchorStore.ts`): its tracks,
@@ -240,6 +242,7 @@ function MediaDockPanel() {
         }}
         onMutated={contracts.onMutated}
         onImportMedia={contracts.onImportMedia}
+        onFindMoments={() => chrome.openPanel("library")}
       />
     </MediaDropZone>
   );
@@ -523,6 +526,11 @@ function TransitionsDockPanel() {
   );
 }
 
+function LibraryDockPanel() {
+  const contracts = useContracts();
+  return <LibraryPanel onMutated={contracts.onMutated} />;
+}
+
 const PANEL_COMPONENTS: Readonly<Record<PanelKind, () => ReactElement>> = {
   media: MediaDockPanel,
   transitions: TransitionsDockPanel,
@@ -538,6 +546,7 @@ const PANEL_COMPONENTS: Readonly<Record<PanelKind, () => ReactElement>> = {
   agent: AgentDockPanel,
   history: HistoryDockPanel,
   shots: ShotsDockPanel,
+  library: LibraryDockPanel,
 };
 
 export function WeftCutPanelRenderer(props: IDockviewPanelProps<DockPanelParams>) {

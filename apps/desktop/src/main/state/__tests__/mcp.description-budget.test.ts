@@ -65,8 +65,11 @@ const PROPERTY_DESCRIPTION_CAP = 260
  *  above that: the new size plus 10 % (163,123 B) would raise it.
  *
  *  Raised by 1,000 B for `show_walkthrough`: pointing the user at the app's own
- *  controls is a capability no other tool carries. */
-const CATALOG_BYTE_BUDGET = 159_000
+ *  controls is a capability no other tool carries.
+ *
+ *  Raised by 1,000 B for `analyze_footage` and `search_footage`: search over the
+ *  whole footage library is a capability no other tool carries. */
+const CATALOG_BYTE_BUDGET = 160_000
 
 function compact(v: unknown): string { return JSON.stringify(v) }
 

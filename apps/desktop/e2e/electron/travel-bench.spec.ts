@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { launchApp, newProject, tmpDir } from './helpers/driver'
+import type { LibraryStatus } from '../../src/shared/library'
+import { invokeCmd, launchApp, newProject, tmpDir } from './helpers/driver'
 import { connectMcp } from './helpers/motif'
 
 const COUNTS = (process.env.TRAVEL_BENCH ?? '').split(',').filter(Boolean).map(Number)
@@ -33,6 +34,14 @@ for (const count of COUNTS) {
       const settled = performance.now()
       const memory = await app.evaluate(({ app: a }) => a.getAppMetrics().reduce((sum, p) => sum + p.memory.workingSetSize, 0))
       console.log(`BENCH clips=${count} import_s=${((imported - started) / 1000).toFixed(1)} settled_s=${((settled - started) / 1000).toFixed(1)} memory_mb=${Math.round(memory / 1024)}`)
+      const analysis = performance.now()
+      await invokeCmd(page, 'library_analyze')
+      const status = () => invokeCmd<LibraryStatus>(page, 'library_status')
+      await expect.poll(async () => (await status()).queued, { timeout: 400_000 }).toBe(0)
+      expect(await status()).toMatchObject({ analyzed: count, failed: [] })
+      const analyzed = performance.now()
+      await client.callTool({ name: 'search_footage', arguments: { query: 'boat sea' } })
+      console.log(`BENCH clips=${count} analyze_s=${((analyzed - analysis) / 1000).toFixed(1)} search_ms=${Math.round(performance.now() - analyzed)}`)
       await client.close()
     } finally { await app.close() }
   })

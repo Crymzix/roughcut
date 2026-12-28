@@ -908,6 +908,11 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
         : {});
       return;
     }
+    const pool = kind === "library" ? firstOpen("media", "transitions") : undefined;
+    if (pool) {
+      this.addPanel(kind, { position: { referencePanel: pool, direction: "within" } });
+      return;
+    }
     if (kind === "preview") {
       const media = firstOpen("media");
       const reference = media ?? firstOpen(

@@ -10,7 +10,16 @@ Import of generated 1080p H.264 clips, 5 seconds each, 12 Mbit/s target, through
 
 Time grows in proportion to the number of clips. The clips are short copies of one picture, so real 4K phone footage will take longer.
 
-**Not measured:** 1,000 clips, 4K HEVC import, playback frame rate, export speed.
+## Footage analysis
+
+The same clips, `library_analyze` until the queue is empty. Each clip is one segment.
+
+| Clips | Analysis | One search |
+|---|---|---|
+| 10 | 4.9 s | 70 ms |
+| 50 | 19.9 s | 71 ms |
+
+**Not measured:** analysis of long or 4K clips, 1,000 clips, 4K HEVC import, playback frame rate, export speed.
 
 Run it in `apps/desktop`:
 

@@ -71,7 +71,14 @@ export interface MediaLayerResult {
   autoPairAudio: LayerParams | null
 }
 
-/** add_media_layer: kind-dispatch on the pool item. The 2 s fallback covers a
+function sourceRange(a: Record<string, unknown>, totalUs: number): [number, number] {
+  const inUs = a.srcInUs === undefined ? 0 : Math.round(Number(a.srcInUs))
+  const outUs = a.srcOutUs === undefined ? totalUs : Math.round(Number(a.srcOutUs))
+  if (!(inUs >= 0 && inUs < outUs && outUs <= totalUs)) throw new Error(`source range ${inUs}..${outUs} is not inside 0..${totalUs}`)
+  return [inUs, outUs]
+}
+
+/** add_media_layer: kind-dispatch on the pool item. `srcInUs`/`srcOutUs` place one part of a source. The 2 s fallback covers a
  *  pool item with no probed duration; `duration_us` is normalized content
  *  duration, so a container start PTS never leaks into the span. */
 export function prodMediaLayer(
@@ -84,10 +91,11 @@ export function prodMediaLayer(
   const totalSrc = (item.metadata.duration_us as number | null | undefined) ?? FALLBACK_MEDIA_DURATION_US
   switch (item.kind) {
     case 'Video': {
+      const [inUs, outUs] = sourceRange(a, totalSrc)
       const autoPair = item.metadata.audio != null && project.settings.auto_pair_audio_on_import
-        ? { ...audioParams(mediaId, 0, totalSrc), role: 'dialogue' as const }
+        ? { ...audioParams(mediaId, inUs, outUs), role: 'dialogue' as const }
         : null
-      return { params: videoClipParams(mediaId, 0, totalSrc, mediaExtent(item)), durationUs: totalSrc, autoPairAudio: autoPair }
+      return { params: videoClipParams(mediaId, inUs, outUs, mediaExtent(item)), durationUs: outUs - inUs, autoPairAudio: autoPair }
     }
     case 'Audio':
       return { params: audioParams(mediaId, 0, totalSrc), durationUs: totalSrc, autoPairAudio: null }

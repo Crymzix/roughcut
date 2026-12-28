@@ -506,3 +506,21 @@ describe('add_media_layer auto-pair', () => {
     expect(r3.autoPairAudio).toBeNull()
   })
 })
+
+describe('prodMediaLayer source range', () => {
+  const project = makeProject({ media_pool: { vid: { id: 'vid', label: null, path_abs: '', path_rel: null,
+    kind: 'Video', metadata: { duration_us: 5_000_000, video: null, audio: {}, container_format: null },
+    file_hash_blake3: '0', file_size: 0, file_mtime: 0, imported_at: '', decode_route: { route: 'bypass' },
+    conform_path: null, waveform_path: null, thumbnails_dir: null } } } as never)
+
+  it('places one part, and gives its paired audio the same part', () => {
+    const r = prodMediaLayer({ mediaId: 'vid', srcInUs: 1_000_000, srcOutUs: 3_000_000 }, project)
+    expect(r.durationUs).toBe(2_000_000)
+    expect(r.params).toMatchObject({ src_in_us: 1_000_000, src_out_us: 3_000_000 })
+    expect(r.autoPairAudio).toMatchObject({ src_in_us: 1_000_000, src_out_us: 3_000_000 })
+  })
+
+  it.each([[3, 1], [-1, 2], [0, 5_000_001], [Number.NaN, 2]])('refuses %d..%d', (srcInUs, srcOutUs) => {
+    expect(() => prodMediaLayer({ mediaId: 'vid', srcInUs, srcOutUs }, project)).toThrow('source range')
+  })
+})

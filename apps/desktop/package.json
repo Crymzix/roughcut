@@ -18,9 +18,10 @@
   "scripts": {
     "bootstrap": "npm run electron:install && npm run ffmpeg:fetch && npm run ffmpeg:fetch-lgpl && npm run napi:build && npm run napi:build:decode",
     "electron:install": "node scripts/install-electron.mjs",
-    "dev": "npm run build:wasm && electron-vite dev",
-    "build": "npm run mcp:catalog:check && npm run build:wasm && electron-vite build && npm run build:cli && npm run build:skills",
+    "dev": "npm run build:wasm && npm run build:vision && electron-vite dev",
+    "build": "npm run mcp:catalog:check && npm run build:wasm && electron-vite build && npm run build:cli && npm run build:vision && npm run build:skills",
     "build:cli": "node scripts/build-weftcut-cli.mjs",
+    "build:vision": "node scripts/build-vision.mjs",
     "build:skills": "node scripts/build-skills.mjs",
     "motif:three": "node scripts/build-three-motif.mjs",
     "build:e2e": "npm run mcp:catalog:check && node scripts/build-e2e.mjs",
@@ -83,6 +84,7 @@
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.4.0",
+    "zod": "^4.6.7",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

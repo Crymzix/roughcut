@@ -1,3 +1,4 @@
+import type { LibraryQuery, LibrarySearchResult, LibraryStatus } from "../../shared/library";
 import type { MotifStatus } from '../../shared/motifs/projectMotifs';
 import type { PortabilityReport } from '../../shared/portability';
 import type { FaultEncoder } from '../../shared/exportFault';
@@ -825,13 +826,21 @@ export async function addMediaLayer(
   trackId: string,
   mediaId: string,
   tStartUs: number,
+  source?: { srcInUs: number; srcOutUs: number },
 ): Promise<string> {
   return invoke<string>("add_media_layer", {
     trackId,
     mediaId,
     tStartUs,
+    ...source,
   });
 }
+
+export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
+export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");
+export const libraryCancel = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_cancel");
+export const librarySearch = (query: LibraryQuery): Promise<LibrarySearchResult> =>
+  invoke<LibrarySearchResult>("library_search", { query });
 
 export async function projectUndo(): Promise<void> {
   return invoke<void>("project_undo");

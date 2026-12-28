@@ -8,6 +8,7 @@ import {
   LayoutGridIcon,
   ListIcon,
   RectangleHorizontalIcon,
+  ScanSearchIcon,
 } from "lucide-react";
 
 import {
@@ -252,6 +253,7 @@ export function MediaPool({
   onCancelImport,
   onMutated,
   onImportMedia,
+  onFindMoments,
 }: {
   media: MediaSummary[];
   importsById: ReadonlyMap<string, ImportEntry>;
@@ -264,6 +266,7 @@ export function MediaPool({
   onCancelImport: (mediaId: string) => Promise<void>;
   onMutated: () => Promise<void>;
   onImportMedia: () => Promise<void>;
+  onFindMoments?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
@@ -524,6 +527,17 @@ export function MediaPool({
             }
           }}
         />
+        {onFindMoments && (
+          <button
+            type="button"
+            className="media-filter-button"
+            title={t("library.open")}
+            aria-label={t("library.open")}
+            onClick={onFindMoments}
+          >
+            <AppIcon icon={ScanSearchIcon} size="title" aria-hidden />
+          </button>
+        )}
         {/* The Groups section gathered orphans under a heading; the merged
             list scatters them by name, and this toggle is what buys that job
             back — it is the surface through which a remnant stays

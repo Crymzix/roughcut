@@ -13,6 +13,7 @@ export const PANEL_KINDS = [
   "agent",
   "history",
   "shots",
+  "library",
 ] as const;
 
 export type PanelKind = (typeof PANEL_KINDS)[number];

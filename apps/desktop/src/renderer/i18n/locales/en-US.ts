@@ -795,6 +795,7 @@ const enUS = {
       // holds. Never "Scene detection" — the detector's name is not what a
       // reviewer is looking at.
       shots: "Shots",
+      library: "Find Moments",
     },
     position: {
       left: "left",
@@ -859,6 +860,36 @@ const enUS = {
     // (`timeline.delete_marker`) and deliberately its own key: the Panel names
     // its own affordances, as `detach` above already does.
     delete: "Delete marker",
+  },
+  library: {
+    open: "Find moments in your footage",
+    search: "Search: beach, boat, food…",
+    clear: "Clear search",
+    empty_project: "Import footage first. Then find moments in it here.",
+    intro_title: "Find moments by what they show",
+    intro: "This analysis runs on this computer. Nothing is uploaded.",
+    analyze_one: "Analyze 1 file",
+    analyze_other: "Analyze {{count}} files",
+    cancel: "Stop",
+    progress: "{{done}} of {{total}} analyzed",
+    progress_running: "{{done}} of {{total}} analyzed. Now: {{name}}",
+    failed_one: "1 file failed",
+    failed_other: "{{count}} files failed",
+    retry: "Try again",
+    no_labels: "Picture labels need macOS. Search uses file names here.",
+    orientation: "Orientation",
+    any: "All",
+    portrait: "Vertical",
+    landscape: "Horizontal",
+    usable_only: "Hide poor shots",
+    results_one: "1 moment",
+    results_other: "{{count}} moments",
+    results_shown: "Best {{shown}} of {{count}} moments",
+    no_results: "No moment matches “{{query}}”. Try a more common word.",
+    no_results_filter: "No moment matches these filters.",
+    add: "Add to end of timeline",
+    add_action: "Add moment",
+    search_failed: "The search failed: {{detail}}",
   },
   shots_panel: {
     // State (a): no subject. It names the kind rather than saying "nothing
@@ -1616,6 +1647,8 @@ const enUS = {
     "begin_agent_session": "Start work session",
     "open_project": "Open project",
     "create_project": "New project",
+    "analyze_footage": "Analyze the footage",
+    "search_footage": "Search the footage",
     "open_side_preview": "Open the side preview",
     "show_walkthrough": "Show a walkthrough",
     "end_agent_session": "End work session",
