@@ -159,6 +159,7 @@ export function createAppSettingsStore(deps: PerformanceEnvironment & { cores?: 
         typeof parsed.build_quick_proxies_on_import === 'boolean'
           ? parsed.build_quick_proxies_on_import
           : d.build_quick_proxies_on_import,
+      link_originals: parsed.link_originals === true,
       // Additive field, same trap as playback_resolution: files written before
       // it existed have no key — an absent/unrecognized value MUST land on the
       // default ("large") so the pool keeps its legacy card layout.
@@ -350,6 +351,7 @@ export function createAppSettingsStore(deps: PerformanceEnvironment & { cores?: 
       if (patch.decode_engine !== undefined) current.decode_engine = patch.decode_engine
       if (patch.playback_resolution !== undefined) current.playback_resolution = patch.playback_resolution
       if (patch.build_quick_proxies_on_import !== undefined) current.build_quick_proxies_on_import = patch.build_quick_proxies_on_import
+      if (patch.link_originals !== undefined) current.link_originals = patch.link_originals === true
       if (patch.media_pool_layout !== undefined) current.media_pool_layout = patch.media_pool_layout
       if (patch.timeline_wheel_axis !== undefined) current.timeline_wheel_axis = patch.timeline_wheel_axis
       if (patch.timeline_follow_playhead !== undefined) current.timeline_follow_playhead = patch.timeline_follow_playhead

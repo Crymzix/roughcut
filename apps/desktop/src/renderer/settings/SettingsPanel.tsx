@@ -50,6 +50,7 @@ import {
   useTimelineWheelAxis,
   useAutoDeleteEmptyTracks,
   useBuildQuickProxiesOnImport,
+  useLinkOriginals,
   useDefaultTextFont,
   useAutoInstallUpdatesOnQuit,
 } from "./appSettingsStore";
@@ -314,6 +315,7 @@ export function SettingsPanel({
               <span className="settings-toggle-label">{t("settings.data_location_heading")}</span>
               <p className="settings-toggle-hint">{t("settings.data_location_blurb")}</p>
               <DataLocationSection onError={setError} />
+              <LinkOriginalsSection onError={setError} />
             </section>
 
             <section className="settings-section">
@@ -566,6 +568,31 @@ function ImportQuickProxiesSection({ onError }: { onError: (msg: string) => void
       <span>
         <span className="settings-toggle-label">{t("settings.build_quick_proxies_on_import")}</span>
         <span className="settings-toggle-hint">{t("settings.build_quick_proxies_on_import_hint")}</span>
+      </span>
+    </label>
+  );
+}
+
+function LinkOriginalsSection({ onError }: { onError: (msg: string) => void }) {
+  const { t } = useTranslation();
+  const enabled = useLinkOriginals();
+  return (
+    <label className="settings-toggle-row">
+      <AppSwitch
+        checked={enabled}
+        ariaLabel={t("settings.link_originals")}
+        onCheckedChange={async (next) => {
+          onError("");
+          try {
+            await setAppSettings({ link_originals: next });
+          } catch (err) {
+            onError(String(err));
+          }
+        }}
+      />
+      <span>
+        <span className="settings-toggle-label">{t("settings.link_originals")}</span>
+        <span className="settings-toggle-hint">{t("settings.link_originals_hint")}</span>
       </span>
     </label>
   );

@@ -304,7 +304,7 @@ describe("MediaPool card tooltip", () => {
     const media = makeMedia("card", { route: "bypass" });
     renderPool([media], { readinessById: new Map([[media.id, { ready: false, reason: "missing" } as const]]) });
     const card = document.querySelector<HTMLElement>("[data-media-id='card']")!;
-    const hint = "Source file not found: /media/card.mp4";
+    const hint = "Source file not found: /media/card.mp4. Connect its drive, or import the file again from its new place.";
 
     expect(card.getAttribute("aria-description")).toBe(hint);
     expect([card, ...card.querySelectorAll("[title]")].filter((el) => el.hasAttribute("title"))).toEqual([]);

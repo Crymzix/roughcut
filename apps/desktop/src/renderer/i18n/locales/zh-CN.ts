@@ -474,6 +474,7 @@ const zhCN: Resources = {
     invalid_preset: "所选画幅或帧率无效，请另选一个。",
     create_failed: "无法新建项目：{{detail}}",
     collects_hint: "用到的媒体、Motif 和字体都会复制进这个文件夹，带到哪台电脑都能打开。",
+    collects_hint_linked: "用到的 Motif 和字体会复制进这个文件夹。导入的媒体留在原处，因此项目需要连接媒体所在的磁盘。",
   },
   project: {
     canvas: "{{width}}×{{height}} · {{fps}}",
@@ -1445,7 +1446,7 @@ const zhCN: Resources = {
     unsupported_hint: "当前预览引擎无法读取此素材，请在设置中切换解码引擎，或使用可用代理。",
     importing_cancel_hint: "取消复制，保留原文件引用",
     missing: "缺失",
-    missing_hint: "源文件未找到：{{path}}",
+    missing_hint: "源文件未找到：{{path}}。请连接所在的磁盘，或从新位置重新导入该文件。",
     changed: "已改变",
     changed_hint: "{{path}} 已在 {{brand}} 之外被修改，不再是这个素材。重新导入原文件即可恢复。",
     proxy_pending: "准备中…",
@@ -2333,7 +2334,7 @@ const zhCN: Resources = {
       renderer_unavailable: "负责渲染导出的应用窗口已关闭或尚未就绪，导出已停止。",
       encoder_failed: "导出时编码器出错。",
       motif_frame_failed: "导出时某个 Motif 未能渲染画面。",
-      media_unavailable: "{{labels}} 已丢失或在磁盘上被更改，未导出任何内容。请重新链接或重新导入后再导出。",
+      media_unavailable: "{{labels}} 已丢失或在磁盘上被更改，未导出任何内容。请连接所在的磁盘，或重新导入原始文件后再导出。",
       destination_refused: "无法将导出保存到 {{path}}。请选择其他文件夹或更短的文件名。",
       disk_full: "磁盘空间不足，无法完成导出。请释放空间或导出到其他磁盘。",
       resource_busy: "其他处理任务占用了此导出所需的内存。",
@@ -2764,6 +2765,9 @@ const zhCN: Resources = {
     build_quick_proxies_on_import: "导入时生成 720p 代理",
     build_quick_proxies_on_import_hint:
       "如果本机能流畅播放原始文件，可以关闭。关闭后，导出读取原始文件的片段（解码：“原始文件，预览走代理”）仅在开启“预览优先使用代理”或其预览来源为“代理”时才生成 720p 代理。适用于所有项目。",
+    link_originals: "链接导入的文件，不复制",
+    link_originals_hint:
+      "节省磁盘空间：新导入的文件留在原处，例如外接硬盘。{{brand}} 不会修改它们。播放和导出项目时需要连接该硬盘。HEIC 照片仍会在项目文件夹中生成 JPEG 副本。已有项目不受影响。",
     prebake_motifs: "预烘焙所有 Motif 内容",
     prebake_motifs_hint:
       "后台烘焙时间线上用到的所有 Motif 帧。",

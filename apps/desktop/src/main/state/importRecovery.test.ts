@@ -46,6 +46,16 @@ it('does not rehash a completed identity while resuming the interrupted copy', a
   expect(copy).toHaveBeenCalledExactlyOnceWith(pending.id, '/source/clip.wav')
 })
 
+it('finishes the hash of a linked original and never copies it, whatever the setting is now', async () => {
+  const { deps, pending, copy } = setup()
+  const project = structuredClone(deps.actor.snapshot())
+  project.media_pool[pending.id]!.linked = true
+  deps.actor.replaceState(project)
+  await recoverInterruptedImports({ ...deps, linkOriginals: () => false }, vi.fn())
+  expect(deps.actor.snapshot().media_pool[pending.id]).toMatchObject({ file_hash_blake3: 'content-hash', path_abs: '/source/clip.wav', path_rel: null, linked: true })
+  expect(copy).not.toHaveBeenCalled()
+})
+
 it('cannot publish a recovered hash after the same project is reopened', async () => {
   const { deps, pending, hash, enqueue, copy, invalidate } = setup()
   let resolve!: (hash: string) => void

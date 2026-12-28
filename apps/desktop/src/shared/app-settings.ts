@@ -115,6 +115,9 @@ export interface AppSettings {
   /// is proxied either way. App-level: it describes THIS machine's decode
   /// headroom. Default true.
   build_quick_proxies_on_import: boolean;
+  /// Link the files the user imports instead of copying them into the project's
+  /// Media/ folder. Read at each import: it changes no item already in a pool.
+  link_originals: boolean;
   /// Media-pool card arrangement (see MediaPoolLayout). App-level: it's a
   /// browsing preference of this user, not a property of any project.
   media_pool_layout: MediaPoolLayout;
@@ -209,6 +212,7 @@ export interface AppSettingsPatch {
   decode_engine?: "auto" | "ffmpeg" | "webcodecs";
   playback_resolution?: PlaybackResolution;
   build_quick_proxies_on_import?: boolean;
+  link_originals?: boolean;
   media_pool_layout?: MediaPoolLayout;
   timeline_wheel_axis?: TimelineWheelAxis;
   timeline_follow_playhead?: boolean;
@@ -257,6 +261,7 @@ export const APP_SETTINGS_DEFAULTS: AppSettings = {
   decode_engine: "auto",
   playback_resolution: "full",
   build_quick_proxies_on_import: true,
+  link_originals: false,
   media_pool_layout: "large",
   // Horizontal, matching Premiere's `Timeline Mouse Scrolling` default and
   // Resolve's Edit page. On a clip-along-time timeline the horizontal axis is

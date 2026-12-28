@@ -98,11 +98,11 @@ describe('the automatic video', () => {
   })
 
   it('names the files that it cannot open and uses the others', async () => {
-    const raw = path.join(dir, 'photo.heic')
+    const raw = path.join(dir, 'photo.dng')
     writeFileSync(raw, 'x')
     const state = await make(engine({ importFile: async f => { if (f === files[1]) throw new Error('damaged'); return put(f) } }), [...files, raw])
     expect(state.job!.state).toBe('ready')
-    expect(state.job!.skipped.map(s => path.basename(s.file)).sort()).toEqual(['clip-1.mp4', 'photo.heic'])
+    expect(state.job!.skipped.map(s => path.basename(s.file)).sort()).toEqual(['clip-1.mp4', 'photo.dng'])
   })
 
   it.each(CREATION_STAGES)('continues after a crash in the stage "%s", with one video and one version', async stage => {

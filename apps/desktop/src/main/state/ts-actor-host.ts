@@ -144,6 +144,7 @@ export interface TsActorHostDeps {
   fileKey?: HybridDeps['fileKey']
   /** Draws an imported SVG to a PNG (svgRaster.ts). Optional → SVGs are refused. */
   rasterizeSvg?: HybridDeps['rasterizeSvg']
+  convertHeic?: HybridDeps['convertHeic']
   /** Current workspace directory (cached from backend). Null before first open/newWorkspace. */
   workspaceDir: () => string | null
   /** Emit a diagnostic LogBus pin-row via the Rust log surface.
@@ -627,6 +628,8 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
     realPath: deps.realPath,
     fileKey: deps.fileKey,
     rasterizeSvg: deps.rasterizeSvg,
+    convertHeic: deps.convertHeic,
+    linkOriginals: () => deps.appSettings?.get().link_originals ?? false,
     snapshotComposition: () => rootComposition(actor.snapshot()),
   }
   const mediaImporter = createMediaImporter(hybridDeps)
@@ -1358,7 +1361,7 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
       case 'hybrid': {
         deps.exportJobs?.assertWritable()
         // The renderer's import answers the media id alone.
-        if (route.tool === 'import_media') return (await mediaImporter.ensureImported(args.path as string)).mediaId
+        if (route.tool === 'import_media') return (await mediaImporter.ensureImported(args.path as string, { mayLink: true })).mediaId
         return runHybrid(route.tool, args, hybridDeps)
       }
       case 'motif':

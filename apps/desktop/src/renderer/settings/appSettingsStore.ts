@@ -132,6 +132,8 @@ export const useAutoDeleteEmptyTracks = (): boolean =>
 /// (`build_quick_proxies_on_import` in `shared/app-settings.ts`).
 export const useBuildQuickProxiesOnImport = (): boolean =>
   useAppSettingsStore((s) => s.settings.build_quick_proxies_on_import);
+export const useLinkOriginals = (): boolean =>
+  useAppSettingsStore((s) => s.settings.link_originals);
 /// Whether the timeline shows its marker lane at all — both halves of the row,
 /// glyphs and header cell alike (see `markers_visible` in
 /// `shared/app-settings.ts`).

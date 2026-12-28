@@ -14,7 +14,7 @@ import {
   SUPPORTED_LOCALES,
   type Locale,
 } from "../i18n";
-import { setLocale } from "../settings/appSettingsStore";
+import { setLocale, useLinkOriginals } from "../settings/appSettingsStore";
 import { useNativeMenu } from "../menu/nativeMenu";
 import {
   useShortcuts,
@@ -433,6 +433,7 @@ export function NewProjectForm({
   onCreated: () => void;
 }) {
   const { t } = useTranslation();
+  const linkOriginals = useLinkOriginals();
   const [name, setName] = useState("");
   const [parentFolder, setParentFolder] = useState<string>("");
   /// Size and rate are authored separately, exactly as Settings › Canvas does it:
@@ -580,7 +581,7 @@ export function NewProjectForm({
             {previewPath}
           </p>
         )}
-        <p className="new-project-hint">{t("new_project.collects_hint")}</p>
+        <p className="new-project-hint">{t(linkOriginals ? "new_project.collects_hint_linked" : "new_project.collects_hint")}</p>
 
         <div className="new-project-row">
           <span>{t("new_project.format")}</span>

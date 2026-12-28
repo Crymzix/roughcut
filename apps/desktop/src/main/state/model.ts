@@ -243,12 +243,14 @@ export interface MediaMetadata {
 /** One source in the pool. `path_abs` is runtime: for an item inside the
  *  project folder it is `toNative(projectDir, path_rel)` and project.wcpr does
  *  not hold it; `path_rel` null means the file is outside the folder (an
- *  import whose copy is pending). The derivative paths and the route's
+ *  import whose copy is pending, or a linked original). The derivative paths and the route's
  *  readiness slots are runtime too (`projectFile.ts` owns the disk form). */
 export interface MediaItem {
   id: Uuid; label: string | null; path_abs: string; path_rel: ProjectPath | null; kind: 'Video' | 'Audio' | 'Image' | 'Subtitle'
   metadata: MediaMetadata; file_hash_blake3: string; file_size: number; file_mtime: number
   imported_at: string
+  /** The user chose to link this original, so nothing copies it into Media/. Only with `path_rel` null. */
+  linked?: true
   /** Where preview/export decode from + proxy readiness. Mirrors Rust
    *  `MediaItem.decode_route`; see ../../shared/decode-route. */
   decode_route: DecodeRoute

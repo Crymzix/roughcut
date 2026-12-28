@@ -48,6 +48,7 @@ import { loadMotifNative, type MotifMarkerReader, type MotifTextureReader } from
 import { resolveMotifTuning } from './motif/tuning.js'
 import { motifTuningArgument } from '../shared/motifs/tuning.js'
 import { setMotifMediaSource } from './motif/mediaProps.js'
+import { convertHeic } from './heicPhoto.js'
 import { rasterizeSvg } from './svgRaster.js'
 import { MotifCaptureService, parseMotifCaptureControl, parseMotifCaptureRequest, parseMotifPresence } from './motif/captureService.js'
 import { UserMotifStore } from './motif/store.js'
@@ -1382,6 +1383,7 @@ void app.whenReady().then(async () => {
     importCopies,
     readFile: (p) => fs.readFileSync(p, 'utf8'),
     rasterizeSvg: (p) => rasterizeSvg(p, path.join(dataRoot.cacheDir, 'svg-import')),
+    convertHeic: (p, dir) => convertHeic(p, dir ? path.join(dir, 'Media') : path.join(dataRoot.cacheDir, 'heic-import')),
     statPath: (p) => {
       try {
         const st = fs.statSync(p)
