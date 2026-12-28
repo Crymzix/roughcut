@@ -50,4 +50,5 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Measure the rendered preview, not the plan | A black part or a wrong level can come from the render itself. |
 | Continue a job after a restart only when its project opens | The app must not change a project that the user did not open. |
 | Turn captions off at the start | The words come from a model and can be wrong, so the user asks for them. |
+| Let a temporary preview read the 720p copy | The full-size copy of one 4K clip took three minutes. An export of the user still waits for it. |
 | Copy files into the project, also for the automatic video | The upstream import works this way. A link to the original needs a change of upstream code. |

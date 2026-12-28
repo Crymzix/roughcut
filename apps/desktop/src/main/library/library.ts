@@ -173,7 +173,7 @@ export class FootageLibrary {
     const segments = byHash(this.deps.store.segments([...items.keys()]))
     const notes = byHash(this.deps.store.notes([...items.keys()]))
     return [...items].flatMap(([hash, item]) => {
-      const usable = (segments.get(hash) ?? []).filter(isUsable)
+      const usable = (segments.get(hash) ?? []).filter(s => isUsable(s))
       const known = new Set(notes.get(hash)?.map(n => `${n.start_us}:${n.end_us}`))
       return usable.length ? [{ hash, label: labelOf(item), path: item.path_abs, parts: usable.filter(s => s.end_us > s.start_us && !known.has(`${s.start_us}:${s.end_us}`)).map(({ start_us, end_us }) => ({ start_us, end_us })) }] : []
     })

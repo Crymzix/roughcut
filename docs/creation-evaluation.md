@@ -27,7 +27,25 @@ The profile is optional. It holds the installed models, so that the app knows sp
 
 One look at a picture from the middle of each shot, by the model that wrote this code: the shots are varied, no view repeats, and the last shot fits an end. One vertical crop lost its diver. After one change in the chat, the new clip looked similar to the clip before it. The first shot is a market stall, and a temple could be stronger. One look by a model is not a study.
 
-**Not evaluated:** the opinion of a person, original phone footage with shake and wind, real songs, and footage of people that move.
+## One long night clip of the owner, 2026-12-29
+
+One 4K square HEVC clip of 127 seconds from a pocket camera, at a concert. The clip and the results are not in the repository.
+
+| | Before | After |
+|---|---|---|
+| Time to the first video, new analysis | 269 s | 56 s |
+| Faults in the app's own check | 11 shots with a poor picture | None |
+| Sound | -22 LUFS | -14 LUFS |
+
+The clip showed five faults, and each one is corrected:
+
+- The limit for the picture score was fixed, so all dark footage was unusable. It now follows the usual score of the footage.
+- The app took back a bad shot repair together with the correct sound level.
+- The analysis started before the small copy of the clip was ready, and it read the 4K original.
+- The hidden preview waited for the full-size copy. It now reads the small copy. An export still uses full quality.
+- A shaking camera counted as action, so the opening was the least steady part.
+
+**Not evaluated:** the opinion of a person, footage with wind, real songs, and footage of people that move.
 
 ## What automatic tests hold
 

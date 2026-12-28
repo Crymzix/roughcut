@@ -1,4 +1,4 @@
-import { isUsable } from '../library/usable'
+import { isUsable, scoreLimit } from '../library/usable'
 import type { StoredSegment } from '../library/store'
 import { vectorOf } from '../library/similar'
 import type { Span } from '../library/library'
@@ -106,6 +106,7 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
   const measured = clips.flatMap(c => c.signals ? [c.signals] : [])
   const usualChange = at(measured.flatMap(s => s.change), 0.9) || 0.05
   const usualSharp = at(measured.flatMap(s => s.sharp), 0.75) || 1
+  const limit = scoreLimit(clips.flatMap(c => c.segments))
   return clips.flatMap(clip => {
     const { signals: s } = clip
     const shake = s && shakeOf(s)
@@ -132,7 +133,8 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
         const sharp = part(s.sharp).map(v => clamp(v / usualSharp))
         const steady = part(shake).map(v => clamp(1 - v / (2 * SHAKE_LIMIT)))
         const open = part(s.light).map((v, i) => clamp(1 - Math.max(0, DARK - v) / DARK - 2 * part(s.clipped)[i]!))
-        const active = part(s.change).map(v => clamp(v / usualChange))
+        // A shaking camera changes the picture too, but it is not action.
+        const active = part(s.change).map((v, i) => clamp(v / usualChange) * steady[i]!)
         const heard = s.sound && usualSound !== null ? part(s.sound).map(v => clamp((v - usualSound) / 18)) : null
         curve = sharp.map((v, i) => 0.35 * v + 0.25 * steady[i]! + 0.15 * open[i]! + 0.18 * active[i]! + 0.07 * (heard?.[i] ?? 0))
         technical = clamp(0.4 * mean(sharp) + 0.35 * mean(steady) + 0.25 * mean(open))
@@ -149,7 +151,7 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
         if (part(s.change).slice(1).every(v => v < FROZEN) && part(s.change).length > 8) flag('frozen', mean(part(s.change)))
       } else if (segment.flags.includes('black')) flag('black', segment.brightness ?? 0)
       if (segment.utility) flag('screen_or_document', 1)
-      if (segment.quality !== null && segment.quality < -0.3) flag('low_score', segment.quality)
+      if (segment.quality !== null && segment.quality < limit) flag('low_score', segment.quality)
       if (!clip.still && room.end_us - room.start_us < SHORTEST_MOMENT_US) flag('too_short', (room.end_us - room.start_us) / 1e6)
 
       const composition = segment.quality === null ? null : clamp((segment.quality + 1) / 2)
@@ -164,7 +166,7 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
         id: `${clip.media_id}:${segment.start_us}`, media_id: clip.media_id, hash: clip.hash, label: clip.label, still: clip.still,
         room, start_us: room.start_us, end_us: room.end_us, peak_us: Math.min(room.end_us, Math.max(room.start_us, peak_us)),
         scores: { technical, composition, motion, people, sound, hook, closing },
-        flags, usable: isUsable(segment) && !flags.some(f => ['black', 'blown_out', 'blurred', 'too_short', 'screen_or_document'].includes(f.code)),
+        flags, usable: isUsable(segment, limit) && !flags.some(f => ['black', 'blown_out', 'blurred', 'too_short', 'screen_or_document'].includes(f.code)),
         captured_ms: clip.captured_ms, tags: segment.tags.map(t => t.name), text: segment.text, faces: segment.faces, print: vectorOf(segment.print),
         shape: clip.width > clip.height * 1.1 ? 'landscape' : clip.height > clip.width * 1.1 ? 'portrait' : 'square', width: clip.width, height: clip.height,
         curve, speech, light, loud_db: loud, confidence: parts.length / 5, version: MOMENTS_VERSION,

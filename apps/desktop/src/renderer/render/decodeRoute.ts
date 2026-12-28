@@ -44,6 +44,15 @@ export function resolveDecode(media: {
   }
 }
 
+/** For a small temporary render: a source whose full master is not ready reads
+ *  its quick proxy. An export that the user keeps never takes this. */
+export function withDraftMaster<T extends { decode_route: DecodeRoute }>(media: T): T {
+  const r = media.decode_route;
+  return (r.route === "proxied" || r.route === "native-sw") && !r.full_proxy && r.quick_proxy
+    ? { ...media, decode_route: { ...r, full_proxy: r.quick_proxy } }
+    : media;
+}
+
 /** The 720p quick proxy path for a media, or null if none exists yet or the
  *  route is Bypass (which has no quick_proxy slot). Distinct from
  *  resolveDecode().previewPath, which can be the original (Bypass) or the

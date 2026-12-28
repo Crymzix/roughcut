@@ -333,6 +333,13 @@ describe('changes by the user', () => {
 })
 
 describe('the check of the finished video', () => {
+  it('sets the sound level also when it takes back a new shot', async () => {
+    const black = (...at: number[]) => at.map(s => ({ start_us: s * S, end_us: (s + 1) * S }))
+    const looks = [{ black: black(0), lufs: -22 }, { black: black(0, 3), lufs: -22 }, { black: black(0), lufs: -14 }]
+    const e = engine({ check: async () => ({ ...facts, peak_db: -10, ...(looks.length > 1 ? looks.shift()! : looks[0]!) }) })
+    expect((await make(e)).versions[0]!.review).toMatchObject({ lufs: -14, repairs: 1 })
+  })
+
   it('sets the sound level and keeps the repair', async () => {
     facts = { ...facts, lufs: -22, peak_db: -12 }
     const e = engine({ render: async file => { if (renders++) facts = { ...facts, lufs: -14, peak_db: -4 }; writeFileSync(file, 'video') } })

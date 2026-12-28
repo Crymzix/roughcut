@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { EditorAdapter } from '../assistant/adapter'
 import { renderHidden } from '../assistant/host'
 import { decodeMono } from '../library/beats'
+import { withSmallCopy } from '../library/small-copy'
 import type { FootageLibrary } from '../library/library'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { capturedAt } from './capture'
@@ -34,7 +35,12 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       if (!answer.ok) throw new Error(answer.error.message)
     },
     importFile: async file => (await host.mediaImporter.ensureImported(file)).mediaId,
-    measure: measureVideo, captured: capturedAt, sound: item => decodeMono(item.path_abs), check: measurePreview,
+    measure: async (item, signal) => {
+      const { path_abs, metadata, decode_route: r } = await withSmallCopy(item, () => host.openedProject() ? host.actor.snapshot().media_pool : null, signal)
+      const small = r.route === 'bypass' ? null : r.quick_proxy
+      return measureVideo(small && existsSync(small) ? small : path_abs, metadata.audio ? path_abs : null, signal)
+    },
+    captured: capturedAt, sound: item => decodeMono(item.path_abs), check: measurePreview,
     render: async (file, height, signal, progress) => {
       await fs.mkdir(path.dirname(file), { recursive: true })
       await renderHidden(host, { output_path: file, settings: { resolution_height: height } }, signal, progress)

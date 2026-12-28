@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import golden from "./decodeRouteWireGolden.fixture.json";
 import type { DecodeRoute } from "./decodeRoute";
-import { resolveDecode } from "./decodeRoute";
+import { resolveDecode, withDraftMaster } from "./decodeRoute";
 
 const M = (kind: string, decode_route: DecodeRoute, path = "orig.mp4") =>
   ({ kind, path, decode_route } as const);
@@ -27,6 +27,17 @@ describe("resolveDecode — full route × readiness matrix", () => {
     const r = resolveDecode(media);
     expect(r.previewPath).toBe(previewPath);
     expect(r.exportPath).toBe(exportPath);
+  });
+});
+
+describe("withDraftMaster", () => {
+  it.each([
+    ["the quick proxy while the master is not ready", { route: "proxied", quick_proxy: "q.mp4", full_proxy: null }, "q.mp4"],
+    ["the master when it is ready", { route: "proxied", quick_proxy: "q.mp4", full_proxy: "f.mp4" }, "f.mp4"],
+    ["nothing while both are missing", { route: "proxied", quick_proxy: null, full_proxy: null }, null],
+    ["the original of a source that exports directly", { route: "direct-export", quick_proxy: "q.mp4" }, "orig.mp4"],
+  ] as Array<[string, DecodeRoute, string | null]>)("reads %s", (_name, route, file) => {
+    expect(resolveDecode(withDraftMaster(M("Video", route))).exportPath).toBe(file);
   });
 });
 

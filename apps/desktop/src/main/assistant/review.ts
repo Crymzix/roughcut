@@ -1,5 +1,5 @@
 import type { ReviewIssue } from '../../shared/assistant'
-import { isUsable } from '../library/usable'
+import { isUsable, scoreLimit } from '../library/usable'
 import { alike, vectorOf } from '../library/similar'
 import type { StoredSegment } from '../library/store'
 import type { Composition, Layer, Project, Track } from '../state/model'
@@ -42,6 +42,7 @@ export function reviewTimeline(project: Project, segments: (mediaId: string) => 
     return p.kind === 'ImageOverlay' ? [{ layer, media: p.media, from: 0, to: 1 }] : []
   })
   const known = new Map<string, StoredSegment[]>()
+  const limit = scoreLimit(Object.keys(project.media_pool).flatMap(segments))
   const partOf = (c: Clip): StoredSegment | undefined => {
     if (!known.has(c.media)) known.set(c.media, segments(c.media))
     const all = known.get(c.media)!
@@ -58,7 +59,7 @@ export function reviewTimeline(project: Project, segments: (mediaId: string) => 
     const at = layer.t_start_us
     const part = partOf(clip)
     if (part?.flags.includes('black')) add('black', at, layer)
-    else if (part && !isUsable(part)) add('poor', at, layer)
+    else if (part && !isUsable(part, limit)) add('poor', at, layer)
     if (length < TOO_SHORT_US) add('too_short', at, layer, seconds(length))
     if (i === 0 && reel && length > SLOW_OPENING_US) add('slow_opening', at, layer, seconds(length))
     else if (length > longest) add('long_shot', at, layer, seconds(length))

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. **No online model has run in the app yet**, and no footage of the owner has been used.
+Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. **No online model has run in the app yet**. A test used one night clip of the owner, see [creation-evaluation.md](creation-evaluation.md).
 
 ## What works, with proof
 
@@ -27,7 +27,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 14,859 pass, 9 skip, 1 fail: an unstable test in `motif/watcher.test.ts`, see below |
+| Unit | 14,867 pass, 9 skip, 1 fail: an unstable test in `motif/watcher.test.ts`, see below |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |

@@ -99,8 +99,9 @@ export function measureFrame(frame: Uint8Array, before: { frame: Uint8Array; col
 
 const round = (v: number) => Math.round(v * 10_000) / 10_000
 
-export async function measureVideo(file: string, hasSound: boolean, signal: AbortSignal): Promise<Signals> {
-  const out: Signals = { light: [], clipped: [], sharp: [], change: [], pan_x: [], pan_y: [], sound: hasSound ? [] : null }
+/** `sound` is the file with the sound, or null. A small copy of the picture gives the same values faster. */
+export async function measureVideo(file: string, soundFile: string | null, signal: AbortSignal): Promise<Signals> {
+  const out: Signals = { light: [], clipped: [], sharp: [], change: [], pan_x: [], pan_y: [], sound: soundFile ? [] : null }
   let before: Parameters<typeof measureFrame>[1] = null
   let count = 0
   const picture = pipe(['-hwaccel', 'auto', '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', `fps=${RATE},scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-'], signal, pieces(W * H, async raw => {
@@ -111,7 +112,7 @@ export async function measureVideo(file: string, hasSound: boolean, signal: Abor
     if (++count % YIELD_EVERY === 0) await new Promise(next => setImmediate(next))
   }))
   const samples = SOUND_RATE / RATE
-  const sound = hasSound ? pipe(['-i', file, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', String(SOUND_RATE), '-f', 's16le', '-'], signal, pieces(samples * 2, raw => {
+  const sound = soundFile ? pipe(['-i', soundFile, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', String(SOUND_RATE), '-f', 's16le', '-'], signal, pieces(samples * 2, raw => {
     let power = 0
     for (let i = 0; i < samples; i++) power += (raw.readInt16LE(i * 2) / 32768) ** 2
     out.sound!.push(Math.round(Math.max(-90, 10 * Math.log10(power / samples + 1e-9)) * 10) / 10)

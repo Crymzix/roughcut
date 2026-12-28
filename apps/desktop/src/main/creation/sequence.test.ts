@@ -141,6 +141,21 @@ describe('what the app knows about the footage', () => {
     expect(m!.start_us + (m!.end_us - m!.start_us) / 2).toBeGreaterThan(4.5 * S)
   })
 
+  it('does not take a shaking camera for action', () => {
+    const shaking = signals(() => 0.1)
+    shaking.pan_x = shaking.pan_x.map((_, i) => i % 2 ? 0.1 : -0.1)
+    const [steady, shaky] = [signals(() => 0.1), shaking].map(s => momentsOf([clip({ signals: s })])[0]!)
+    expect(shaky!.scores.motion!).toBeLessThan(steady!.scores.motion!)
+    expect(shaky!.scores.hook!).toBeLessThan(steady!.scores.hook!)
+  })
+
+  it('compares dark footage with itself, so a night video keeps its better parts', () => {
+    const [shot] = clip({}).segments
+    const night = [-0.9, -0.8, -0.7, -0.5].map((quality, i) => ({ ...shot!, start_us: i * 2 * S, end_us: (i + 1) * 2 * S, quality }))
+    expect(momentsOf([clip({ segments: night })]).map(m => m.usable)).toEqual([false, true, true, true])
+    expect(momentsOf([clip({ segments: night.map((s, i) => ({ ...s, quality: i ? 0.4 : -0.5 })) })]).map(m => m.usable)).toEqual([false, true, true, true])
+  })
+
   it('says why footage is not usable and keeps unknown values empty', () => {
     const [black] = momentsOf([clip({ signals: signals(() => 0.01, 2) })])
     expect(black).toMatchObject({ usable: false })

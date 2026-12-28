@@ -91,6 +91,12 @@ export function derivativeStates(item: MediaItem): DerivativeStates {
   return out
 }
 
+/** True while the import still makes the small copy of a video. */
+export function quickProxyComing(item: MediaItem): boolean {
+  const r = item.decode_route
+  return item.kind === 'Video' && r.route !== 'bypass' && !r.quick_proxy && quickProxyPlanned.get(item.id) === true && typeof fromJobs(item.id, 'quick_proxy') !== 'object'
+}
+
 /** Whether a re-import should run the item's jobs again. */
 export function hasFailedDerivative(item: MediaItem): boolean {
   return Object.values(derivativeStates(item)).some((s) => typeof s === 'object')

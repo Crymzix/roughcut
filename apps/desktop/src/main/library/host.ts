@@ -5,6 +5,7 @@ import type { MediaItem } from '../state/model'
 import type { LibraryAi } from '../ai/local-models'
 import { decodeMono } from './beats'
 import { FootageLibrary, type LibraryDeps, type Span } from './library'
+import { withSmallCopy } from './small-copy'
 import { LibraryStore } from './store'
 import type { Vision } from './vision'
 
@@ -44,7 +45,7 @@ export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): Fo
     shots: async (item): Promise<Span[]> => {
       const end = item.metadata.duration_us ?? 0
       const { sensitivity, min_shot_us } = JSON.parse(backend.shotDefaultOpts()) as { sensitivity: number; min_shot_us: number }
-      const scan = await backend.analyzeShotsFloor(JSON.stringify(item))
+      const scan = await backend.analyzeShotsFloor(JSON.stringify(await withSmallCopy(item, rest.pool)))
       const { shots } = JSON.parse(backend.reduceShotReport(scan, sensitivity, min_shot_us, 0, end)) as { shots: Array<{ t_start_us: number; t_end_us: number }> }
       return shots.map(s => ({ start_us: s.t_start_us, end_us: s.t_end_us }))
     },

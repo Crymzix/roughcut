@@ -28,7 +28,7 @@ import { suspendExportPreview } from "../render/exportPreviewSuspension";
 import { runExport, type RunExportResult } from "../render/worker/runExport";
 import { referencedVideoMediaIds } from "../render/activeVideoLayers";
 import { classifyWebcodecsDecodability } from "../render/decoder/probeSourceDecodable";
-import { resolveDecode } from "../render/decodeRoute";
+import { resolveDecode, withDraftMaster } from "../render/decodeRoute";
 import { resolveEncodeTarget, type EncodeTarget } from "../render/encodeTarget";
 import {
   cannotDraw,
@@ -225,12 +225,13 @@ export function createExportRunner(deps: {
   /// still encoding. `detail: null` is a cancel.
   async function videoGate(
     proj: ProjectSummary, startUs: number, endUs: number, settings: ExportRun["settings"], cap: RendererCapability,
-    signal: AbortSignal, onWaiting: (labels: string[]) => void,
+    signal: AbortSignal, onWaiting: (labels: string[]) => void, draft = false,
   ): Promise<{ ok: true; decodeRouting: ExportDecodeRouting } | { ok: false; fault: ExportFault | null }> {
     const store = useProjectStore.getState();
     const referencedMedia = [...referencedVideoMediaIds(proj, startUs, endUs)]
       .map((id) => store.mediaById.get(id))
-      .filter((m): m is MediaSummary => !!m);
+      .filter((m): m is MediaSummary => !!m)
+      .map((m) => draft ? withDraftMaster(m) : m);
     // Native decode converts relay frames in GL ingest passes: without WebGL
     // it is as unusable as a missing component, so `auto` keeps every source
     // on WebCodecs (blind spots via their full proxy).
@@ -254,7 +255,7 @@ export function createExportRunner(deps: {
         await waitForProxies(prep.waiting, {
           pathReady: (id) => {
             const m = useProjectStore.getState().mediaById.get(id);
-            return m != null && resolveDecode(m).exportPath != null;
+            return m != null && resolveDecode(draft ? withDraftMaster(m) : m).exportPath != null;
           },
           subscribeStore: (cb) => useProjectStore.subscribe(cb),
           onProxyError: (cb) => {
@@ -355,8 +356,13 @@ export function createExportRunner(deps: {
     }
   }
 
+  const mediaOf = (draft: boolean): ReadonlyMap<string, MediaSummary> => {
+    const { mediaById } = useProjectStore.getState();
+    return draft ? new Map([...mediaById].map(([id, m]) => [id, withDraftMaster(m)])) : mediaById;
+  };
+
   async function run(request: ExportRun, controller: AbortController, background = false) {
-    const { settings, range, agent, staging_path: path } = request;
+    const { settings, range, agent, staging_path: path, temporary: draft = false } = request;
     // A double click or stale command cannot replace an unfinished export.
     if (runningRef.current || pendingFinalization.current) return;
     runningRef.current = true;
@@ -540,7 +546,7 @@ export function createExportRunner(deps: {
         // as this export will.
         setExportState({ kind: "starting" });
         const gate = await videoGate(proj, startUs, endUs, settings, cap, exportController.signal, (labels) =>
-          setExportState({ kind: "preparing", labels, onCancel: deps.cancel }));
+          setExportState({ kind: "preparing", labels, onCancel: deps.cancel }), draft);
         if (!gate.ok) {
           if (gate.fault) fail(gate.fault); else setExportState(null);
           return;
@@ -651,7 +657,7 @@ export function createExportRunner(deps: {
 
       setExportState({ kind: "preparing", labels: [t("export.plan_resources")], message: t("export.plan_resources"), onCancel });
       const resourcePlans = await prepareExportResourcePlans({
-        summary, media: useProjectStore.getState().mediaById,
+        summary, media: mediaOf(draft),
         routing: decodeRouting, ...exportRange, bitDepth: compositeBitDepth(settings), sinkPixFmt: sinkTarget?.pixFmt ?? null,
         outputWidth: dims.width, outputHeight: dims.height, signal: exportController.signal, waiting: onQueued,
         audio: settings.audio.include,
@@ -825,7 +831,7 @@ export function createExportRunner(deps: {
       let result: RunExportResult;
       try {
         result = await render({
-          summary, mediaById: useProjectStore.getState().mediaById,
+          summary, mediaById: mediaOf(draft),
           finalizationToken: finalizationReservation.token,
           resourcePlan: finalizationReservation.plan,
           onProgress,

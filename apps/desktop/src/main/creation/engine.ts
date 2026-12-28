@@ -55,7 +55,7 @@ export interface EngineDeps {
   createProject: (args: { parentFolder: string; name: string; width: number; height: number; fpsNum: number; fpsDen: number }) => Promise<{ dir: string }>
   setCanvas: (patch: { width: number; height: number; fps: { num: number; den: number } }) => void
   importFile: (file: string) => Promise<string>
-  measure: (file: string, sound: boolean, signal: AbortSignal) => Promise<Signals>
+  measure: (item: MediaItem, signal: AbortSignal) => Promise<Signals>
   captured: (file: string, image: boolean) => Promise<number | null>
   sound: (item: MediaItem) => Promise<Float32Array>
   /** Writes the timeline as a small video. */
@@ -487,7 +487,7 @@ export class CreationEngine {
         if (store.captured(hash) === undefined) store.setCaptured(hash, await this.deps.captured(this.original(job, item), item.kind === 'Image'))
         if (!todo.includes(item)) continue
         const now = this.needProject().media_pool[item.id] ?? item
-        try { store.setSignals(hash, await this.deps.measure(now.path_abs, !!now.metadata.audio, signal)) } catch (e) {
+        try { store.setSignals(hash, await this.deps.measure(now, signal)) } catch (e) {
           if (signal.aborted) throw new Interrupted()
           console.warn('[creation] a file has no measurement', e)
         }
@@ -764,10 +764,11 @@ export class CreationEngine {
     }
     let now = await look()
     let repairs = 0
-    for (let pass = 0; pass < MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
+    let swapping = !keepsCut(body)
+    for (let pass = 0; pass <= MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
       const before = { compositions: this.needProject().compositions, root_id: this.needProject().root_id }
-      const delta = levelChange(now.facts)
-      const swaps = keepsCut(body) ? [] : this.repairs(now.issues, material)
+      const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now.issues, material) : []
+      const delta = swaps.length ? 0 : levelChange(now.facts)
       if (!delta && !swaps.length) break
       while (this.deps.locked()) await wait(POLL_MS, signal)
       const mark = timelineMark(this.needProject())
@@ -785,7 +786,9 @@ export class CreationEngine {
         body.laid = timelineMark(this.needProject())
         this.keepDraft(job)
         body.preview = await this.renderPreview(job, signal)
-        break
+        if (!swaps.length) break
+        swapping = false
+        continue
       }
       repairs += swaps.length + (delta ? 1 : 0)
       now = after
