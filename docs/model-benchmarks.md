@@ -45,6 +45,17 @@ The match limits were chosen with these same questions, so this is not an indepe
 
 One exported reel had temples and sunsets only, although the request also named street life and food. Before the corrections in code, the model repeated a whole plan, invented a sound file, and missed the length. See [frontier-models.md](frontier-models.md) for the alternative.
 
+### After the tool `refine_video`, 2026-12-28
+
+The model now names the change, and the creation engine finds the shot.
+
+| Step | Result |
+|---|---|
+| A different shot in one named place, in a video of 22 clips | 3 of 3, 38 to 74 s. All other clips stay |
+| `roughcut-reel.spec.ts`, one run | **Still fails.** The model called the tool correctly. The first clip was 6.5 s long, and no free shot of that length was better. The app said so, and the test wants a change |
+
+The app now tells the user when the length is the cause. The test did not run again after that change.
+
 ## Single models, outside the app
 
 | Model | Result |

@@ -32,6 +32,7 @@ const LIGHT_LIMITS = { low: 70, high: 175, most: 14 }
 const PREVIEW_HEIGHT = 720
 const TALL_PREVIEW_HEIGHT = 960
 const BETTER_OPENING = 0.02
+const USUAL_SHOT_US = 2_000_000
 const MOST_REPAIR_PASSES = 2
 
 /** An answer for the user. All other errors are faults of the app. */
@@ -189,7 +190,7 @@ export class CreationEngine {
     signal.throwIfAborted()
     if (job.state !== 'ready') throw new CreationRefused(job.error ?? 'The work stopped before the end.')
     const { review } = job.body
-    return { edit: this.lastEdit, no_better_shot: job.body.notes.some(n => n.code === 'no_better_shot'), length_s: Math.max(0, ...this.state().shots.map(s => s.t_start_us + s.length_us)) / 1e6, faults: review?.issues.map(i => i.code) ?? [] }
+    return { edit: this.lastEdit, no_shot: job.body.notes.find(n => n.code === 'no_better_shot' || n.code === 'no_long_shot') ?? null, length_s: Math.max(0, ...this.state().shots.map(s => s.t_start_us + s.length_us)) / 1e6, faults: review?.issues.map(i => i.code) ?? [] }
   }
 
   async pause(): Promise<CreationState> { return this.end('paused') }
@@ -661,7 +662,10 @@ export class CreationEngine {
     if (clip.locked) throw new CreationRefused('locked')
     const found = this.findSwap(timeline, index, moments, clips, body.refine!.kind === 'opening')
     if (!found) {
-      body.notes.push({ code: 'no_better_shot', value: 0 })
+      const length_us = clip.t_end_us - clip.t_start_us
+      const shorter = timeline.map(c => c === clip ? { ...c, t_end_us: c.t_start_us + Math.min(length_us, USUAL_SHOT_US) } : c)
+      const tooLong = this.findSwap(shorter, index, moments, clips, body.refine!.kind === 'opening') !== null
+      body.notes.push(tooLong ? { code: 'no_long_shot', value: seconds(length_us) } : { code: 'no_better_shot', value: 0 })
       job.state = 'ready'
       return
     }

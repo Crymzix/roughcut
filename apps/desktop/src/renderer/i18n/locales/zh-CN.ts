@@ -1062,6 +1062,7 @@ const zhCN: Resources = {
     repairs_other: "检查后应用做了 {{count}} 处修正。",
     note: {
       length_short: "素材无法满足准确时长，相差 {{value}} 秒。",
+      no_long_shot: "有更好的镜头，但都不足 {{value}} 秒。请先缩短这个片段，然后重试。",
       no_better_shot: "没有找到更好的镜头，因此没有改动。",
       kept_clips: "保留了你编辑过的 {{value}} 个片段。",
       skipped_files: "有 {{value}} 个文件无法使用。",

@@ -267,7 +267,7 @@ describe('the assistant', () => {
     editor.applyPlan(plan(shot(0, 2), shot(1, 2)), lookup)
     const [first, second] = clips()
     actor.dispatch('trim_layer', { layer: second!.id, edge: 'out', new_t_us: 3.5 * S, escape_link: false })
-    refine.mockReset().mockResolvedValue({ edit: { checkpoint_id: 'c1', changes: { added: 1, removed: 1, changed: 0 } }, no_better_shot: false, length_s: 3.5, faults: [] })
+    refine.mockReset().mockResolvedValue({ edit: { checkpoint_id: 'c1', changes: { added: 1, removed: 1, changed: 0 } }, no_shot: null, length_s: 3.5, faults: [] })
     const { provider, requests } = script({ calls: [call('refine_video', { change: 'opening' })] }, { calls: [call('refine_video', { change: 'replace', clip: shortId(second!.id) })] },
       { calls: [call('refine_video', { change: 'length' })] }, { calls: [call('refine_video', { change: 'captions_on' })] }, { text: 'Done.' })
     const a = open(provider)
@@ -276,7 +276,7 @@ describe('the assistant', () => {
     expect(results(requests[2]!)[0]!.content).toMatch(/protected/)
     expect(results(requests[3]!)[0]!.content).toMatch(/needs length_s/)
     expect(a.kinds().filter(k => k === 'edit')).toHaveLength(2)
-    refine.mockResolvedValue({ edit: null, no_better_shot: true, length_s: 3.5, faults: [] })
+    refine.mockResolvedValue({ edit: null, no_shot: { code: 'no_better_shot', value: 0 }, length_s: 3.5, faults: [] })
     const again = script({ calls: [call('refine_video', { change: 'replace', clip: shortId(first!.id) })] }, { text: 'No.' })
     const b = open(again.provider)
     await b.say('Another one')

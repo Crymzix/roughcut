@@ -1135,6 +1135,7 @@ const enUS = {
     repairs_other: "The app made {{count}} repairs after the check.",
     note: {
       length_short: "The length differs by {{value}} s, because the footage does not allow the exact length.",
+      no_long_shot: "Better shots exist, but none is {{value}} s long. Make this clip shorter, then try again.",
       no_better_shot: "The app found no better shot, so nothing changed.",
       kept_clips: "The app kept {{value}} clips that you edited.",
       skipped_files: "The app could not use {{value}} files.",

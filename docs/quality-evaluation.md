@@ -6,6 +6,7 @@ Two kinds of test exist. The normal suites check rules that the code enforces, w
 |---|---|---|
 | `roughcut-eval.spec.ts` | Gets the models through the window, imports and analyzes a folder, starts the app again, checks that no analysis repeats, and asks labelled questions | `ROUGHCUT_EVAL`: a folder with clips and `eval.json`. `ROUGHCUT_EVAL_PROFILE`: an empty folder that stays |
 | `roughcut-reel.spec.ts` | A real model gives story ideas, plans a reel, and improves it after a manual trim. The test exports the file | The same profile, and `ROUGHCUT_REEL`: the assistant settings as JSON |
+| `roughcut-real-footage.spec.ts` | Makes the automatic video from a folder and changes it. See [creation-evaluation.md](creation-evaluation.md) | `ROUGHCUT_EVAL` and `ROUGHCUT_SHOTS_DIR`. The profile is optional |
 
 `eval.json` holds the name of each clip with its subject, and the questions with the subjects that are correct. The tests write `analysis.json`, `search.json` and `reel.json` into the profile. No clip, model or result is in Git.
 

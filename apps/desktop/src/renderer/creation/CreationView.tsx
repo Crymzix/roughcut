@@ -176,7 +176,9 @@ function Results({ state }: { state: CreationState }) {
           {state.edited && !version && <Button disabled={busy} onClick={() => void act(() => run(creationSave()))}>{t("creation.save_version")}</Button>}
           <Button disabled={busy} onClick={() => setOpen(false)}>{t("creation.edit_timeline")}</Button>
         </div>
-        {state.notes.some((n) => n.code === "no_better_shot") && <p className="creation-notice" role="status">{t("creation.note.no_better_shot")}</p>}
+        {state.notes.filter((n) => n.code === "no_better_shot" || n.code === "no_long_shot").map((n) => (
+          <p key={n.code} className="creation-notice" role="status">{t(`creation.note.${n.code}`, { value: n.value })}</p>
+        ))}
         {version && <Notes version={version} />}
         {state.job && <Skipped files={state.job.skipped} />}
         {state.new_media > 0 && (

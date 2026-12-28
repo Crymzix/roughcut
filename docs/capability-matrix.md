@@ -10,7 +10,7 @@
 | Project save and reopen | Upstream | Verified | None |
 | Export 1080×1920 with audio, full decode check | Upstream | Verified | Presets with platform names |
 | Agent edits over MCP, locked-clip refusal | Upstream | Verified | None |
-| Checkpoint and restore | Upstream | Verified, for one project opening only | Persistent named versions |
+| Checkpoint and restore | Upstream | Verified, for one project opening only | None: versions of the automatic video stay |
 | Review of agent changes | Upstream | Inherited | Accept or reject for each scene |
 | Transitions, effects, keyframes, color, text, captions | Upstream | Inherited | None now |
 | Shot detection, audio analysis, pauses | Upstream | Shot detection verified through the library, the rest inherited | None now |
@@ -29,4 +29,8 @@
 | Story suggestions | This project | Verified with a local stand-in model only | Test with a real model |
 | Quality review | This project | Verified | Tune the limits on real videos |
 | Beat detection and cuts on the beat | This project | Verified with generated music, also in the exported file | Test with real songs |
-| Durable job queue | This project | Verified for analysis, with a forced stop | Use it for later AI jobs |
+| Automatic video from dropped files | This project | Verified, also with real openly licensed clips | Test with phone footage of the user |
+| Versions of a video, replacement of one shot | This project | Verified | None |
+| Captions from the footage library | This project | Verified with real speech in three languages | Exact word times |
+| Subject in the picture after a change of shape | This project | Verified, with one fault in 22 shots | Follow a subject that moves |
+| Durable job queue | This project | Verified for analysis, with a forced stop | None |

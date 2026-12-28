@@ -180,6 +180,19 @@ describe('changes by the user', () => {
     expect(state.versions.map(v => v.kind)).toEqual(['refined', 'yours', 'draft'])
   })
 
+  it('says that a clip is too long for each free shot', async () => {
+    const e = engine()
+    await make(e)
+    const [first] = editor.getClips()
+    const longer = structuredClone(actor.snapshot())
+    longer.media_pool[first!.media_id]!.metadata.duration_us = 9 * S
+    actor.replaceState(longer)
+    editor.recut('One long clip', { width: 1080, height: 1920, fade_out_us: 0, music: null, shots: [{ keep: null, media_id: first!.media_id, src_in_us: 0, length_us: 8 * S }] })
+    e.refine({ kind: 'replace', clip: editor.getClips()[0]!.id })
+    await e.settled()
+    expect(e.state().notes).toEqual([{ code: 'no_long_shot', value: 8 }])
+  })
+
   it('replaces one named shot and leaves all others', async () => {
     const e = engine()
     await make(e)
@@ -234,7 +247,7 @@ describe('changes by the user', () => {
     await expect(e.changeFor({ kind: 'opening' }, new AbortController().signal)).rejects.toThrow()
     await make(e)
     const done = await e.changeFor({ kind: 'length', length_s: 8 }, new AbortController().signal)
-    expect(done).toMatchObject({ length_s: 8, no_better_shot: false, edit: { changes: { added: expect.any(Number) as number } } })
+    expect(done).toMatchObject({ length_s: 8, no_shot: null, edit: { changes: { added: expect.any(Number) as number } } })
     const stop = new AbortController()
     const waits = e.changeFor({ kind: 'length', length_s: 12 }, stop.signal)
     stop.abort()

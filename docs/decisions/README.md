@@ -43,3 +43,11 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Send small copies in the request, not with the File API | The File API keeps a file for 48 hours. A small copy also has no metadata of the original. |
 | Use the normal export for the video check | It gives the exact picture and sound of the result. A second render path could show different faults. |
 | Need macOS 14 or later, not 13 as upstream | The library that runs the local models does not load on macOS 13. |
+| Choose the shots in code, not with a model | The first video must work without a model, a key or a cost. A small model also failed to exchange one shot. |
+| Give the creation engine its own `creation.db` | Jobs, versions and measurements stay out of the project format of upstream. |
+| Save each result as a full copy of the timeline | A restore is exact, and a version does not depend on the versions before it. |
+| Keep a clip of the user through each new cut, and let it move | Its content is the work of the user. Its place depends on the new length. |
+| Measure the rendered preview, not the plan | A black part or a wrong level can come from the render itself. |
+| Continue a job after a restart only when its project opens | The app must not change a project that the user did not open. |
+| Turn captions off at the start | The words come from a model and can be wrong, so the user asks for them. |
+| Copy files into the project, also for the automatic video | The upstream import works this way. A link to the original needs a change of upstream code. |

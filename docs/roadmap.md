@@ -6,9 +6,28 @@
 | 1 | Product identity and editor experience | Complete, with the limits in [implementation-status.md](implementation-status.md) |
 | 2 | Media intelligence: SQLite store, durable jobs, segment analysis, hybrid search | Complete, with speech, pictures and descriptions from local models. Open: collections, editable transcripts, search by place. See [media-analysis-pipeline.md](media-analysis-pipeline.md) |
 | 3 | AI editing foundation: typed plans, `EditorAdapter`, providers, built-in assistant | Core complete, with an experimental model on this computer. Open: a test with a large online model. See [ai-architecture.md](ai-architecture.md) |
-| 4 | Autonomous creation: story choice, reel and vlog generation, quality review | Built: story cards, plans with music, quality review. Open: real footage, preferences of the user |
-| 5 | Advanced editing: beat sync, reframe, color match, versions | Beat sync works. The rest is next |
+| 4 | Autonomous creation: story choice, reel and vlog generation, quality review | Built: the automatic video from dropped files, versions, repair, story cards, plans with music. See the table below |
+| 5 | Advanced editing: beat sync, reframe, color match, versions | Beat sync, reframe and versions work. The rest is in the table below |
 | 6 | Production readiness: signed package, recovery, performance | Planned |
+
+## Automatic video
+
+| Milestone | State |
+|---|---|
+| 1. First draft without a prompt | Complete |
+| 2. Choice of moments and story | Complete in code. Open: the judgment of a person on real footage |
+| 3. Review, repair, versions | Complete. The review measures faults and does not judge the art |
+| 4. Finish | Music start, sound level, lower music under speech, reframe, light correction and captions work. Open: stabilization, looks, speed, dissolves, titles, sound that starts before its picture |
+| 5. Personal style | The app learns the pace from favourites and exports, and can forget it. Open: reference videos, a learned length |
+| 6. Production | Recovery works. Open: import without a copy, more than 100 files, a signature |
+
+**Next steps, in this order:**
+
+1. Test with phone footage of the owner, and correct the weights in `sequence.ts` from what a person sees.
+2. Import without a copy. `importFile` in `creation/host.ts` is the place, and the upstream importer must accept a link.
+3. Sound that starts before or after its picture, then stabilization. The bundled `ffmpeg` has `deshake`, and `vidstab` is not in it.
+4. Titles only from text that the user gives.
+5. Measure 250 and 500 files.
 
 ## First end-to-end milestone
 

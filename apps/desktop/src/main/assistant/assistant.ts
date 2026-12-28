@@ -4,7 +4,7 @@ import {
   ASSISTANT_CHANGED_EVENT, ASSISTANT_DRAFT_EVENT, AssistantSendInput, AssistantSettingsInput, CreativePlan, EditCommand, PROVIDER_IDS, Story,
   type AssistantMode, type AssistantSend, type AssistantState, type ChatItem, type NoticeCode, type PicturePermission, type ProviderId, type ReviewIssue, type StoryView,
 } from '../../shared/assistant'
-import { LONGEST_VIDEO_S, SHAPES, SHORTEST_VIDEO_S, type RefineInput } from '../../shared/creation'
+import { LONGEST_VIDEO_S, SHAPES, SHORTEST_VIDEO_S, type CreationNote, type RefineInput } from '../../shared/creation'
 import { AI_PROFILES, type AiProfile } from '../../shared/ai'
 import type { FootageLibrary } from '../library/library'
 import { EditRefused, tidyPlan, shortId, type EditOutcome, type EditorAdapter, type Moment, type Music, type Sources } from './adapter'
@@ -37,7 +37,7 @@ export interface PictureSource {
   timeline(timesUs: readonly number[]): Promise<Still[]>
 }
 
-export interface VideoChange { edit: EditOutcome | null; no_better_shot: boolean; length_s: number; faults: string[] }
+export interface VideoChange { edit: EditOutcome | null; no_shot: CreationNote | null; length_s: number; faults: string[] }
 export interface AssistantDeps {
   /** The engine of the automatic video. It chooses the shots, checks the result and saves a version. */
   refine: (change: RefineInput, signal: AbortSignal) => Promise<VideoChange>
@@ -524,9 +524,10 @@ export class Assistant {
         const target = change.kind === 'opening' ? clips[0] : change.kind === 'replace' ? clips.find(c => c.id === shortId(change.clip)) : undefined
         if (target?.protected && !input.allow_protected) throw new EditRefused(`Clip ${target.id} is protected: the user made it or changed it. Leave it unchanged, or ask the user to allow changes to their clips.`)
         running.abort.signal.throwIfAborted()
-        const { edit, no_better_shot, length_s, faults } = await this.deps.refine(change, running.abort.signal)
+        const { edit, no_shot, length_s, faults } = await this.deps.refine(change, running.abort.signal)
         this.assertSameProject(running.project)
-        if (no_better_shot || !edit) return done({ status: no_better_shot ? 'The app found no better shot, so nothing changed.' : 'Nothing changed.' })
+        if (no_shot?.code === 'no_long_shot') return done({ status: `Nothing changed. Better shots exist, but no free one is ${no_shot.value} s long, as this clip is. Tell the user, and offer to make the clip shorter first.` })
+        if (no_shot || !edit) return done({ status: no_shot ? 'The app found no better shot, so nothing changed.' : 'Nothing changed.' })
         store.add(running.project, { kind: 'edit', title: CHANGE_TITLES[change.kind], checkpoint_id: edit.checkpoint_id, changes: edit.changes })
         return done({ status: 'The app changed the video, checked it and saved a version.', changes: edit.changes, length_s, faults, timeline: await this.timelineForModel() })
       }
