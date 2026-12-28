@@ -86,7 +86,7 @@ const NEVER_ROUTED: ReadonlySet<string> = new Set([
   'ai_overview', 'ai_set_profile',
   'video_watch_allow', 'video_watch_model', 'video_watch_start', 'video_watch_state', 'video_watch_stop',
   'creation_add', 'creation_cancel', 'creation_duplicate', 'creation_exported', 'creation_favourite', 'creation_forget_taste', 'creation_pause', 'creation_preview', 'creation_refine', 'creation_rename',
-  'creation_restore', 'creation_resume', 'creation_save', 'creation_start', 'creation_state',
+  'creation_restore', 'creation_resume', 'creation_save', 'creation_screen', 'creation_start', 'creation_state', 'creation_watch',
   'library_analyze', 'library_cancel', 'library_search', 'library_status',
   'calibration_devices', 'calibration_input', 'calibration_publish',
   'companion_attach', 'companion_detach', 'companion_mirror_chunk', 'companion_mirror_config',

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, promises as fs } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { EditorAdapter } from '../assistant/adapter'
 import { renderHidden } from '../assistant/host'
@@ -7,12 +7,14 @@ import { withSmallCopy } from '../library/small-copy'
 import type { FootageLibrary } from '../library/library'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { capturedAt } from './capture'
-import { CreationEngine } from './engine'
+import type { VideoWatcher } from '../video/watcher'
+import type { Think } from './director'
+import { CreationEngine, ENGINE_PARTS } from './engine'
 import { measurePreview } from './review'
 import { measureVideo } from './signals'
 import { CreationStore } from './store'
 
-export function openCreation({ dir, previews, documents, host, library, editor, send }: {
+export function openCreation({ dir, previews, documents, host, library, editor, send, think, videos, evaluate }: {
   dir: string
   previews: string
   documents: () => string
@@ -20,12 +22,21 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   library: () => FootageLibrary | null
   editor: EditorAdapter
   send: (event: string, payload: unknown) => void
+  think: () => Think | null
+  videos: () => Pick<VideoWatcher, 'mayWatch' | 'mostForVideo' | 'watchVideo'> | null
+  /** Only a test build gives it. */
+  evaluate?: { log: string; without: string[] } | null
 }): CreationEngine {
   mkdirSync(dir, { recursive: true })
   mkdirSync(previews, { recursive: true })
   const locked = () => host.exportJobs!.isActive() || !!host.projectOperationPending?.()
   return new CreationEngine({
-    store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked,
+    store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked, think,
+    watch: () => {
+      const v = videos()
+      return v?.mayWatch() ? { most_usd: us => v.mostForVideo(us), look: (us, mark, known, signal) => v.watchVideo(us, mark, known, signal) } : null
+    },
+    ...(evaluate ? { without: new Set(ENGINE_PARTS.filter(p => evaluate.without.includes(p))), record: (entry: Record<string, unknown>) => { appendFileSync(evaluate.log, `${JSON.stringify(entry)}\n`) } } : {}),
     project: () => host.openedProject() ? host.actor.snapshot() : null,
     dir: () => host.openedProject()?.dir ?? null,
     parentFolder: () => host.projectStatus().default_parent_folder ?? documents(),

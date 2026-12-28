@@ -8,11 +8,11 @@ import { AppIcon } from "@/components/AppIcon";
 import { Button } from "@/components/ui/button";
 import { AppInput } from "../components/AppInput";
 import { WindowControls } from "../components/WindowControls";
-import { CREATION_STAGES, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput } from "../../shared/creation";
+import { CREATION_STAGES, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type StudyView } from "../../shared/creation";
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
-  creationAdd, creationCancel, creationDuplicate, creationExported, creationFavourite, creationForgetTaste, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave,
+  creationAdd, creationCancel, creationDuplicate, creationExported, creationFavourite, creationForgetTaste, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave, creationScreen, creationWatch,
 } from "../ipc";
 import { creationShown, errorText, followCreation, useCreationStore } from "./creationStore";
 
@@ -26,7 +26,7 @@ export function CreationButton() {
   return (
     <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
       <AppIcon icon={SparklesIcon} size="body" aria-hidden />
-      {state.job?.state === "running" ? t(`creation.stage.${state.job.stage}`) : t("creation.open")}
+      {state.job?.state === "running" && !state.job.background ? t(`creation.stage.${state.job.stage}`) : t("creation.open")}
     </Button>
   );
 }
@@ -40,8 +40,11 @@ export function CreationView() {
   useEffect(() => {
     if (shown) root.current?.focus();
   }, [shown]);
+  useEffect(() => {
+    void creationScreen(shown);
+  }, [shown]);
   if (!shown || !state) return null;
-  const job = state.job && ["running", "paused", "failed"].includes(state.job.state) ? state.job : null;
+  const job = state.job && !state.job.background && ["running", "paused", "failed"].includes(state.job.state) ? state.job : null;
   return (
     <div ref={root} className="creation-view" role="dialog" aria-modal="true" aria-label={t("creation.open")} tabIndex={-1}>
       <header className="creation-titlebar" data-drag-region>
@@ -127,6 +130,7 @@ function Results({ state }: { state: CreationState }) {
   const exportVideo = () =>
     act(async () => {
       if (looked && looked !== current && !(await run(creationRestore(looked)))) return;
+      if (state.job?.background && state.job.state === "running" && !(await run(creationCancel()))) return;
       if (!state.dir) return;
       try {
         await invoke("export_job_start", { preset_id: "builtin:match", output_path: await join(state.dir, "output", `${state.name ?? "video"}.mp4`), on_conflict: "rename" });
@@ -179,7 +183,9 @@ function Results({ state }: { state: CreationState }) {
         {state.notes.filter((n) => n.code === "no_better_shot" || n.code === "no_long_shot").map((n) => (
           <p key={n.code} className="creation-notice" role="status">{t(`creation.note.${n.code}`, { value: n.value })}</p>
         ))}
+        {state.study && <Study study={state.study} first={versions.length === 1} looked={looked} current={current} onLook={setLooked} />}
         {version && <Notes version={version} />}
+        {version && <Watched version={version} usd={isCurrent ? state.watch_usd : null} busy={busy || state.watching} watching={state.watching} onWatch={() => void act(() => run(creationWatch(version.id)))} />}
         {state.job && <Skipped files={state.job.skipped} />}
         {state.new_media > 0 && (
           <div className="creation-notice">
@@ -209,6 +215,16 @@ function Results({ state }: { state: CreationState }) {
                 <Button key={shape} size="sm" disabled={busy || (version !== null && shapeOf(version) === shape)} onClick={() => void refine({ kind: "shape", shape })}>{shape}</Button>
               ))}
             </div>
+            {state.directions.length > 1 && (
+              <>
+                <h3 id="creation-telling">{t("creation.telling")}</h3>
+                <div className="creation-chips" role="group" aria-labelledby="creation-telling">
+                  {state.directions.map((direction) => (
+                    <Button key={direction} size="sm" disabled={busy || version?.direction === direction} title={t(`creation.direction_hint.${direction}`)} onClick={() => void refine({ kind: "direction", direction })}>{t(`creation.direction.${direction}`)}</Button>
+                  ))}
+                </div>
+              </>
+            )}
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>{t("creation.add_files")}</Button>
           </section>
         )}
@@ -236,6 +252,57 @@ function Results({ state }: { state: CreationState }) {
         </section>
       </aside>
     </main>
+  );
+}
+
+function Study({ study, first, looked, current, onLook }: { study: StudyView; first: boolean; looked: string | null; current: string | null; onLook: (id: string) => void }) {
+  const { t } = useTranslation();
+  const { run } = useCreationStore();
+  if (study.state === "running") {
+    return (
+      <div className="creation-notice" role="status">
+        <span>
+          {first && <strong>{t("creation.study.first_ready")} </strong>}
+          {t(`creation.study.${study.step ?? "looking"}`)}
+          {study.progress && study.progress.total > 0 && <progress aria-label={t("creation.study.looking")} max={study.progress.total} value={study.progress.done} />}
+        </span>
+        <Button size="sm" variant="ghost" onClick={() => void run(creationCancel())}>{t("creation.study.stop")}</Button>
+      </div>
+    );
+  }
+  if (study.state === "ready" && study.version && study.version !== current) {
+    const id = study.version;
+    return (
+      <div className="creation-notice" role="status">
+        <span>{t("creation.study.ready")}</span>
+        {looked !== id && <Button size="sm" onClick={() => onLook(id)}>{t("creation.study.look")}</Button>}
+      </div>
+    );
+  }
+  return study.state === "nothing_better" || study.state === "failed" ? <p className="creation-note">{t(`creation.study.${study.state}`)}</p> : null;
+}
+
+function Watched({ version, usd, busy, watching, onWatch }: { version: CreationVersion; usd: number | null; busy: boolean; watching: boolean; onWatch: () => void }) {
+  const { t } = useTranslation();
+  const { watched } = version;
+  if (!watched && usd === null) return null;
+  return (
+    <details className="creation-shots">
+      <summary>{t("creation.watched.title")}</summary>
+      {watched ? (
+        <ul>
+          {watched.sections.flatMap((s) => [
+            <li key={`s${s.start_us}`}><p>{formatMediaDuration(s.start_us)}: {s.summary} {s.opening} {s.pace} {s.sound}</p></li>,
+            ...s.faults.map((f, n) => <li key={`f${s.start_us}-${n}`}><p>{formatMediaDuration(f.at_us)}: {f.fault} {f.advice}</p></li>),
+          ])}
+        </ul>
+      ) : (
+        <>
+          <p className="creation-note">{t("creation.watched.what", { usd: (usd ?? 0).toFixed(2) })}</p>
+          <Button size="sm" disabled={busy} onClick={onWatch}>{t(watching ? "creation.watched.busy" : "creation.watched.start")}</Button>
+        </>
+      )}
+    </details>
   );
 }
 
@@ -282,9 +349,12 @@ function Notes({ version }: { version: CreationVersion }) {
         <li key={n.code}>{t(`creation.note.${n.code}`, { value: Math.abs(n.value), count: Math.abs(n.value) })}</li>
       ))}
       {version.story && version.story.parts > 1 && <li>{t("creation.story", { count: version.story.parts, shown: version.story.parts - version.story.missing })}</li>}
-      {review && (review.issues.length === 0 ? <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
+      {review && (review.issues.length === 0 ? !review.editorial?.length && <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
         <li key={`${i.code}${i.at_us}${n}`}>{formatMediaDuration(i.at_us)}: {t(`assistant.review_${i.code}`, { value: i.value })}</li>
       )))}
+      {review?.editorial?.slice(0, 5).map((f, n) => (
+        <li key={`${f.code}${f.start_us}${n}`}>{formatMediaDuration(f.start_us)}: {t(`creation.finding.${f.code}`, { value: f.value, count: f.value })}</li>
+      ))}
       {review && review.repairs > 0 && <li>{t("creation.repairs", { count: review.repairs })}</li>}
     </ul>
   );

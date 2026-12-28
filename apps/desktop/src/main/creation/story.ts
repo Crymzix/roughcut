@@ -12,21 +12,23 @@ export interface Section {
   tempo: number
   /** How much each score counts here, on top of the general weights. */
   wants: Partial<Record<keyof MomentScores, number>>
+  /** The movement that fits here, 0 to 1. */
+  energy: number
 }
 export type Need = 'required' | 'preferred' | 'optional' | 'unavailable'
 export interface Coverage { event: number; need: Need }
 export interface StoryBlueprint { type: ProjectType; sections: Section[]; coverage: Coverage[]; chronological: boolean }
 
-const OPENING: Section = { role: 'opening', share: 0, tempo: 0.85, wants: { hook: 1 } }
-const CLOSING: Section = { role: 'closing', share: 0, tempo: 1.35, wants: { closing: 0.8 } }
+export const openingOf = (tempo: number, wants: Section['wants'], energy: number): Section => ({ role: 'opening', share: 0, tempo, wants, energy })
+export const closingOf = (tempo: number, wants: Section['wants'], energy: number): Section => ({ role: 'closing', share: 0, tempo, wants, energy })
 const body = (setting: number, build: number, highlight: number, fast = 0.8): Section[] => [
-  OPENING,
-  { role: 'setting', share: setting, tempo: 1.15, wants: { composition: 0.5 } },
-  { role: 'build', share: build, tempo: 1, wants: {} },
-  { role: 'highlight', share: highlight, tempo: fast, wants: { motion: 0.4, hook: 0.3 } },
-  CLOSING,
+  openingOf(0.85, { hook: 1 }, 0.6),
+  { role: 'setting', share: setting, tempo: 1.15, wants: { composition: 0.5 }, energy: 0.3 },
+  { role: 'build', share: build, tempo: 1, wants: {}, energy: 0.5 },
+  { role: 'highlight', share: highlight, tempo: fast, wants: { motion: 0.4, hook: 0.3 }, energy: 0.8 },
+  closingOf(1.35, { closing: 0.8 }, 0.2),
 ]
-const SECTIONS: Record<ProjectType, Section[]> = {
+export const SECTIONS: Record<ProjectType, Section[]> = {
   travel: body(0.25, 0.45, 0.3), family: body(0.15, 0.6, 0.25, 0.95), everyday: body(0.2, 0.55, 0.25, 0.95), sports: body(0.1, 0.4, 0.5, 0.75),
   adventure: body(0.2, 0.4, 0.4, 0.75), vlog: body(0.1, 0.8, 0.1, 1), food: body(0.2, 0.5, 0.3, 0.9), product: body(0.25, 0.55, 0.2, 1),
   event: body(0.2, 0.4, 0.4), scenic: body(0.3, 0.5, 0.2, 1.05), mixed: body(0.2, 0.5, 0.3, 0.9),

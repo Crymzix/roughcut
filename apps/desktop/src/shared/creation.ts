@@ -15,6 +15,10 @@ export type ProjectType = (typeof PROJECT_TYPES)[number]
 export const SHAPES = ['9:16', '16:9', '1:1'] as const
 export type Shape = (typeof SHAPES)[number]
 
+/** The ways to tell the same footage. `journey` is the usual one for the type of the project. */
+export const DIRECTIONS = ['journey', 'rise', 'people', 'scenery', 'contrast', 'chapters'] as const
+export type DirectionId = (typeof DIRECTIONS)[number]
+
 export const SHORTEST_VIDEO_S = 3
 export const LONGEST_VIDEO_S = 180
 
@@ -27,15 +31,17 @@ export const CreationOptions = z.strictObject({
   people: z.boolean().default(false),
   music: z.boolean().default(true),
   captions: z.boolean().default(false),
+  direction: z.enum(DIRECTIONS).optional(),
   seed: z.number().int().min(0).max(1_000_000).default(0),
 })
 export type CreationOptions = z.infer<typeof CreationOptions>
 
-export const REFINEMENTS = ['shorter', 'longer', 'faster', 'calmer', 'people', 'variation', 'opening'] as const
+export const REFINEMENTS = ['opening', 'ending', 'shorter', 'longer', 'faster', 'calmer', 'people', 'variation'] as const
 export const RefineInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(REFINEMENTS) }),
   z.strictObject({ kind: z.literal('length'), length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S) }),
   z.strictObject({ kind: z.literal('shape'), shape: z.enum(SHAPES) }),
+  z.strictObject({ kind: z.literal('direction'), direction: z.enum(DIRECTIONS) }),
   z.strictObject({ kind: z.literal('music'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('captions'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('replace'), clip: z.string().min(1).max(64) }),
@@ -48,6 +54,23 @@ export const VersionNameInput = z.string().trim().min(1).max(80)
 export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short'
 export interface CreationNote { code: NoteCode; value: number }
 
+export type EditorialSeverity = 'critical' | 'high' | 'medium' | 'low'
+export const EDITORIAL_CODES = ['missing_event', 'cut_action', 'cut_speech', 'lost_subject', 'jump_cut', 'opposing_pans', 'same_scene', 'weak_opening', 'weak_ending'] as const
+export interface EditorialFinding {
+  code: (typeof EDITORIAL_CODES)[number]
+  severity: EditorialSeverity
+  start_us: number
+  end_us: number
+  layer_ids: string[]
+  value: number
+}
+/** What a model said after it watched the finished video. The user asks for it. */
+export interface WatchedReport {
+  reviewer: string
+  at: string
+  sections: Array<{ mark: string; start_us: number; end_us: number; summary: string; opening: string; pace: string; sound: string; faults: Array<{ at_us: number; fault: string; advice: string }> }>
+}
+
 /** What the app measured in the finished video. `lufs` is null for a video without sound. */
 export interface CreationReview {
   score: number
@@ -55,13 +78,16 @@ export interface CreationReview {
   lufs: number | null
   peak_db: number | null
   repairs: number
+  /** Facts about the story and the cuts. Absent in the versions of an older app. */
+  editorial?: EditorialFinding[]
 }
 
 export interface CreationVersion {
   id: string
   name: string | null
   number: number
-  kind: 'draft' | 'refined' | 'yours'
+  /** `enhanced` is a version that the app made after it looked deeper into the footage. */
+  kind: 'draft' | 'refined' | 'enhanced' | 'yours'
   made_at: string
   favourite: boolean
   length_us: number
@@ -72,8 +98,10 @@ export interface CreationVersion {
   story: { parts: number; missing: number } | null
   preview: string | null
   review: CreationReview | null
+  watched: WatchedReport | null
   notes: CreationNote[]
   type: ProjectType | null
+  direction: DirectionId | null
 }
 
 export interface CreationShot {
@@ -95,6 +123,18 @@ export interface CreationJobView {
   error: string | null
   skipped: Array<{ file: string; reason: string }>
   dir: string | null
+  /** The app improves the video by itself. The user can go on with the version that is there. */
+  background: boolean
+}
+
+export type StudyStep = 'looking' | 'story' | 'improving' | 'reviewing'
+/** The second look at the footage, after the first video is ready. */
+export interface StudyView {
+  state: 'running' | 'ready' | 'nothing_better' | 'failed' | 'cancelled'
+  step: StudyStep | null
+  progress: { done: number; total: number } | null
+  /** The version that the app recommends now. */
+  version: string | null
 }
 
 export interface CreationState {
@@ -103,6 +143,13 @@ export interface CreationState {
   dir: string | null
   job: CreationJobView | null
   versions: CreationVersion[]
+  study: StudyView | null
+  /** The ways to tell this footage that differ from each other. */
+  directions: DirectionId[]
+  /** The most that a look of the video service at this version costs, or null when the user does not allow it. */
+  watch_usd: number | null
+  /** The video service looks at the video now. */
+  watching: boolean
   /** The version that the timeline shows, or null after a manual edit. */
   current: string | null
   /** The user changed the timeline after the last version. */

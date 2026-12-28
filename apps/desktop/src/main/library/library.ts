@@ -65,10 +65,12 @@ export class FootageLibrary {
       .finally(() => { this.loop = null })
   }
 
-  analyze(only?: readonly Layer[]): LibraryStatus {
-    const hashes = [...this.items().keys()]
+  /** `first` names files by content. The app looks at them in that order, and at no other file. */
+  analyze(only?: readonly Layer[], first?: readonly string[]): LibraryStatus {
+    const items = this.items()
+    const hashes = [...items.keys()]
     this.deps.store.enqueue(hashes)
-    this.deps.store.wantLayers(this.missing(hashes).filter(m => !only || only.includes(m.layer)))
+    this.deps.store.wantLayers(this.missing(first ? first.filter(h => items.has(h)) : hashes).filter(m => !only || only.includes(m.layer)))
     this.resume()
     this.changed()
     return this.status()
@@ -159,6 +161,22 @@ export class FootageLibrary {
     const rows = this.deps.store.layers([hash], false)
     const body = (layer: Layer) => rows.find(r => r.layer === layer)?.body
     return { speech: (body('speech') as Speech | undefined)?.phrases ?? [], moments: (body('description') as DescriptionBody | undefined)?.moments ?? [] }
+  }
+
+  /** The picture vectors of one file, from the local picture model. */
+  viewsOf(hash: string): Array<{ at_us: number; vector: Float32Array }> {
+    const row = this.deps.store.layers([hash]).find(r => r.layer === 'pictures')
+    const { at = [] } = (row?.body ?? {}) as { at?: number[] }
+    const width = row?.vectors && at.length ? row.vectors.length / at.length : 0
+    return Number.isInteger(width) && width > 0 ? at.map((at_us, i) => ({ at_us, vector: row!.vectors!.slice(i * width, (i + 1) * width) })) : []
+  }
+
+  /** What the video service said about the parts of one file. */
+  watchedOf(hash: string): PartNote[] { return this.deps.store.notes([hash]) }
+
+  /** How many of these files a local model could still look at. */
+  unseen(layers: readonly Layer[], hashes: readonly string[]): number {
+    return new Set(this.missing(hashes).filter(m => layers.includes(m.layer)).map(m => m.hash)).size
   }
 
   async focus(mediaId: string, timesUs: readonly number[]): Promise<Array<Point | null>> {

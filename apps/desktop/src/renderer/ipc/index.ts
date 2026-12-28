@@ -875,6 +875,8 @@ export const creationDuplicate = (id: string): Promise<CreationState> => invoke<
 export const creationSave = (): Promise<CreationState> => invoke<CreationState>("creation_save");
 export const creationRename = (id: string, name: string): Promise<CreationState> => invoke<CreationState>("creation_rename", { id, name });
 export const creationFavourite = (id: string, on: boolean): Promise<CreationState> => invoke<CreationState>("creation_favourite", { id, on });
+export const creationScreen = (open: boolean): Promise<void> => invoke<void>("creation_screen", { open });
+export const creationWatch = (id: string): Promise<CreationState> => invoke<CreationState>("creation_watch", { id });
 export const creationForgetTaste = (): Promise<CreationState> => invoke<CreationState>("creation_forget_taste");
 export const creationExported = (): Promise<void> => invoke<void>("creation_exported");
 

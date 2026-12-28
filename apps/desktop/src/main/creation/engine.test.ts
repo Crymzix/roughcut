@@ -40,7 +40,7 @@ function put(file: string): string {
   return id
 }
 const library = () => ({
-  analyze: vi.fn(), resume: vi.fn(), progress: () => ({ done: 1, total: 1 }), failures: () => new Map(), notesOf: () => ({ speech, moments: [] }), focus: async () => [],
+  analyze: vi.fn(), resume: vi.fn(), cancel: vi.fn(), viewsOf: () => [], watchedOf: () => [], unseen: () => 0, progress: () => ({ done: 1, total: 1 }), failures: () => new Map(), notesOf: () => ({ speech, moments: [] }), focus: async () => [],
   music: () => Object.values(actor.snapshot().media_pool).filter(m => m.kind === 'Audio'), beats: async () => ({ beats_us: Array.from({ length: 120 }, (_, i) => i * S / 2) }),
   segments: (id: string) => {
     const n = parseInt(id.slice(0, 8), 16)
@@ -165,11 +165,11 @@ describe('changes by the user', () => {
     const [first] = editor.getClips()
     const used = new Set(editor.getClips().map(c => c.media_id))
     const weak = [8, 7, 6, 5].map(n => idOf(n + 1)).find(id => !used.has(id))!
-    editor.swap('A weak start', first!.id, { keep: null, media_id: weak, src_in_us: 0, length_us: first!.t_end_us })
+    editor.swap('A weak start', [{ clip: first!.id, shots: [{ keep: null, media_id: weak, src_in_us: 0, length_us: first!.t_end_us }] }])
     const fourth = editor.getClips()[3]!
     call('trim_layer', { layer_id: fourth.id, edge: 'out', t_edge_us: fourth.t_end_us - 200_000 })
     const before = { layers: layers(), spans: spans(), opening: editor.getClips()[0]! }
-    e.refine({ kind: 'opening' })
+    await e.refine({ kind: 'opening' })
     await e.settled()
     const now = editor.getClips()[0]!
     expect(now.media_id).not.toBe(before.opening.media_id)
@@ -188,7 +188,7 @@ describe('changes by the user', () => {
     longer.media_pool[first!.media_id]!.metadata.duration_us = 9 * S
     actor.replaceState(longer)
     editor.recut('One long clip', { width: 1080, height: 1920, fade_out_us: 0, music: null, shots: [{ keep: null, media_id: first!.media_id, src_in_us: 0, length_us: 8 * S }] })
-    e.refine({ kind: 'replace', clip: editor.getClips()[0]!.id })
+    await e.refine({ kind: 'replace', clip: editor.getClips()[0]!.id })
     await e.settled()
     expect(e.state().notes).toEqual([{ code: 'no_long_shot', value: 8 }])
   })
@@ -198,7 +198,7 @@ describe('changes by the user', () => {
     await make(e)
     const before = editor.getClips()
     expect(e.state().shots.map(s => s.id)).toEqual(before.map(c => c.id))
-    e.refine({ kind: 'replace', clip: before[2]!.id })
+    await e.refine({ kind: 'replace', clip: before[2]!.id })
     await e.settled()
     const now = editor.getClips()
     expect(now[2]!.id).not.toBe(before[2]!.id)
@@ -212,20 +212,20 @@ describe('changes by the user', () => {
     await make(e)
     const before = spans()
     const captions = () => rootTracks().filter(t => t.role === 'Caption').flatMap(t => t.layers)
-    e.refine({ kind: 'captions', on: true })
+    await e.refine({ kind: 'captions', on: true })
     await e.settled()
     expect(e.state().job).toMatchObject({ state: 'ready', error: null })
     expect(spans()).toEqual(before)
     expect(captions().length).toBeGreaterThan(0)
     const [first] = editor.getClips()
-    e.refine({ kind: 'replace', clip: first!.id })
+    await e.refine({ kind: 'replace', clip: first!.id })
     await e.settled()
     for (const c of captions()) expect(editor.getClips().filter(k => k.t_start_us <= c.t_start_us && k.t_end_us >= c.t_end_us), 'a caption stays inside one shot').toHaveLength(1)
     expect(captions().filter(c => c.t_start_us < first!.t_end_us).length).toBeGreaterThan(0)
-    e.refine({ kind: 'length', length_s: 15 })
+    await e.refine({ kind: 'length', length_s: 15 })
     await e.settled()
     expect(Math.max(...captions().map(c => c.t_end_us)), 'the captions follow the new cut').toBeGreaterThan(12 * S)
-    e.refine({ kind: 'captions', on: false })
+    await e.refine({ kind: 'captions', on: false })
     await e.settled()
     expect(captions()).toEqual([])
   })
@@ -259,7 +259,7 @@ describe('changes by the user', () => {
     const e = engine()
     await make(e, files.slice(0, 1))
     const before = layers()
-    e.refine({ kind: 'opening' })
+    await e.refine({ kind: 'opening' })
     await e.settled()
     expect(layers()).toEqual(before)
     expect(e.state().job!.state).toBe('ready')
@@ -272,7 +272,7 @@ describe('changes by the user', () => {
     const clip = editor.getClips()[1]!
     call('trim_layer', { layer_id: clip.id, edge: 'out', t_edge_us: clip.t_end_us - 300_000 })
     const mine = editor.getClips()[1]!
-    e.refine({ kind: 'length', length_s: 20 })
+    await e.refine({ kind: 'length', length_s: 20 })
     await e.settled()
     const kept = editor.getClips().find(c => c.id === clip.id)!
     expect([kept.src_in_us, kept.t_end_us - kept.t_start_us]).toEqual([mine.src_in_us, mine.t_end_us - mine.t_start_us])
@@ -290,7 +290,7 @@ describe('changes by the user', () => {
     clip = 'not yet'
     await make(e, [...files, path.join(dir, 'song-9.m4a')])
     clip = ''
-    e.refine({ kind: 'faster' })
+    await e.refine({ kind: 'faster' })
     await e.settled()
     expect(e.state().job).toMatchObject({ state: 'ready', error: null })
     expect(editor.getClips().map(c => c.id)).toContain(clip)
@@ -301,14 +301,14 @@ describe('changes by the user', () => {
     await make(e)
     const track = Object.values(actor.snapshot().compositions).flatMap(c => c.tracks).find(t => t.layers.some(l => l.params.kind === 'VideoClip'))!
     call('set_track_flags', { track_id: track.id, locked: true })
-    expect(() => e.refine({ kind: 'shorter' })).toThrow('locked')
+    await expect(e.refine({ kind: 'shorter' })).rejects.toThrow('locked')
   })
 
   it('restores, compares, names and keeps versions after a restart', async () => {
     const e = engine()
     await make(e)
     const first = { layers: layers(), id: e.state().current! }
-    e.refine({ kind: 'length', length_s: 5 })
+    await e.refine({ kind: 'length', length_s: 5 })
     await e.settled()
     expect(editor.getClips().at(-1)!.t_end_us).toBe(5 * S)
     e.rename(first.id, 'The long one')
@@ -347,7 +347,7 @@ describe('the places that the user chose', () => {
     expect(editor.getClips().map(c => c.placed)).toEqual(editor.getClips().map((_, i) => i === 2))
     const was = at(third.id)
     for (const change of [{ kind: 'faster' }, { kind: 'length', length_s: 20 }]) {
-      e.refine(change)
+      await e.refine(change)
       await e.settled()
       expect(e.state().job).toMatchObject({ state: 'ready', error: null })
       expect(at(third.id)).toEqual(was)
@@ -370,7 +370,7 @@ describe('the places that the user chose', () => {
   it('protects a moved clip also when an old timeline shares no clips with this one', async () => {
     const e = engine()
     await make(e)
-    e.refine({ kind: 'length', length_s: 20 })
+    await e.refine({ kind: 'length', length_s: 20 })
     await e.settled()
     const last = editor.getClips().at(-1)!
     move(last.id, last.t_start_us + 2 * S)
@@ -383,7 +383,7 @@ describe('the places that the user chose', () => {
     const last = editor.getClips().at(-1)!
     move(last.id, last.t_start_us + S)
     const was = at(last.id)
-    e.refine({ kind: 'replace', clip: editor.getClips()[0]!.id })
+    await e.refine({ kind: 'replace', clip: editor.getClips()[0]!.id })
     await e.settled()
     const yours = e.state().versions.find(v => v.kind === 'yours')!
     e.close()
@@ -391,7 +391,7 @@ describe('the places that the user chose', () => {
     const next = engine()
     await next.restore(yours.id)
     expect(editor.getClips().at(-1)).toMatchObject({ id: last.id, placed: true })
-    next.refine({ kind: 'calmer' })
+    await next.refine({ kind: 'calmer' })
     await next.settled()
     expect(at(last.id)).toEqual(was)
     apart()
@@ -404,7 +404,7 @@ describe('the places that the user chose', () => {
     const sound = actor.snapshot().compositions[actor.snapshot().root_id]!.links.find(l => l.members.includes(clip.id))!.members.find(m => m !== clip.id)!
     call('update_layer_params', { layer_id: sound, patch: { kind: 'Audio', gain_db: -9 } })
     expect(editor.getClips()[1]).toMatchObject({ mine: false, placed: false })
-    e.refine({ kind: 'length', length_s: 20 })
+    await e.refine({ kind: 'length', length_s: 20 })
     await e.settled()
     const layer = layers().find(l => l.id === sound)!
     expect(layer.params).toMatchObject({ gain_db: { mode: 'Static', value: -9 } })
@@ -418,7 +418,7 @@ describe('the places that the user chose', () => {
     const music = () => layers().filter(l => l.params.kind === 'Audio' && l.params.role === 'music')
     move(music()[0]!.id, S)
     const [was] = music()
-    e.refine({ kind: 'length', length_s: 20 })
+    await e.refine({ kind: 'length', length_s: 20 })
     await e.settled()
     expect(music()).toEqual([was])
   })
@@ -442,10 +442,10 @@ describe('the story after a repair', () => {
     const draft = e.state().versions[0]!.id
     const second = editor.getClips().filter(c => day(c.media_id) === 2)
     call('delete_layers', { layer_ids: second.map(c => c.id) })
-    e.save('Only the first day')
+    await e.save('Only the first day')
     expect(e.state().versions[0]!.story).toEqual({ parts: 2, missing: 1 })
     await e.restore(draft)
-    e.save()
+    await e.save()
     expect(e.state().versions.find(v => v.id === e.state().current)!.story).toEqual({ parts: 2, missing: 0 })
   })
 })
@@ -472,5 +472,115 @@ describe('the check of the finished video', () => {
     expect(renders).toBeLessThanOrEqual(4)
     expect(state.job!.state).toBe('ready')
     expect(state.versions[0]!.review!.issues.map(i => i.code)).toContain('black')
+  })
+})
+
+describe('the second look at the footage', () => {
+  /** The models say that the files with the worst pictures show the best moments. */
+  const deep = () => {
+    let looked = false
+    const base = library()
+    return {
+      looked: () => looked,
+      library: () => ({
+        ...base, unseen: () => looked ? 0 : 9, analyze: (only?: readonly string[]) => { if (only?.includes('description')) looked = true },
+        notesOf: (h: string) => ({ speech: [], moments: looked ? [{ start_us: 0, end_us: 6 * S, shows: { text: 'a parade', activities: [], objects: [], setting: 'a street', mood: [], shot: 'wide', opening: parseInt(h, 16) > 5 ? 10 : 0, ending: parseInt(h, 16) > 5 ? 10 : 0 } }] : [] }),
+      }) as unknown as FootageLibrary,
+    }
+  }
+  const better = () => {
+    let renders = 0
+    return { check: async () => ({ ...facts, length_us: Math.max(...editor.getClips().map(c => c.t_end_us)) }), render: async (file: string) => { renders++; writeFileSync(file, 'video') }, renders: () => renders }
+  }
+
+  it('gives the first video before a model looks, and offers a better version next to it', async () => {
+    const look = deep()
+    let early = false
+    const e = engine({ library: look.library, ...better(), send: () => { if (look.looked() && e.state().versions.length === 0) early = true } })
+    await e.setScreen(true)
+    await e.start(files)
+    await e.settled()
+    expect(early, 'the first video does not wait').toBe(false)
+    const first = e.state().current
+    const before = spans()
+    await e.studied()
+    const state = e.state()
+    expect(state.study).toMatchObject({ state: 'ready' })
+    expect(state.versions[0]).toMatchObject({ id: state.study!.version, kind: 'enhanced' })
+    expect(state.versions[0]!.preview).not.toBeNull()
+    expect(state.current, 'the video of the user stays').toBe(first)
+    expect(spans()).toEqual(before)
+    await e.restore(state.study!.version!)
+    expect(e.state().current).toBe(state.study!.version)
+  })
+
+  it('makes a second version without a change of the timeline that the user edits', async () => {
+    const e = engine({ library: deep().library })
+    await e.start(files)
+    await e.settled()
+    const clip = editor.getClips()[2]!
+    call('trim_layer', { layer_id: clip.id, edge: 'out', t_edge_us: clip.t_end_us - 200_000 })
+    const mine = JSON.stringify(layers())
+    await e.studied()
+    expect(JSON.stringify(layers())).toBe(mine)
+    const { study, versions } = e.state()
+    expect(study!.state).toBe('ready')
+    expect(versions.find(v => v.id === study!.version)!.kind).toBe('enhanced')
+    await e.restore(study!.version!)
+    expect(editor.getClips().filter(c => !c.mine).map(c => c.id), 'the app knows its own clips, and keeps the clip of the user').toEqual([clip.id])
+  })
+
+  it('gives the timeline back when the user opens the editor or asks for a change', async () => {
+    let hold = false
+    const e = engine({ library: deep().library, render: (file, _h, signal) => hold
+      ? new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped'))))
+      : (writeFileSync(file, 'video'), hold = true, Promise.resolve()) })
+    await e.setScreen(true)
+    await e.start(files)
+    await e.settled()
+    const before = spans()
+    const first = e.state().current
+    await vi.waitFor(() => expect(e.state().study?.step).toBe('reviewing'))
+    expect(spans(), 'the app has its new version in the timeline').not.toEqual(before)
+    expect(e.state()).toMatchObject({ current: first, edited: false })
+    await e.setScreen(false)
+    expect(spans()).toEqual(before)
+    await e.studied()
+    expect(spans()).toEqual(before)
+    expect(e.state().study!.state).toBe('ready')
+  })
+
+  it('says that it found nothing better, and adds no version', async () => {
+    const same = library()
+    const e = engine({ library: () => ({ ...same, unseen: () => 9 }) as unknown as FootageLibrary })
+    await e.setScreen(true)
+    await make(e)
+    await e.studied()
+    expect(e.state().study).toMatchObject({ state: 'nothing_better', version: null })
+    expect(e.state().versions).toHaveLength(1)
+  })
+
+  it('stops when the user stops it, and keeps the video', async () => {
+    const wait = library()
+    const e = engine({ library: () => ({ ...wait, unseen: () => 9, progress: (l: readonly string[]) => ({ done: 0, total: l.includes('description') ? 5 : 0 }) }) as unknown as FootageLibrary })
+    await make(e)
+    expect(e.state().study).toMatchObject({ state: 'running', step: 'looking', progress: { done: 0, total: 5 } })
+    await e.cancel()
+    await e.studied()
+    expect(e.state().study!.state).toBe('cancelled')
+    expect(e.state().job!.state).toBe('ready')
+  })
+
+  it('goes on after a crash during the second look', async () => {
+    const wait = library()
+    const e = engine({ library: () => ({ ...wait, unseen: () => 9, progress: (l: readonly string[]) => ({ done: 0, total: l.includes('description') ? 5 : 0 }) }) as unknown as FootageLibrary })
+    await make(e)
+    e.close()
+    engines.length = 0
+    const next = engine({ library: deep().library })
+    next.opened()
+    expect(next.state().study!.state).toBe('running')
+    await next.studied()
+    expect(next.state().study!.state).toBe('ready')
   })
 })
