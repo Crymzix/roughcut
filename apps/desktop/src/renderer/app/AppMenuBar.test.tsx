@@ -11,6 +11,10 @@ import { EMPTY_DOCK_WORKSPACE_SNAPSHOT } from "../workspace/dockWorkspaceAdapter
 
 
 vi.mock("../components/WindowControls", () => ({ WindowControls: () => null }));
+vi.mock("@/bridge/ipc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/bridge/ipc")>()),
+  invoke: vi.fn(async () => null),
+}));
 vi.mock("./HelpMenu", () => ({ HelpMenu: () => null }));
 
 describe("DevMenu", () => {
