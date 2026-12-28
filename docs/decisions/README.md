@@ -62,4 +62,5 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Offer looks without a warm or cold tone | The renderer has no effect for color temperature. A tint would also change the skin. |
 | Leave stabilization out | The bundled `ffmpeg` has only `deshake`, which moves the edges into the picture. The engine picks steady parts instead. |
 | Leave speed changes out | They change the sound and the time of the words. The fast and calm versions change the length of the shots. |
+| Show no news window on a new installation | It covered the place to drop footage, and it spoke of older projects that a new user does not have. |
 | Make the comparison page a local file | The videos can be private. The page has no server and sends nothing. |

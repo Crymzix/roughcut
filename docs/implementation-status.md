@@ -16,7 +16,8 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | Automatic video: drop files, get a checked video, change it, replace one shot, copy and restore versions, export with a full decode, and the originals do not change | `roughcut-autocreate.spec.ts`, with generated clips |
 | A video job continues after a forced stop, with one project and one version | `roughcut-creation-recovery.spec.ts`, and `engine.test.ts` for each stage |
 | Automatic video from 50 real, openly licensed files, with captions, and one shot changed by a real local model | `roughcut-real-footage.spec.ts`, on request. See [creation-evaluation.md](creation-evaluation.md) |
-| Speed with 10, 50 and 100 files | [creation-benchmarks.md](creation-benchmarks.md) |
+| The packaged app, with no signature, on an empty profile: drop 6 files, get a video in 9 seconds, export it, decode it in full, and the originals do not change | A check by hand with a script, 2026-12-29 |
+| Speed with 10 to 500 files | [creation-benchmarks.md](creation-benchmarks.md) |
 | Story cards, a plan with music, cuts on the beat in the exported file, and the video check without a service | `roughcut-assistant.spec.ts`, with a stand-in model and generated music |
 | Search by meaning, speech and pictures, with real local models: 20 of 22 labelled questions had a correct first result | `roughcut-eval.spec.ts`, on request. See [model-benchmarks.md](model-benchmarks.md) |
 | Models: download, check, test, select and remove in Settings, and profiles with **Local only** as the default | `roughcut-eval.spec.ts` and unit tests |
@@ -34,13 +35,14 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 14,867 pass, 9 skip, 1 fail: an unstable test in `motif/watcher.test.ts`, see below |
+| Unit | 15,000 pass, 10 skip, 1 fail: an unstable test in `motif/watcher.test.ts`, see below |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
 | End to end, after the automatic video | Not a full run. 9 tests pass: the automatic video, recovery, the assistant, the library, the screens, Gemini and the foundation |
 | Build scripts, type check, lint | Pass |
-| Go command | Pass in the run before the automatic video, which changes no Go code |
+| End to end, after the second look and the finish | Not a full run. 14 tests pass: the automatic video, recovery, linked files, reference style, crop, second look, the assistant, the library, the screens, Gemini and the foundation |
+| Go command | Pass |
 | Rust | Not a full run. 176 tests of the media jobs and the project packs pass |
 
 **Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known. The unit tests in `motif/watcher.test.ts` fail on some runs, also on upstream source. The unit test "keeps the card menu open on a stationary scroll" in `MotifPicker.test.tsx` failed 1 to 2 of 8 times. This project did not change that test or the menu.
@@ -60,7 +62,8 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The notes of Gemini match by word only**, not by meaning.
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.
 - **The automatic video has no** stabilization, speed changes, or sound that starts before its picture. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
-- **No real footage and no real song yet.** Tests use generated clips, some from openly licensed photos and videos of Thailand. The quality on the footage of the owner is not known.
+- **Only one real clip of the owner and no real song yet.** Other tests use generated clips and openly licensed clips of Thailand. No person has rated a video.
+- **A video with short loud peaks can stay too quiet.** The renderer has no limiter, so the app stops the raise at the peak.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. There is no search for moved files: the user imports the file or its folder again, and the same bytes relink the clip. Files that an agent imports are always copies.
 - **HEIC photos need a Mac.** The app makes a JPEG copy in the project folder, with 8 bits for each color and without the HDR data or the Live Photo video.

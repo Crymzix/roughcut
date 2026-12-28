@@ -13,7 +13,7 @@ This page follows each part of the automatic video that makes a creative choice.
 | Openings | Implemented and verified. Awaiting human evaluation | `opening.ts` | `roughcut-autocreate.spec.ts` | |
 | Review of the edit, and repairs | Implemented and verified | `review.ts`, `editorial.ts` | `engine.test.ts`, `creative.test.ts` | Rules only. No model watches the draft without a click |
 | Crop that follows the subject | Implemented and verified. macOS only | `crop-path.ts`, `framing.ts`, `vision/` | `roughcut-reframe.spec.ts` | One detector plans and measures. A clip that the user edited loses the path at a change of the shape |
-| Music choice, phrases, long sounds | Implemented and unit tested | `music.ts`, `finishing.test.ts` | `finishing.test.ts` | No real song tested. No sound that starts early |
+| Music choice, phrases, long sounds | Implemented and unit tested | `music.ts` | `finishing.test.ts` | No real song tested. No sound that starts early |
 | Dissolves, looks, title | Implemented and verified | `shared/creation.ts`, `adapter.ts` | `finishing.test.ts`, `roughcut-autocreate.spec.ts` | No warm or cold tone. Dissolves have unit tests only |
 | Captions with word times | Implemented and unit tested | `captions.ts`, `speech.ts` | `captions.test.ts` | |
 | Style of a reference video | Implemented and verified | `reference.ts` | `roughcut-reference-style.spec.ts` | HDR files give no colors. The file must have hard cuts |

@@ -26,11 +26,11 @@ describe("release history", () => {
     expect(releaseHistory("0.8.1", notes)).toEqual([]);
   });
 
-  it("shows one summary on first install and all missed summaries after an upgrade", () => {
+  it("shows nothing on first install and all missed summaries after an upgrade", () => {
     expect(launchOriginVersion(undefined, undefined)).toBeUndefined();
     expect(launchOriginVersion("0.9.0", "0.9.1")).toBe("0.9.0");
     expect(launchOriginVersion(undefined, "0.8.1")).toBe("0.8.1");
-    expect(versions()).toEqual(["0.9.2"]);
+    expect(versions()).toEqual([]);
     expect(versions("0.9.1")).toEqual(["0.9.2"]);
     expect(versions("0.9.0", "0.9.1")).toEqual(["0.9.2", "0.9.1"]);
     expect(versions(undefined, "0.8.1")).toEqual(["0.9.2", "0.9.1", "0.9.0"]);

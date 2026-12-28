@@ -28,7 +28,7 @@ import { useProjectTrust } from "../motifs/projectTrust";
 
 interface ReleaseNotesDialogProps {
   notes: readonly ReleaseNotes[];
-  /// Set when opened after an app upgrade; absent on first install and Help → What's New.
+  /// Set when opened after an app upgrade; absent from Help → What's New.
   fromVersion?: string | undefined;
   dismissOnPointerOutside?: boolean;
   onClose: () => void;

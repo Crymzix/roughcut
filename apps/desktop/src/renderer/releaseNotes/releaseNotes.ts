@@ -60,7 +60,7 @@ export function launchReleaseNotes(
   previousApp?: string,
 ): ReleaseNotes[] {
   const since = launchOriginVersion(seenVersion, previousApp);
-  if (!since) return history.slice(0, 1);
+  if (!since) return [];
   return history.filter(({ version }) => compareVersions(version, since) > 0);
 }
 

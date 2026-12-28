@@ -24,7 +24,7 @@ English in every UI language.
 
 On launch the app lists all summaries since the last dismissal, newest first.
 With no read marker it uses the previous app version from local session
-records. With neither it shows just the newest summary. Closing the dialog
+records. With neither it is a new installation, and the app shows nothing. Closing the dialog
 acknowledges the whole group. Dev and E2E builds skip automatic display.
 Help → What's New… opens the bundled history through the running version
 without changing the marker. Each entry links to its own release page.
