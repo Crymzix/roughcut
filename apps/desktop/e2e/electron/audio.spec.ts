@@ -348,7 +348,7 @@ test.describe('audio role mixing conformance (Electron)', () => {
   let page: Page
   test.beforeAll(async () => {
     test.skip(!existsSync(SOURCE), `tone source not found at ${SOURCE} (run \`npm run fixtures\`)`)
-    ;({ app, page } = await launchApp())
+    ;({ app, page } = await launchApp({ abRoll: true }))
   })
   test.afterAll(async () => {
     await app?.close()

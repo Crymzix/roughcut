@@ -118,7 +118,7 @@ test("built-in Editing workspace docks every default Panel at NLE proportions", 
 
     const geometry = await geometryOf();
     expect(ratio(geometry.timeline.height, geometry.workspace.height)).toBeCloseTo(0.34, 1);
-    expect(ratio(geometry.timeline.width, geometry.workspace.width)).toBeCloseTo(1, 1);
+    expect(ratio(geometry.timeline.width, geometry.workspace.width)).toBeCloseTo(0.75, 1);
     expect(ratio(geometry.media.width, geometry.workspace.width)).toBeCloseTo(0.22, 1);
     expect(ratio(geometry.preview.width, geometry.workspace.width)).toBeCloseTo(0.53, 1);
     expect(ratio(geometry.attribute.width, geometry.workspace.width)).toBeCloseTo(0.25, 1);
@@ -128,7 +128,7 @@ test("built-in Editing workspace docks every default Panel at NLE proportions", 
     expect(geometry.attribute.y + geometry.attribute.height).toBeLessThanOrEqual(
       geometry.assistant.y,
     );
-    expect(geometry.assistant.height).toBeLessThan(geometry.attribute.height);
+    expect(geometry.assistant.height).toBeGreaterThan(geometry.attribute.height);
     // The Quick Actions strip is a fixed-width full-height edge bar: it sits
     // beside the body branch, so it spans the Timeline row as well as the
     // editor row.
@@ -707,16 +707,16 @@ test("Effect card pointer reordering never disturbs the Dock Tree, and Panel tab
     const defaultPanelSet = ["agent", "attribute", "effect", "media", "playhead", "preview", "quick-actions", "timeline", "transitions"];
     expect(await panelKinds()).toEqual(defaultPanelSet);
     // Document order, which is the Dock Tree read left-to-right then
-    // top-to-bottom: the inspector tabs precede the AI Assistant, which owns the
-    // bottom of the right column.
+    // top-to-bottom: the right column, with the inspector tabs above the AI
+    // Assistant, follows the main area.
     expect(await visibleTabLabels()).toEqual([
       "Media Pool",
       "Transitions",
+      "Timeline",
       "Attribute",
       "Effect",
       "Playhead",
       "AI Assistant",
-      "Timeline",
     ]);
 
     // The converse isolation: docking the Effect Panel tab must not reorder

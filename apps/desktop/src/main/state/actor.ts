@@ -11,7 +11,7 @@ import type { IdGen } from './ids'
 import { History, type Actor, type EntityRef, type TrackFlagsPatch, type RoleFlagsPatch, type ReviewState, type OpDiff } from './history'
 import type { ChangedRange } from '../../shared/review'
 import { mcpActor } from './mcp-actor'
-import { HISTORY_SUMMARY, addedLayersSummary, groupAddMembersSummary, groupCreateSummary, layersEnabledSummary, moveToCompositionSummary, pastedLayersSummary, projectMotifSummary, removedMediaSummary, removedProjectMotifSummary, roleGainSummary, updatedProjectMotifSummary, type HistorySummary } from './history-labels'
+import { HISTORY_SUMMARY, addedLayersSummary, assistantEditSummary, groupAddMembersSummary, groupCreateSummary, layersEnabledSummary, moveToCompositionSummary, pastedLayersSummary, projectMotifSummary, removedMediaSummary, removedProjectMotifSummary, roleGainSummary, updatedProjectMotifSummary, type HistorySummary } from './history-labels'
 import { motifUsers, parseMotifSource, parseRevision } from './mutations/projectMotifs'
 import { CommandFailure, ValidationFailure, type CommandError } from './errors'
 import { validate, reconcileMarkers, reconcileTransitions, type DroppedMarker, type DroppedTransition } from './validate'
@@ -247,6 +247,10 @@ export interface ActorHandle {
   /** Everything the call records is stamped with the agent `client` names
    *  (normalized; the fallback when absent), never the instance actor. */
   mcpCall(name: string, argsJson: string, client?: string): McpCallResult
+  /** An actor on a private copy of the current state, to try edits that must land together or not at all. */
+  rehearse(): ActorHandle
+  /** Record what a rehearsal ended with as one undo step of `client`. The state must still be `base`. */
+  adopt(base: Project, rehearsed: Project, title: string, affected: Uuid[], client: string): void
 }
 
 export function createActor(opts: ActorOptions): ActorHandle {
@@ -2503,11 +2507,21 @@ export function createActor(opts: ActorOptions): ActorHandle {
     }
   }
 
+  function adopt(base: Project, rehearsed: Project, title: string, affected: Uuid[], client: string): void {
+    if (current() !== base) throw new Error('The project changed while this edit was in preparation. Read the timeline again.')
+    recordingAs(mcpActor(client), () => commit(assistantEditSummary(title), layerRefs(affected), { kind: 'Coarse' }, (d) => {
+      d.compositions = rehearsed.compositions
+      d.motifs = rehearsed.motifs
+    }))
+  }
+
   return {
     snapshot: current,
     dispatch,
     command,
     mcpCall,
+    rehearse: () => createActor({ ...opts, initial: current(), assertWritable: undefined, emitLog: undefined, autoDeleteEmptyTracks: () => false }),
+    adopt,
     replaceState,
     setExcludedFonts,
     subscribe(cb) { subs.add(cb); return () => subs.delete(cb) },

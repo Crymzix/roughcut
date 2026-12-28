@@ -47,7 +47,7 @@ async function paintedSelectionRows(clip: Locator, color: number[]): Promise<num
 }
 
 test('primary selection remains visible over clip thumbnails', async ({}, testInfo) => {
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-selection-focus-'), name: 'selection-focus',

@@ -10,7 +10,7 @@ The rules for color, size and type live in [ui-tokens.md](ui-tokens.md). This pa
 
 ## Default editor layout
 
-Media and transitions on the left (22%), preview in the center (53%), and on the right (25%) the inspector tabs above the AI Assistant. The timeline takes the lower 34%. `workspaceLayout.ts` holds the reset layout and `dockWorkspaceAdapter.ts` builds the first one: change both together.
+The right column (25%) has the full height: the inspector tabs (36%) above the AI Assistant (64%). In the main area, media and transitions are on the left, the preview is next to them, and the timeline takes the lower 34%. `workspaceLayout.ts` holds the reset layout and `dockWorkspaceAdapter.ts` builds the first one: change both together.
 
 ## Visual regression
 

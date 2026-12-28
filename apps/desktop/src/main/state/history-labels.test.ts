@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import i18next from 'i18next'
 import en from '../../renderer/i18n/locales/en-US'
 import zh from '../../renderer/i18n/locales/zh-CN'
-import { ENTITY_LABEL_KEYS, HISTORY_SUMMARY, HISTORY_SUMMARY_KEYS, addedLayersSummary, groupAddMembersSummary, groupCreateSummary, layersEnabledSummary, moveToCompositionSummary, pastedLayersSummary,
+import { ENTITY_LABEL_KEYS, HISTORY_SUMMARY, HISTORY_SUMMARY_KEYS, addedLayersSummary, assistantEditSummary, groupAddMembersSummary, groupCreateSummary, layersEnabledSummary, moveToCompositionSummary, pastedLayersSummary,
   projectMotifSummary, removedMediaSummary, removedProjectMotifSummary, resolveEntityLabels, restoredCheckpointSummary, roleGainSummary, updatedProjectMotifSummary,
   type EntityLabel, type HistorySummary } from './history-labels'
 import type { EntityRef } from './history'
@@ -40,7 +40,7 @@ const TEMPLATED: HistorySummary[] = [
   removedMediaSummary('m-1', 2), roleGainSummary('music'), restoredCheckpointSummary('cp'),
   projectMotifSummary('Title card', true), projectMotifSummary('Title card', false),
   removedProjectMotifSummary('Title card'), updatedProjectMotifSummary('Title card'),
-  addedLayersSummary(3), pastedLayersSummary(3), layersEnabledSummary(true, 2), layersEnabledSummary(false, 2),
+  assistantEditSummary('Tighter opening'), addedLayersSummary(3), pastedLayersSummary(3), layersEnabledSummary(true, 2), layersEnabledSummary(false, 2),
   groupCreateSummary(2), groupAddMembersSummary(2),
   moveToCompositionSummary(2, 'Intro'), moveToCompositionSummary(2, null),
 ]

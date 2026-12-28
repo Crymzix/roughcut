@@ -154,6 +154,9 @@ export function addedLayersSummary(count: number): HistorySummary {
 export function pastedLayersSummary(count: number): HistorySummary {
   return { key: 'history.layer.paste_multi', text: `Duplicated ${count} ${clipWord(count)}`, label_args: { count } }
 }
+export function assistantEditSummary(title: string): HistorySummary {
+  return { key: 'history.assistant_edit', text: `Assistant: ${title}`, label_args: { title } }
+}
 /** `groups_create` — the summary counts the members that went into the Group. */
 export function groupCreateSummary(count: number): HistorySummary {
   return { key: 'history.group.create', text: `Grouped ${count} ${clipWord(count)}`, label_args: { count } }
@@ -198,6 +201,7 @@ export const HISTORY_SUMMARY_KEYS: readonly string[] = [
   restoredCheckpointSummary('').key,
   addedLayersSummary(0).key,
   pastedLayersSummary(0).key,
+  assistantEditSummary('').key,
   groupCreateSummary(0).key,
   groupAddMembersSummary(0).key,
   moveToCompositionSummary(0, 'x').key,

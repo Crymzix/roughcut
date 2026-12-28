@@ -325,9 +325,8 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
     // the imperative first-boot tree and the declarative reset baseline agree.
     const stripWidth = stripThickness();
     const bodyWidth = Math.max(1, width - stripWidth);
-    const editorHeight = Math.round(height * 0.66);
     const columnWidth = Math.round(bodyWidth * 0.25);
-    const inspectorHeight = Math.round(editorHeight * 0.56);
+    const inspectorHeight = Math.round(height * 0.36);
 
     const media = this.addPanel("media", {
       initialWidth: Math.round(bodyWidth * 0.22),
@@ -340,11 +339,16 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
       position: { referencePanel: "media", direction: "right" },
       initialWidth: Math.round(bodyWidth * 0.53),
     });
+    const timeline = this.addPanel("timeline", {
+      position: { direction: "below" },
+      initialHeight: Math.round(height * 0.34),
+    });
+    // Root-relative after the Timeline, so the column has the full height.
     // The right column is a vertical split: the inspector's tabs over the AI
     // assistant, so a clip's properties and the agent's work stay in view
     // together. `attribute` anchors the column.
     const inspector = this.addPanel("attribute", {
-      position: { referencePanel: "preview", direction: "right" },
+      position: { direction: "right" },
       initialWidth: columnWidth,
     });
     this.addPanel("effect", {
@@ -358,13 +362,8 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
     this.addPanel("agent", {
       position: { referencePanel: "attribute", direction: "below" },
     });
-    const timeline = this.addPanel("timeline", {
-      position: { direction: "below" },
-      initialHeight: Math.round(height * 0.34),
-    });
-    // Inserted LAST and root-relative so it ends up beside the whole grid —
-    // the editor row and the Timeline row both — giving one full-height edge
-    // bar. Inserting it first instead would leave the root-relative Timeline
+    // Inserted LAST and root-relative so it ends up beside the whole grid,
+    // giving one full-height edge bar. Inserting it first instead would leave the root-relative Timeline
     // spanning underneath it.
     const strip = this.addPanel("quick-actions", {
       position: { direction: "left" },
@@ -373,17 +372,15 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
 
     // `initialWidth` sizes the newly inserted split, so later insertions can
     // redistribute an earlier sibling. Clamp the anchored columns after the
-    // complete tree exists; Preview naturally receives the 53% remainder.
+    // complete tree exists, from the outside in; Preview naturally receives
+    // the 53% remainder.
     strip?.api.setSize({ width: stripWidth });
-    media?.api.setSize({ width: Math.round(bodyWidth * 0.22) });
     timeline?.api.setSize({ height: Math.round(height * 0.34) });
-    // Last, and both axes in one call: the inspector group sits one level deeper
-    // than the other columns, so `width` is its ORTHOGONAL size and bubbles up
-    // to size the whole right column, while `height` splits that column against
-    // the assistant. The Timeline clamp has to land first — `inspectorHeight` is
-    // a share of the editor row, which only reaches its final height once the
-    // Timeline row has taken its own.
+    // Both axes in one call: `width` is the inspector group's ORTHOGONAL size
+    // and bubbles up to the whole right column, while `height` splits that
+    // column against the assistant.
     inspector?.api.setSize({ width: columnWidth, height: inspectorHeight });
+    media?.api.setSize({ width: Math.round(bodyWidth * 0.22) });
     this.captureOpenPlacements();
     this.emitChange();
     return true;
@@ -978,7 +975,7 @@ export class DockWorkspaceAdapter implements DockWorkspaceController {
         // Root-relative: splits the whole grid rather than one Panel's cell.
         // `below` gives the full-width Timeline row; `left` gives the
         // full-height Quick Actions edge strip.
-        | { direction: "below" | "left" }
+        | { direction: "below" | "left" | "right" }
         | {
             referencePanel: string;
             direction: "left" | "right" | "above" | "below" | "within";

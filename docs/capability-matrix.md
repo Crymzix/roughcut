@@ -16,13 +16,15 @@
 | Shot detection, audio analysis, pauses | Upstream | Shot detection verified through the library, the rest inherited | None now |
 | Speech to text, clip description | Upstream, optional model | Inherited | Speech in the footage search, and a cost display |
 | Search palette and shortcuts | Upstream | Inherited | None |
-| Key storage in the OS keychain | Upstream | Inherited | More providers |
+| Key storage in the OS keychain | Upstream | Verified for the assistant key | None |
 | Project dashboard with formats and posters | This project | Verified | None |
 | Editor layout, header, assistant panel | This project | Verified | None |
-| Built-in AI creative director | This project | **Missing** | Phase 3 |
+| Built-in AI assistant: plan, reel, edit, stop | This project | Verified with a local stand-in model only | Test with a real model |
+| Protection of manual edits from the assistant | This project | Verified for trims | Protect a clip that the user only moved |
+| Spending limits | This project | Verified by unit tests | Compare with a real bill |
 | Media database across projects | This project | Verified, macOS | Speech |
 | Search by picture content, text and near words | This project | Verified, macOS | Test with real travel footage |
 | Collections and duplicate detection | This project | **Missing** | Phase 2 remainder |
-| Story suggestions | This project | **Missing** | Phase 4 |
+| Story suggestions | This project | Text answers in the chat only | Phase 4 |
 | Beat detection | This project | **Missing** | Phase 4 |
 | Durable job queue | This project | Verified for analysis, with a forced stop | Use it for later AI jobs |

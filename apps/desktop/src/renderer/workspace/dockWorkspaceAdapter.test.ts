@@ -385,11 +385,11 @@ describe("DockWorkspaceAdapter", () => {
       "media",
       "transitions",
       "preview",
+      "timeline",
       "attribute",
       "effect",
       "playhead",
       "agent",
-      "timeline",
       "quick-actions",
     ]);
 
@@ -412,7 +412,7 @@ describe("DockWorkspaceAdapter", () => {
     // Attribute anchors the right column, and the assistant splits off below.
     expect(byId.get("attribute")).toMatchObject({
       initialWidth: columnWidth,
-      position: { referencePanel: "preview", direction: "right" },
+      position: { direction: "right" },
     });
     expect(byId.get("playhead")).toMatchObject({
       inactive: true,
@@ -449,7 +449,7 @@ describe("DockWorkspaceAdapter", () => {
     // up a level), height splits the inspector against the assistant inside it.
     expect(dock.panels.get("attribute")?.api.setSize).toHaveBeenCalledWith({
       width: columnWidth,
-      height: 296,
+      height: 288,
     });
 
     for (const panel of dock.added) {

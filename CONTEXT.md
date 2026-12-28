@@ -283,8 +283,8 @@ tracks. Never removed by cleanup. A `role` is what puts a track in it.
 _Avoid_: default tracks, system tracks
 
 **Track display**:
-The app-level filter over shown lanes (`display_mode`): **A/B Roll** (default,
-role-stamped tracks only) or **All Tracks** / 全轨显示.
+The app-level filter over shown lanes (`display_mode`): **A/B Roll** (role-stamped
+tracks only) or **All Tracks** / 全轨显示 (default).
 _Avoid_: Show All, AB mode
 
 **Transient**:

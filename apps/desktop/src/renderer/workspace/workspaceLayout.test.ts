@@ -283,8 +283,8 @@ describe("createEditingLayout", () => {
     const result = createEditingLayout({ width: 1_000, height: 800 });
     // Axis/size semantics: see createEditingLayout's grid comment in
     // workspaceLayout.ts. Walked with one recursive shape rather than a
-    // literal nesting depth: the right column added a fourth level, and a
-    // hand-spelled type would have to be re-spelled for the fifth.
+    // literal nesting depth: the tree can gain a level, and a
+    // hand-spelled type would have to be re-spelled for it.
     type Node = {
       type: string;
       size: number;
@@ -313,10 +313,11 @@ describe("createEditingLayout", () => {
     // The strip is a fixed-width UI metric; the body takes the rest.
     const stripWidth = stripThickness();
     const bodyWidth = 1_000 - stripWidth;
-    const [strip, body] = kids(dockview.grid.root);
+    const columnWidth = Math.round(bodyWidth * 0.25);
+    const [strip, body, right] = kids(dockview.grid.root);
     expect(strip).toMatchObject({ type: "leaf", size: stripWidth });
     expect(leaf(strip!).views).toEqual(["quick-actions"]);
-    expect(body).toMatchObject({ type: "branch", size: bodyWidth });
+    expect(body).toMatchObject({ type: "branch", size: bodyWidth - columnWidth });
 
     // Body rows: the 66/34 editor/timeline split (sizes = heights).
     const [editor, timeline] = kids(body!);
@@ -324,22 +325,22 @@ describe("createEditingLayout", () => {
     expect(timeline).toMatchObject({ type: "leaf", size: 272 });
     expect(leaf(timeline!).views).toEqual(["timeline"]);
 
-    // Editor columns: library / Preview / the right column (sizes = widths).
-    const [library, preview, right] = kids(editor!);
+    // Editor columns: library / Preview (sizes = widths).
+    const [library, preview] = kids(editor!);
     expect(library).toMatchObject({ type: "leaf", size: Math.round(bodyWidth * 0.22) });
     expect(leaf(library!).views).toEqual(["media", "transitions"]);
     expect(preview).toMatchObject({ type: "leaf", size: Math.round(bodyWidth * 0.53) });
     expect(leaf(preview!).views).toEqual(["preview"]);
 
-    expect(right).toMatchObject({ type: "branch", size: Math.round(bodyWidth * 0.25) });
+    expect(right).toMatchObject({ type: "branch", size: columnWidth });
     const [inspector, assistant] = kids(right!);
-    expect(inspector).toMatchObject({ type: "leaf", size: 296 });
+    expect(inspector).toMatchObject({ type: "leaf", size: 288 });
     expect(leaf(inspector!)).toMatchObject({
       views: ["attribute", "effect", "playhead"],
       activeView: "attribute",
       id: "editing-context",
     });
-    expect(assistant).toMatchObject({ type: "leaf", size: 232 });
+    expect(assistant).toMatchObject({ type: "leaf", size: 512 });
     expect(leaf(assistant!)).toMatchObject({ views: ["agent"], activeView: "agent", id: "editing-assistant" });
 
     expect(Object.keys(dockview.panels).sort()).toEqual([

@@ -204,6 +204,7 @@ let tsHost: import('./state/ts-actor-host.js').TsActorHost | null = null
 // built after the Backend that emits them.
 let computeJobs: ComputeJobs | null = null
 let library: FootageLibrary | null = null
+let assistant: import('./assistant/assistant.js').Assistant | null = null
 // Audio-effect bake orchestrator (ADR 0063). Module-scoped for the same reason
 // as `tsHost`: the `backend:invoke` handler and the before-quit hook both reach
 // it, and it does not exist until whenReady has built the actor it subscribes to.
@@ -1408,6 +1409,10 @@ void app.whenReady().then(async () => {
     }, entries),
     workspace,
   })
+  try {
+    const { openAssistant } = await import('./assistant/host.js')
+    assistant = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), host: tsHost, library: () => library, send: emitToRenderer })
+  } catch (error) { console.warn('[assistant] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
     ...videoPaths(path.join(import.meta.dirname, '../..')),
@@ -2037,6 +2042,19 @@ void app.whenReady().then(async () => {
         case 'library_analyze': return library.analyze()
         case 'library_cancel': return library.cancel()
         case 'library_search': return library.search(args.query as LibraryQuery)
+      }
+    }
+    if (channel.startsWith('assistant_')) {
+      if (!assistant) throw new Error('The assistant cannot open. See the app log.')
+      switch (channel) {
+        case 'assistant_state': return assistant.state()
+        case 'assistant_send': return assistant.start(args.input)
+        case 'assistant_stop': return assistant.stop()
+        case 'assistant_new_chat': return assistant.newChat()
+        case 'assistant_decide': return assistant.decide(args.id, args.action)
+        case 'assistant_configure': return assistant.configure(args.settings)
+        case 'assistant_save_key': return assistant.saveKey(args.provider, args.key)
+        case 'assistant_consent': return assistant.consent(args.host)
       }
     }
     if (channel === 'agent_connections') return mcpHost.connectionSnapshot()
@@ -3228,6 +3246,7 @@ app.on('before-quit', (event) => {
   // Abort in-flight bakes and stop watching the actor: an ffmpeg child that
   // outlives the quit holds the artifact's temp file open.
   audioFxBaker?.dispose(); audioFxBaker = null
+  assistant?.close(); assistant = null
   library?.close(); library = null
   // Before Electron starts closing windows: a capture that outlives them rebuilds
   // the offscreen host and wedges the quit (see MotifCapturer.shutdown).

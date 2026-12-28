@@ -28,7 +28,7 @@ import { useProjectSummary } from "../state/projectStore";
 const ORIENTATIONS: readonly LibraryOrientation[] = ["any", "portrait", "landscape"];
 const TYPING_PAUSE_MS = 180;
 
-function Still({ moment }: { moment: LibraryMoment }) {
+export function Still({ moment }: { moment: Pick<LibraryMoment, "media_id" | "src_keyframe_us"> }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;

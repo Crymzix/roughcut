@@ -54,6 +54,7 @@
     "pbt:stryker": "stryker run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@base-ui/react": "^1.8.0",
     "@floating-ui/react-dom": "^2.1.9",
     "@fontsource-variable/geist": "6.0.1",

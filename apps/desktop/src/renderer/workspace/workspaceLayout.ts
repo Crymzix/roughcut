@@ -293,9 +293,10 @@ export function createEditingLayout(
   const editorHeight = Math.round(height * 0.66);
   const timelineHeight = Math.round(height * 0.34);
   const columnWidth = Math.round(bodyWidth * 0.25);
-  /* The assistant holds the foot of the right column on its own, so the
-   * inspector and the agent's work stay visible together. */
-  const inspectorHeight = Math.round(editorHeight * 0.56);
+  const mainWidth = bodyWidth - columnWidth;
+  /* The right column has the full height: a chat needs more room than the
+   * inspector, and both stay visible together. */
+  const inspectorHeight = Math.round(height * 0.36);
   const layout = normalizeLayout({
     version: WEFTCUT_LAYOUT_VERSION,
     empty: false,
@@ -303,12 +304,11 @@ export function createEditingLayout(
       grid: {
         // Grid branches ALTERNATE axes, and a node's `size` is measured along
         // its PARENT's axis. A horizontal root gives the full-height Quick
-        // Actions strip beside everything else (sizes = widths); the body
-        // branch then alternates to vertical for the 66/34 editor/timeline
-        // rows (sizes = heights); the editor row alternates back to horizontal
-        // for its three columns (sizes = widths); and the right column
-        // alternates once more to vertical for the inspector over the assistant
-        // (sizes = heights again).
+        // Actions strip, the main area and the right column (sizes = widths).
+        // The main area alternates to vertical for the 66/34 editor/timeline
+        // rows (sizes = heights), whose editor row alternates back for its two
+        // columns; the right column alternates to vertical for the inspector
+        // over the assistant.
         orientation: "HORIZONTAL",
         width,
         height,
@@ -327,7 +327,7 @@ export function createEditingLayout(
             },
             {
               type: "branch",
-              size: bodyWidth,
+              size: mainWidth,
               data: [
                 {
                   type: "branch",
@@ -351,30 +351,6 @@ export function createEditingLayout(
                         activeView: "preview",
                       },
                     },
-                    {
-                      type: "branch",
-                      size: columnWidth,
-                      data: [
-                        {
-                          type: "leaf",
-                          size: inspectorHeight,
-                          data: {
-                            id: "editing-context",
-                            views: contextual,
-                            activeView: "attribute",
-                          },
-                        },
-                        {
-                          type: "leaf",
-                          size: editorHeight - inspectorHeight,
-                          data: {
-                            id: "editing-assistant",
-                            views: ["agent"],
-                            activeView: "agent",
-                          },
-                        },
-                      ],
-                    },
                   ],
                 },
                 {
@@ -384,6 +360,30 @@ export function createEditingLayout(
                     id: "editing-timeline",
                     views: ["timeline"],
                     activeView: "timeline",
+                  },
+                },
+              ],
+            },
+            {
+              type: "branch",
+              size: columnWidth,
+              data: [
+                {
+                  type: "leaf",
+                  size: inspectorHeight,
+                  data: {
+                    id: "editing-context",
+                    views: contextual,
+                    activeView: "attribute",
+                  },
+                },
+                {
+                  type: "leaf",
+                  size: height - inspectorHeight,
+                  data: {
+                    id: "editing-assistant",
+                    views: ["agent"],
+                    activeView: "agent",
                   },
                 },
               ],

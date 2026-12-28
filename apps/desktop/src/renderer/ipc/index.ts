@@ -1,3 +1,4 @@
+import type { AssistantSend, AssistantSettings, AssistantState, ProviderId } from "../../shared/assistant";
 import type { LibraryQuery, LibrarySearchResult, LibraryStatus } from "../../shared/library";
 import type { MotifStatus } from '../../shared/motifs/projectMotifs';
 import type { PortabilityReport } from '../../shared/portability';
@@ -835,6 +836,18 @@ export async function addMediaLayer(
     ...source,
   });
 }
+
+export const assistantState = (): Promise<AssistantState> => invoke<AssistantState>("assistant_state");
+export const assistantSend = (input: AssistantSend): Promise<AssistantState> => invoke<AssistantState>("assistant_send", { input });
+export const assistantStop = (): Promise<AssistantState> => invoke<AssistantState>("assistant_stop");
+export const assistantNewChat = (): Promise<AssistantState> => invoke<AssistantState>("assistant_new_chat");
+export const assistantDecide = (id: string, action: "apply" | "decline"): Promise<AssistantState> =>
+  invoke<AssistantState>("assistant_decide", { id, action });
+export const assistantConfigure = (settings: AssistantSettings): Promise<AssistantState> =>
+  invoke<AssistantState>("assistant_configure", { settings });
+export const assistantSaveKey = (provider: ProviderId, key: string): Promise<AssistantState> =>
+  invoke<AssistantState>("assistant_save_key", { provider, key });
+export const assistantConsent = (host: string): Promise<AssistantState> => invoke<AssistantState>("assistant_consent", { host });
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
 export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");

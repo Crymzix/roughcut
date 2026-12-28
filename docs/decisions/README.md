@@ -9,7 +9,12 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Use a different bundle id and turn the updater off | The app must not replace, or share settings with, an installed WeftCut. |
 | Put the inspector above the assistant, both always visible | The user must see a clip's properties and the agent's work together. |
 | Give the timeline 34% of the height, not 28% | At 28% only two tracks fit, and clips on a third track were out of view. |
-| Show an honest connect action in the assistant panel | The app has no built-in model yet, so a chat box would be a false feature. |
+| Give the inspector and assistant column the full window height | The chat and a plan need the space. The timeline is below the media and the preview only. |
+| Show all tracks by default | Upstream shows only A roll and B roll, so the user did not see the titles that the assistant added. |
+| Try each assistant edit on a private copy, then adopt it | An error in one command must not leave half of an edit, and the edit must be one undo step. |
+| Keep assistant data in its own `assistant.db` | The chat, cost and clip origin stay out of the project format of upstream. |
+| Use the Anthropic SDK, and one chat-completions client for the other services | The SDK gives the full function of the default model. One client covers four services. |
+| Ask before the first message to each service address | The user must know which text leaves the computer. |
 | Leave the upstream release workflow unchanged | This project does not publish. The script tests hold that workflow to its own names. |
 | Use Apple Vision for labels, text and faces | It is on each Mac, needs no download, no key and no upload. The cost: macOS only, and a fixed list of nouns. |
 | Use the SQLite that is in Electron's Node | It has full-text search and adds no native dependency. |

@@ -44,7 +44,7 @@ test.describe("link visibility under A/B Roll display", () => {
   // lane. Selection is read through the hook: revealing must not select.
   test("a filtered-out member is counted on the visible member, and the badge reveals its lane without selecting", async () => {
     test.setTimeout(150_000);
-    const { app, page } = await launchApp();
+    const { app, page } = await launchApp({ abRoll: true });
     try {
       await newProject(page, {
         parentFolder: tmpDir("weftcut-e2e-link-vis-"),

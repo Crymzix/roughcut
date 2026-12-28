@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { invokeCmd, launchApp, newProject, rootSummary, tmpDir } from './helpers/driver'
 
 test('link badges stay outside the sticky header column when horizontally scrolled', async () => {
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-link-header-'), name: 'link-header',
@@ -50,7 +50,7 @@ test('link badges stay outside the sticky header column when horizontally scroll
 })
 
 test('playhead stays continuous from the ruler through fixed rows to the tracks', async () => {
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-playhead-layout-'), name: 'playhead-layout',
@@ -105,7 +105,7 @@ test('playhead stays continuous from the ruler through fixed rows to the tracks'
 })
 
 test('the height handle continues under the header column and never starts a rename', async () => {
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-header-height-'), name: 'header-height',
@@ -185,7 +185,7 @@ test('the height handle continues under the header column and never starts a ren
 })
 
 test('track resize handles cannot cover the ruler after vertical scrolling', async () => {
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-timeline-layout-'), name: 'layout',
@@ -270,7 +270,7 @@ test('track resize handles cannot cover the ruler after vertical scrolling', asy
 })
 
 test('a clip never draws over its neighbour, however far the timeline zooms out', async () => {
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-narrow-clips-'), name: 'narrow-clips',

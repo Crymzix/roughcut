@@ -11,7 +11,7 @@ const toggle = (page: Page) => page.locator('button[data-quick-action="toggleDis
 
 test('All Tracks reorders a whole populated track between A/B, with menu, cancellation and one-step undo', async ({}, testInfo) => {
   test.setTimeout(90_000)
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!
@@ -100,7 +100,7 @@ test('All Tracks reorders a whole populated track between A/B, with menu, cancel
 
 test('Move to a new track reveals the new row without losing selection or the horizontal window', async () => {
   test.setTimeout(90_000)
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, { parentFolder: tmpDir('weftcut-track-reveal-'), name: 'track-reveal', canvas: { width: 640, height: 360, fpsNum: 30, fpsDen: 1 } })
     await expect(page.locator('.splash-screen')).toHaveCount(0)

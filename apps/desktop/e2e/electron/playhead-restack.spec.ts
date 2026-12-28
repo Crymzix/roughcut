@@ -86,7 +86,7 @@ async function openPlayheadPanelOverStack(page: Page): Promise<void> {
 
 test('a linked Playhead clip restacks independently below empty A roll and one undo restores it', async ({}, testInfo) => {
   test.setTimeout(90_000)
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     await newProject(page, {
       parentFolder: tmpDir('weftcut-e2e-playhead-restack-'),
@@ -173,7 +173,7 @@ test('a linked Playhead clip restacks independently below empty A roll and one u
 
 test('the row context menu Bring-to-front restacks and one undo restores it', async () => {
   test.setTimeout(90_000)
-  const { app, page } = await launchApp()
+  const { app, page } = await launchApp({ abRoll: true })
   try {
     // A window SHORT enough that the stack has to scroll, pinned before the
     // layout is built. The menu's own opening fires a `scroll` on the row's

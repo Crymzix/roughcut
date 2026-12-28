@@ -314,7 +314,9 @@ process.on('exit', () => {
 export async function launchApp(
   opts: { userDataDir?: string; locale?: string; env?: Record<string, string>; appArgs?: readonly string[];
     /** Chromium's fake camera and microphone; `audioFile` is a WAV the microphone loops. */
-    fakeMedia?: boolean | { audioFile: string } } = {},
+    fakeMedia?: boolean | { audioFile: string }
+    /** Start in A/B Roll display instead of the shipped All Tracks; not with `userDataDir`. */
+    abRoll?: boolean } = {},
 ): Promise<{ app: ElectronApplication; page: Page }> {
   const locale = opts.locale ?? 'en-US'
   const localeBase = locale.split('-')[0] ?? locale
@@ -331,6 +333,7 @@ export async function launchApp(
     args.push(`--user-data-dir=${opts.userDataDir}`)
   } else {
     mintedUserDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-e2e-'))
+    if (opts.abRoll) fs.writeFileSync(path.join(mintedUserDataDir, 'app_settings.json'), JSON.stringify({ display_mode: 'AbRoll' }))
     args.push(`--user-data-dir=${mintedUserDataDir}`)
   }
   // After the entry: what a shell passes the app (a file to open, ADR 0181).

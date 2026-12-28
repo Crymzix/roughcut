@@ -1,0 +1,102 @@
+import type { DatabaseSync as Database } from 'node:sqlite'
+import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PlanSceneView, type PlanState } from '../../shared/assistant'
+import type { Provenance } from './adapter'
+import type { Turn } from './providers'
+
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+
+/** One row of a chat. The model reads only the first four kinds; it never reads an edited row, so the order and text stay fixed. */
+export type ChatRow =
+  | { kind: 'user'; text: string; shown: string }
+  | Exclude<Turn, { kind: 'user' }>
+  | { kind: 'event'; text: string }
+  | { kind: 'notice'; code: NoticeCode; detail: string }
+  | { kind: 'edit'; title: string; checkpoint_id: string; changes: EditChanges }
+  | { kind: 'plan'; plan_id: string }
+
+export const DEFAULT_SETTINGS: AssistantSettings = {
+  provider: 'anthropic', model: 'claude-opus-5-6', url: '', input_price: null, output_price: null, message_limit_usd: 1, month_limit_usd: 10,
+}
+
+const SCHEMA = `
+  CREATE TABLE rows (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, body TEXT NOT NULL);
+  CREATE INDEX rows_by_project ON rows(project);
+  CREATE TABLE plans (id TEXT PRIMARY KEY, project TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL);
+  CREATE TABLE spending (id INTEGER PRIMARY KEY, at TEXT NOT NULL, project TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL, open INTEGER NOT NULL);
+  CREATE TABLE made (layer TEXT NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY (layer, fingerprint)) WITHOUT ROWID;
+  CREATE TABLE facts (name TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID;
+`
+
+/** Chats, spending and the origin of clips, on this computer only. */
+export class AssistantStore implements Provenance {
+  private readonly db: Database
+
+  constructor(file: string) {
+    this.db = new DatabaseSync(file)
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;')
+    const { user_version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
+    if (user_version > 1) { this.db.close(); throw new Error('The assistant data was made by a newer version of this app.') }
+    if (user_version === 0) this.db.exec(`BEGIN; ${SCHEMA} PRAGMA user_version = 1; COMMIT`)
+  }
+
+  close(): void { this.db.close() }
+
+  add(project: string, row: ChatRow): void { this.db.prepare('INSERT INTO rows (project, body) VALUES (?, ?)').run(project, JSON.stringify(row)) }
+  rows(project: string): Array<{ id: string; row: ChatRow }> {
+    return (this.db.prepare('SELECT id, body FROM rows WHERE project = ? ORDER BY id').all(project) as Array<{ id: number; body: string }>)
+      .map(r => ({ id: String(r.id), row: JSON.parse(r.body) as ChatRow }))
+  }
+  clear(project: string): void {
+    this.db.prepare('DELETE FROM rows WHERE project = ?').run(project)
+    this.db.prepare('DELETE FROM plans WHERE project = ?').run(project)
+    this.setFact(`chat-start:${project}`, new Date().toISOString())
+  }
+
+  addPlan(project: string, id: string, plan: CreativePlan, scenes: PlanSceneView[]): void {
+    this.db.prepare(`INSERT INTO plans (id, project, body, state) VALUES (?, ?, ?, 'proposed')`).run(id, project, JSON.stringify({ plan, scenes }))
+  }
+  plan(project: string, id: string): { plan: CreativePlan; scenes: PlanSceneView[]; state: PlanState } | null {
+    const row = this.db.prepare('SELECT body, state FROM plans WHERE id = ? AND project = ?').get(id, project) as { body: string; state: PlanState } | undefined
+    return row ? { ...JSON.parse(row.body) as { plan: CreativePlan; scenes: PlanSceneView[] }, state: row.state } : null
+  }
+  setPlanState(id: string, state: PlanState): void { this.db.prepare('UPDATE plans SET state = ? WHERE id = ?').run(state, id) }
+
+  /** Count the highest cost before the request, so a crash or a stopped request never looks free. */
+  reserve(project: string, provider: string, model: string, usd: number, at: Date): number {
+    return Number(this.db.prepare('INSERT INTO spending (at, project, provider, model, usd, open) VALUES (?, ?, ?, ?, ?, 1)')
+      .run(at.toISOString(), project, provider, model, usd).lastInsertRowid)
+  }
+  settle(id: number, usd: number): void { this.db.prepare('UPDATE spending SET usd = ?, open = 0 WHERE id = ?').run(usd, id) }
+  spentMonth(at: Date): number {
+    const from = new Date(at.getFullYear(), at.getMonth(), 1).toISOString()
+    return (this.db.prepare('SELECT coalesce(sum(usd), 0) AS usd FROM spending WHERE at >= ?').get(from) as { usd: number }).usd
+  }
+  spentChat(project: string): number {
+    return (this.db.prepare('SELECT coalesce(sum(usd), 0) AS usd FROM spending WHERE project = ? AND at >= ?')
+      .get(project, this.fact<string>(`chat-start:${project}`) ?? '') as { usd: number }).usd
+  }
+
+  isMine(layer: string, fingerprint: string): boolean {
+    return this.db.prepare('SELECT 1 FROM made WHERE layer = ? AND fingerprint = ?').get(layer, fingerprint) !== undefined
+  }
+  remember(layers: Array<{ id: string; fingerprint: string }>): void {
+    const add = this.db.prepare('INSERT OR IGNORE INTO made (layer, fingerprint) VALUES (?, ?)')
+    for (const l of layers) add.run(l.id, l.fingerprint)
+  }
+
+  settings(): AssistantSettings {
+    const saved = AssistantSettingsInput.safeParse(this.fact('settings'))
+    return saved.success ? saved.data : DEFAULT_SETTINGS
+  }
+  setSettings(s: AssistantSettings): void { this.setFact('settings', s) }
+  consents(): string[] { return this.fact<string[]>('consents') ?? [] }
+  consent(host: string): void { this.setFact('consents', [...new Set([...this.consents(), host])]) }
+
+  private fact<T>(name: string): T | undefined {
+    const row = this.db.prepare('SELECT body FROM facts WHERE name = ?').get(name) as { body: string } | undefined
+    return row ? JSON.parse(row.body) as T : undefined
+  }
+  private setFact(name: string, body: unknown): void {
+    this.db.prepare('INSERT INTO facts (name, body) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET body = excluded.body').run(name, JSON.stringify(body))
+  }
+}

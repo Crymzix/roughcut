@@ -1,0 +1,217 @@
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import path from 'node:path'
+import type { AssistantState } from '../../src/shared/assistant'
+import type { McpInfoView } from '../../src/renderer/ipc'
+import type { LibraryStatus } from '../../src/shared/library'
+import { invokeCmd, launchApp, newProject, rootSummary, tmpDir } from './helpers/driver'
+
+test.skip(process.platform !== 'darwin', 'the footage analysis needs macOS')
+
+const KEY = 'stand-in-secret-key'
+const COLORS = [['0x1b2a4e', '0xf0a35e'], ['0x2a1030', '0xe0563f'], ['0x0b3a4a', '0x7fd1c0'], ['0x4a3418', '0xf4dca0'], ['0x123018', '0xa8d060'], ['0x301020', '0xf090b0']]
+
+function footage(): string[] {
+  const dir = tmpDir('travel-assistant-src-')
+  return COLORS.map(([a, b], i) => {
+    const file = path.join(dir, `IMG_000${i + 1}.mp4`)
+    execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y',
+      '-f', 'lavfi', '-i', `gradients=s=1280x720:c0=${a}:c1=${b}:x0=0:y0=0:x1=0:y1=720:speed=0.01:seed=${i}:d=6:r=30`,
+      '-f', 'lavfi', '-i', `sine=f=${300 + i * 60}:d=6`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file], { timeout: 30_000 })
+    return file
+  })
+}
+
+interface Message { role: string; content: string | null; tool_calls?: unknown[] }
+interface Moment { id: string; file: string }
+interface Clip { id: string; file: string; protected: boolean }
+
+/** A model server on this computer. It answers from what the app really sent, as a model does. */
+async function standIn() {
+  const seen: Array<{ messages: Message[]; key: string | undefined; raw: string }> = []
+  let hold: Promise<void> | null = null
+  const decide = (messages: Message[]): { text?: string; tool?: [string, unknown] } => {
+    const user = messages.findLastIndex(m => m.role === 'user')
+    const ask = messages[user]!.content!
+    const answers = messages.slice(user + 1).filter(m => m.role === 'tool').map(m => m.content!)
+    if (answers.at(-1)?.startsWith('Error')) return { text: `I could not do that. ${answers.at(-1)}` }
+    if (ask.includes('reel')) {
+      if (answers.length === 0) return { text: 'I look for your best moments.', tool: ['search_footage', { query: '', usable_only: false, limit: 40 }] }
+      const { moments } = JSON.parse(answers[0]!) as { moments: Moment[] }
+      const files = [...new Set(moments.map(m => m.file))].sort().slice(0, 5)
+      const shots = files.map((file, i) => ({ moment: moments.find(m => m.file === file)!.id, duration_s: 2, from: 'start', why: `Shot ${i + 1} keeps the colors in motion.`, ...(i === 0 ? { text: 'Six days in Phuket' } : {}) }))
+      return { tool: ['propose_plan', { title: 'Phuket in ten seconds', concept: 'Fast colors, from the first sunset to the last night.', scenes: [{ purpose: 'Hook', shots: shots.slice(0, 2) }, { purpose: 'Day trip', shots: shots.slice(2) }] }] }
+    }
+    if (ask.includes('opening') || ask.includes('second clip')) {
+      if (answers.length === 0) return { tool: ['read_timeline', {}] }
+      const { clips } = JSON.parse(answers[0]!) as { clips: Clip[] }
+      if (answers.length === 1) return { tool: ['edit_timeline', ask.includes('opening')
+        ? { title: 'Faster opening', commands: [{ op: 'trim', clip: clips[0]!.id, from_start_s: 0.5, from_end_s: 0.5 }] }
+        : { title: 'Remove the second clip', commands: [{ op: 'remove', clip: clips[1]!.id }] }] }
+      return { text: 'The first shot is now one second long. Your own changes stay as they are.' }
+    }
+    return { text: 'Hello.' }
+  }
+  const server = createServer((q, s) => {
+    let raw = ''
+    q.on('data', d => { raw += d }).on('end', async () => {
+      const { messages } = JSON.parse(raw) as { messages: Message[] }
+      seen.push({ messages, key: q.headers.authorization, raw })
+      s.writeHead(200, { 'content-type': 'text/event-stream' })
+      if (hold) { s.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'I start to think' } }] })}\n\n`); await hold; s.destroy(); return }
+      const { text, tool } = decide(messages)
+      const send = (v: unknown) => s.write(`data: ${JSON.stringify(v)}\n\n`)
+      if (text) send({ choices: [{ delta: { content: text } }] })
+      if (tool) send({ choices: [{ delta: { tool_calls: [{ index: 0, id: `call_${seen.length}`, type: 'function', function: { name: tool[0], arguments: JSON.stringify(tool[1]) } }] } }] })
+      send({ choices: [{ delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } })
+      s.end('data: [DONE]\n\n')
+    })
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  return {
+    seen, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    holdNext: () => { let go!: () => void; hold = new Promise(r => { go = () => { hold = null; r() } }); return go },
+    close: () => new Promise(r => { server.closeAllConnections(); server.close(r) }),
+  }
+}
+
+interface Layer { id: string; t_start_us: number; t_end_us: number; params: { kind: string; media_id?: string; src_in_us?: number; src_out_us?: number } }
+const clips = async (page: Page) => (await rootSummary<{ tracks: Array<{ layers: Layer[] }> }>(page)).tracks.flatMap(t => t.layers)
+  .filter(l => l.params.kind === 'VideoClip').sort((a, b) => a.t_start_us - b.t_start_us)
+const spans = async (page: Page) => (await clips(page)).map(l => [l.t_start_us / 1e6, l.t_end_us / 1e6])
+
+test('the assistant plans a reel, the user edits it, and the assistant improves it with the manual edit kept', async () => {
+  test.setTimeout(180_000)
+  const model = await standIn()
+  const sources = footage()
+  const userDataDir = tmpDir('travel-assistant-profile-')
+  const shoot = async (page: Page, name: string) => {
+    const dir = process.env.TRAVEL_SHOTS_DIR
+    if (!dir) return
+    mkdirSync(dir, { recursive: true })
+    await page.screenshot({ path: path.join(dir, `${name}.png`) })
+  }
+  let app: ElectronApplication, page: Page
+  ;({ app, page } = await launchApp({ userDataDir }))
+  const state = () => invokeCmd<AssistantState>(page, 'assistant_state')
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 860))
+    await newProject(page, { parentFolder: tmpDir('travel-assistant-projects-'), name: 'Reel', canvas: { width: 1080, height: 1920, fpsNum: 30, fpsDen: 1 } })
+    for (const file of sources) await invokeCmd(page, 'import_media', { path: file })
+    await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).total).toBe(6)
+    await invokeCmd(page, 'library_analyze')
+    await expect.poll(async () => (await invokeCmd<LibraryStatus>(page, 'library_status')).analyzed, { timeout: 60_000 }).toBe(6)
+
+    const panel = page.locator('.assistant')
+    const input = panel.getByRole('textbox')
+    const send = panel.getByRole('button', { name: 'Send' })
+    await expect(panel.getByText('The assistant needs a key')).toBeVisible()
+    await input.fill('Make a reel')
+    await expect(send, 'no key, no request').toBeDisabled()
+    await shoot(page, 'assistant-setup')
+
+    await panel.getByRole('button', { name: 'Open settings' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Assistant settings' })
+    await dialog.getByLabel('API key').getByRole('textbox').or(dialog.locator('input[type=password]')).first().fill('not-a-real-key')
+    await shoot(page, 'assistant-settings')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(panel.getByText('Send text to api.anthropic.com?')).toBeVisible()
+    await expect(send, 'no consent, no request').toBeDisabled()
+    await shoot(page, 'assistant-consent')
+
+    await panel.getByRole('button', { name: 'Assistant settings' }).click()
+    await dialog.getByRole('combobox').first().click()
+    await page.getByRole('option', { name: 'Other compatible service' }).click()
+    await dialog.getByRole('textbox', { name: 'Address' }).fill(model.url)
+    await dialog.getByRole('textbox', { name: 'Model' }).fill('stand-in')
+    await dialog.locator('input[type=password]').fill(KEY)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(panel.getByText('Make a video with the assistant')).toBeVisible()
+    await input.fill('')
+    await shoot(page, 'assistant-intro')
+
+    await panel.getByRole('button', { name: /30 second vertical reel/ }).click()
+    await send.click()
+    const plan = panel.getByRole('region', { name: 'Plan' })
+    await expect(plan.getByText('Phuket in ten seconds')).toBeVisible()
+    await expect(plan.locator('img')).toHaveCount(5)
+    expect(await clips(page), 'a plan changes nothing').toEqual([])
+    expect(model.seen[0]!.key).toBe(`Bearer ${KEY}`)
+    await shoot(page, 'assistant-plan')
+    await plan.getByRole('button', { name: 'Add to timeline' }).click()
+    await expect.poll(() => spans(page)).toEqual([[0, 2], [2, 4], [4, 6], [6, 8], [8, 10]])
+    await expect(page.locator('.timeline-layer', { hasText: 'Six days in Phuket' }), 'the user sees each clip that the assistant adds').toBeVisible()
+
+    const mine = (await clips(page))[1]!
+    await invokeCmd(page, 'trim_layer', { layerId: mine.id, edge: 'out', newTUs: 3_500_000 })
+    const manual = (await clips(page)).find(l => l.id === mine.id)!
+    await input.fill('Make the opening stronger')
+    await input.press('Enter')
+    await expect(panel.getByText('The first shot is now one second long.')).toBeVisible()
+    const after = await clips(page)
+    expect(after.map(l => [l.t_start_us / 1e6, l.t_end_us / 1e6])).toEqual([[0, 1], [1, 2.5], [3, 5], [5, 7], [7, 9]])
+    expect(after[1]).toMatchObject({ id: mine.id, params: { src_in_us: manual.params.src_in_us, src_out_us: manual.params.src_out_us } })
+    await expect(page.locator('.media-optimizing-dot')).toHaveCount(0, { timeout: 30_000 })
+    const title = (await rootSummary<{ tracks: Array<{ layers: Layer[] }> }>(page)).tracks.flatMap(t => t.layers).find(l => l.params.kind === 'Text')!
+    expect([title.t_start_us, title.t_end_us], 'the title stays on its shot').toEqual([0, 1_000_000])
+    await page.locator(`.timeline-layer[data-layer-id="${title.id}"]`).click()
+    await shoot(page, 'assistant-edited')
+
+    const output = path.join(tmpDir('travel-assistant-out-'), 'reel.mp4')
+    const info = await page.evaluate(() => window.api.mcp.getInfo()) as McpInfoView
+    const client = new Client({ name: 'travel-assistant', version: '1' }, { capabilities: {} })
+    await client.connect(new StreamableHTTPClientTransport(new URL(info.url), { requestInit: { headers: { Authorization: `Bearer ${info.bearer_token}` } } }))
+    const call = async <T>(name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })).structuredContent as T
+    const { job_id } = await call<{ job_id: string }>('start_export', { request_id: 'reel', output_path: output, preset_id: 'builtin:match', settings: { fps: 30 } })
+    await expect.poll(async () => (await call<{ job: { state: string } }>('get_export_status', { job_id })).job.state, { timeout: 90_000 }).toBe('completed')
+    await client.close()
+    const { streams } = JSON.parse(execFileSync(process.env.FFPROBE || 'ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,duration', '-of', 'json', output], { encoding: 'utf8' })) as { streams: Array<{ codec_type: string; width?: number; height?: number; duration: string }> }
+    const video = streams.find(x => x.codec_type === 'video')!
+    expect(video).toMatchObject({ width: 1080, height: 1920 })
+    expect(Number(video.duration)).toBeCloseTo(9, 1)
+    if (process.env.TRAVEL_SHOTS_DIR) execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-ss', '0.5', '-i', output, '-frames:v', '1', '-vf', 'scale=360:-1', path.join(process.env.TRAVEL_SHOTS_DIR, 'assistant-export.png')])
+
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+    await input.fill('Remove the second clip')
+    await send.click()
+    await expect(panel.getByText(/I could not do that.*protected/)).toBeVisible()
+    expect(await clips(page)).toHaveLength(5)
+    await panel.getByText('Can change my clips').click()
+    await input.fill('Remove the second clip')
+    await send.click()
+    await expect.poll(async () => (await clips(page)).map(l => l.id)).not.toContain(mine.id)
+    await panel.getByRole('button', { name: 'Go back' }).last().click()
+    await expect.poll(async () => (await clips(page)).map(l => l.id)).toEqual(after.map(l => l.id))
+
+    const release = model.holdNext()
+    await input.fill('Think for a long time')
+    await send.click()
+    await expect(panel.getByText('I start to think')).toBeVisible()
+    await panel.getByRole('button', { name: 'Stop' }).click()
+    await expect(panel.getByText('Stopped.')).toBeVisible()
+    release()
+
+    const sent = model.seen.map(s => s.raw).join('\n')
+    for (const secret of [path.dirname(sources[0]!), userDataDir, KEY]) expect(sent, 'no path and no key in a request').not.toContain(secret)
+    expect(readFileSync(path.join(userDataDir, 'cloud_keys.json'), 'utf8')).not.toContain(KEY)
+
+    await invokeCmd(page, 'project_save')
+    const chat = (await state()).items
+    const project = (await invokeCmd<{ project_id: string }>(page, 'project_summary')).project_id
+    await app.close()
+    ;({ app, page } = await launchApp({ userDataDir }))
+    const recent = page.locator('.startup-screen').getByText('Reel', { exact: true }).first()
+    await recent.click()
+    await expect.poll(async () => (await state()).project_id).toBe(project)
+    expect((await state()).items, 'the chat stays with its project').toEqual(chat)
+    expect(await clips(page)).toHaveLength(5)
+  } finally {
+    await app.close()
+    await model.close()
+  }
+})
