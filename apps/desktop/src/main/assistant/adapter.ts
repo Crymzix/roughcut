@@ -8,7 +8,7 @@ import { frameGrid, snapOnGrid } from '../state/snap'
 /** A refused edit. The message goes to the model, so it says what to do. */
 export class EditRefused extends Error {}
 
-export interface Moment { media_id: string; label: string; src_start_us: number; src_end_us: number }
+export interface Moment { media_id: string; label: string; src_start_us: number; src_end_us: number; best_us?: number }
 export interface Music { media_id: string; label: string; length_us: number; beats_us: readonly number[] }
 export interface Sources {
   moment(id: string): Moment | undefined
@@ -97,11 +97,13 @@ export function outOfOrder(before: readonly string[], now: readonly string[]): S
 
 const fileOf = (item: MediaItem | undefined) => item?.label ?? item?.path_abs.split(/[\\/]/).at(-1) ?? ''
 
-function shotRange(moment: Moment, durationUs: number, from: 'start' | 'middle' | 'end'): { src_in_us: number; duration_us: number } {
+function shotRange(moment: Moment, durationUs: number, from: 'start' | 'middle' | 'end' | 'best'): { src_in_us: number; duration_us: number } {
   const room = moment.src_end_us - moment.src_start_us
   const duration_us = room > 0 ? Math.min(durationUs, room) : durationUs
   const spare = Math.max(0, room - duration_us)
-  return { src_in_us: moment.src_start_us + (from === 'end' ? spare : from === 'middle' ? Math.round(spare / 2) : 0), duration_us }
+  const before = from === 'start' ? 0 : from === 'end' ? spare
+    : from === 'best' && moment.best_us !== undefined ? Math.min(spare, Math.max(0, Math.round(moment.best_us - moment.src_start_us - duration_us / 2))) : Math.round(spare / 2)
+  return { src_in_us: moment.src_start_us + before, duration_us }
 }
 
 /** One batch of edits on a private copy of the project. */

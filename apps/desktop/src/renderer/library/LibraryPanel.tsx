@@ -28,6 +28,7 @@ import {
 } from "../ipc";
 import { requestSettings } from "../settings/settingsRequest";
 import { useProjectSummary } from "../state/projectStore";
+import { VideoWatch } from "./VideoWatch";
 
 const ORIENTATIONS: readonly LibraryOrientation[] = ["any", "portrait", "landscape"];
 const SPEECH: readonly LibrarySpeech[] = ["any", "with", "without"];
@@ -61,6 +62,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
   const [noModels, setNoModels] = useState(false);
   const [result, setResult] = useState<LibrarySearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unwatched, setUnwatched] = useState(0);
   const adding = useRef(false);
   const analyzed = status?.analyzed ?? 0;
   const steps = status?.steps_done ?? 0;
@@ -104,7 +106,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
       live = false;
       clearTimeout(timer);
     };
-  }, [text, orientation, usableOnly, hideSimilar, speech, analyzed, steps, mediaKey]);
+  }, [text, orientation, usableOnly, hideSimilar, speech, analyzed, steps, unwatched, mediaKey]);
 
   const add = useCallback(
     async (moment: LibraryMoment) => {
@@ -220,6 +222,7 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
         )
       )}
 
+      {analyzed > 0 && <VideoWatch changed={status} onUnwatched={setUnwatched} />}
       {noModels && status.labels_available && (
         <p className="library-note">
           {t("library.get_models")} <Button variant="outline" size="sm" onClick={() => requestSettings("footage")}>{t("library.open_settings")}</Button>
@@ -249,9 +252,9 @@ export function LibraryPanel({ onMutated }: { onMutated: () => Promise<void> }) 
                   </button>
                 </div>
                 <strong title={m.label}>{m.label}</strong>
-                {(m.says || m.shows) && (
-                  <p title={[m.says && t("library.says", { text: m.says }), m.shows?.text].filter(Boolean).join("\n")}>
-                    {m.says && (m.found_by.includes("speech") || !m.shows) ? t("library.says", { text: m.says }) : m.shows?.text}
+                {(m.says || m.watched || m.shows) && (
+                  <p title={[m.says && t("library.says", { text: m.says }), m.watched?.text ?? m.shows?.text, m.watched?.sound, m.watched?.problem].filter(Boolean).join("\n")}>
+                    {m.says && (m.found_by.includes("speech") || !(m.watched ?? m.shows)) ? t("library.says", { text: m.says }) : (m.watched ?? m.shows)?.text}
                   </p>
                 )}
                 <small title={m.tags.join(", ")}>

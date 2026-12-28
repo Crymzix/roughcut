@@ -1,5 +1,6 @@
 import { AI_PROFILES, type AiProfile } from '../../shared/ai'
 import type { DatabaseSync as Database } from 'node:sqlite'
+import { VIDEO_MODELS, VideoModelId, type VideoModel } from '../../shared/video'
 import { AssistantSettingsInput, type AssistantSettings, type CreativePlan, type EditChanges, type NoticeCode, type PicturePermission, type PlanSceneView, type PlanState, type ReviewIssue, type StoryView } from '../../shared/assistant'
 import type { ClipOrder, Provenance } from './adapter'
 import type { Picture, Turn } from './providers'
@@ -19,6 +20,7 @@ export type ChatRow =
   | { kind: 'stories'; stories: StoryView[] }
   | { kind: 'review'; issues: ReviewIssue[] }
   | { kind: 'looked'; count: number; host: string }
+  | { kind: 'watched'; seconds: number; host: string }
 
 export const DEFAULT_SETTINGS: AssistantSettings = {
   provider: 'anthropic', model: 'claude-opus-5-6', url: '', input_price: null, output_price: null, message_limit_usd: 1, month_limit_usd: 10,
@@ -134,6 +136,11 @@ export class AssistantStore implements Provenance {
   consent(host: string): void { this.setFact('consents-2', [...new Set([...this.consents(), host])]); this.setPictures(host, 'ask') }
   pictures(host: string): PicturePermission { return this.fact<Record<string, PicturePermission>>('pictures')?.[host] ?? 'ask' }
   setPictures(host: string, permission: PicturePermission): void { this.setFact('pictures', { ...this.fact<object>('pictures'), [host]: permission }) }
+  /** The permission to send small copies of videos with sound to the video service. */
+  videos(): PicturePermission { return this.fact<PicturePermission>('videos') ?? 'ask' }
+  setVideos(permission: PicturePermission): void { this.setFact('videos', permission) }
+  videoModel(): VideoModel['id'] { const saved = VideoModelId.safeParse(this.fact('video-model')); return saved.success ? saved.data : VIDEO_MODELS[0].id }
+  setVideoModel(id: VideoModel['id']): void { this.setFact('video-model', id) }
   profile(): AiProfile { return AI_PROFILES.find(p => p === this.fact('profile')) ?? 'local' }
   setProfile(profile: AiProfile): void { this.setFact('profile', profile) }
 

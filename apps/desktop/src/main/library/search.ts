@@ -4,7 +4,7 @@ import type { LibraryAi } from '../ai/local-models'
 import { NO_SPEECH, type Phrase, type Speech } from '../ai/speech'
 import type { DescriptionBody, MeaningBody, PicturesBody } from './layers'
 import { alike, vectorOf } from './similar'
-import type { LayerRow, LibraryStore } from './store'
+import type { LayerRow, LibraryStore, PartNote } from './store'
 import { isUsable } from './usable'
 import type { Vision } from './vision'
 
@@ -33,7 +33,7 @@ const strength = (value: number, { from, full }: { from: number; full: number })
 const rowsOf = (vectors: Float32Array | null, count: number) => vectors && count ? { vectors, size: vectors.length / count } : null
 const overlaps = (a: { start_us: number; end_us: number }, b: { start_us: number; end_us: number }) => a.start_us < b.end_us && a.end_us > b.start_us
 
-interface FileLayers { speech: Speech; description: DescriptionBody | null; pictures: (PicturesBody & { by: string; table: ReturnType<typeof rowsOf> }) | null; meaning: (MeaningBody & { by: string; table: ReturnType<typeof rowsOf> }) | null }
+interface FileLayers { notes: PartNote[]; speech: Speech; description: DescriptionBody | null; pictures: (PicturesBody & { by: string; table: ReturnType<typeof rowsOf> }) | null; meaning: (MeaningBody & { by: string; table: ReturnType<typeof rowsOf> }) | null }
 
 export class Searcher {
   private readonly files = new Map<string, FileLayers>()
@@ -49,6 +49,7 @@ export class Searcher {
     if (!missing.length) return
     const rows = new Map<string, LayerRow[]>(missing.map(h => [h, []]))
     for (const row of this.store.layers(missing)) rows.get(row.hash)!.push(row)
+    const notes = this.store.notes(missing)
     for (const [hash, found] of rows) {
       const of = (layer: LayerRow['layer']) => found.find(r => r.layer === layer)
       const pictures = of('pictures')
@@ -56,6 +57,7 @@ export class Searcher {
       const at = pictures?.body as PicturesBody | undefined
       const texts = meaning?.body as MeaningBody | undefined
       this.files.set(hash, {
+        notes: notes.filter(n => n.hash === hash),
         speech: of('speech')?.body as Speech | undefined ?? NO_SPEECH,
         description: of('description')?.body as DescriptionBody | undefined ?? null,
         pictures: pictures && at ? { ...at, by: pictures.made_by, table: rowsOf(pictures.vectors, at.at.length) } : null,
@@ -109,7 +111,8 @@ export class Searcher {
       if (query.usable_only && !isUsable(s)) continue
       const label = item.label ?? item.path_abs.split(/[\\/]/).at(-1) ?? ''
       const shows = layers.description?.moments.find(m => m.start_us === s.start_us && m.end_us === s.end_us)?.shows ?? null
-      const described = shows ? words([shows.text, shows.setting, ...shows.activities, ...shows.objects, ...shows.mood].join(' ')) : []
+      const watched = layers.notes.find(n => n.start_us === s.start_us && n.end_us === s.end_us)?.note ?? null
+      const described = words([...(watched ? [watched.text, watched.sound] : []), ...(shows ? [shows.text, shows.setting, ...shows.activities, ...shows.objects, ...shows.mood] : [])].join(' '))
       const matched = new Set<string>()
       const foundBy = new Set<FoundBy>()
       let quote: Phrase | undefined
@@ -158,11 +161,11 @@ export class Searcher {
       const named = terms.length ? hits / terms.length : 0
       moments.push({
         media_id: item.id, label, kind: item.kind === 'Image' ? 'Image' : 'Video',
-        src_start_us: s.start_us, src_end_us: s.end_us, src_keyframe_us: s.keyframe_us,
+        src_start_us: s.start_us, src_end_us: s.end_us, src_keyframe_us: watched?.best_us ?? s.keyframe_us,
         tags: s.tags.map(t => t.name), text: s.text, faces: s.faces, quality: s.quality, flags: s.flags,
         score: 10 * Math.max(named, picture, sense) + 3 * (named + picture + sense) + relevance + (s.quality ?? 0) * 0.3,
         matched: [...matched], found_by: [...foundBy], similar_to: null,
-        shows: shows && { text: shows.text, shot: shows.shot, opening: shows.opening, ending: shows.ending },
+        shows: shows && { text: shows.text, shot: shows.shot, opening: shows.opening, ending: shows.ending }, watched,
         says: (quote?.text ?? phrases.map(p => p.text).join(' ')).slice(0, QUOTE) || null, vector: vectorOf(s.print),
       })
     }

@@ -1,0 +1,227 @@
+import { promises as fs } from 'node:fs'
+import type { AssistantStore } from '../assistant/store'
+import { costOf, ServiceRefused } from '../assistant/providers'
+import type { FootageLibrary, WatchableClip } from '../library/library'
+import { VIDEO_CHANGED_EVENT, VIDEO_MODELS, VideoModelId, type VideoState, type WatchEnd } from '../../shared/video'
+import { GEMINI_URL, NoUse, PICTURES_PER_SECOND, ServiceBusy, type WatchRequest, type WatchService } from './gemini'
+import { CLIP_SCHEMA, ClipNotes, clipPrompt, REPORT_PROMPT, REPORT_SCHEMA, VideoReport, WATCH_VERSION } from './prompts'
+
+export const LONGEST_VIDEO_US = 120_000_000
+const MOST_PARTS = 20
+const REPORT_TOKENS = 6_000
+const MOST_FAILURES_IN_A_ROW = 3
+const HOST = new URL(GEMINI_URL).host
+/** Tokens for one picture and for one second of sound, from the video page of the service. */
+const PICTURE_TOKENS = { usual: 66, most: 258 }
+const SOUND_TOKENS = 32
+const SAFETY = 1.1
+
+export interface VideoDeps {
+  store: AssistantStore
+  library: () => Pick<FootageLibrary, 'watchable' | 'addNotes'> | null
+  project: () => string | null
+  key: () => string | null
+  hasKey: () => boolean
+  service: (key: string) => WatchService
+  small: (file: string, start_us: number, end_us: number, signal: AbortSignal) => Promise<Buffer>
+  /** The video on the timeline as an export makes it, in a file that is deleted after use. */
+  render: (start_us: number, end_us: number, signal: AbortSignal) => Promise<string>
+  send: (event: string, payload: unknown) => void
+  waitsMs?: readonly number[]
+  now?: () => Date
+}
+
+export interface Piece { clip: WatchableClip; parts: Array<{ start_us: number; end_us: number }> }
+
+/** Neighbouring parts of one clip go in one request, so the model sees how they continue. */
+export function piecesOf(clip: WatchableClip): Piece[] {
+  const pieces: Piece[] = []
+  for (const part of [...clip.parts].sort((a, b) => a.start_us - b.start_us)) {
+    const last = pieces.at(-1)?.parts
+    if (last && part.start_us === last.at(-1)!.end_us && last.length < MOST_PARTS && part.end_us - last[0]!.start_us <= LONGEST_VIDEO_US) last.push(part)
+    else pieces.push({ clip, parts: [part] })
+  }
+  return pieces
+}
+
+const spanOf = ({ parts }: Piece) => ({ start_us: parts[0]!.start_us, end_us: parts.at(-1)!.end_us })
+const outputLimit = (parts: number) => 2_000 + 400 * parts
+const inputTokens = (seconds: number, picture: number) => Math.ceil(seconds * (PICTURES_PER_SECOND * picture + SOUND_TOKENS)) + 1_500
+
+class End extends Error { constructor(readonly code: WatchEnd, readonly detail = '') { super(detail || code) } }
+export class OverLimit extends Error {}
+
+/** Sends small copies of videos to the video service, only with the permission of the user. */
+export class VideoWatcher {
+  private running: { abort: AbortController; label: string; done: number; total: number } | null = null
+  private ended: VideoState['ended'] = null
+  private failed: VideoState['failed'] = []
+
+  constructor(private readonly deps: VideoDeps) {}
+
+  private now(): Date { return this.deps.now?.() ?? new Date() }
+  private price() { return VIDEO_MODELS.find(m => m.id === this.deps.store.videoModel())! }
+  private usd(input: number, output: number): number { const p = this.price(); return (input * p.input + output * p.output) / 1e6 }
+  private most(seconds: number, output: number): number { return this.usd(inputTokens(seconds, PICTURE_TOKENS.most) * SAFETY, output) }
+
+  /** True only while the user allows it, with a key, and not in the profile that stays on this computer. */
+  mayWatch(): boolean { return this.deps.store.videos() === 'allowed' && this.deps.store.profile() !== 'local' && this.deps.hasKey() }
+
+  state(): VideoState {
+    const { store } = this.deps
+    const clips = this.deps.library()?.watchable() ?? []
+    const pieces = clips.flatMap(piecesOf)
+    const left = { clips: clips.filter(c => c.parts.length).length, seconds: 0, about_usd: 0, most_usd: 0 }
+    for (const piece of pieces) {
+      const { start_us, end_us } = spanOf(piece)
+      const seconds = (end_us - start_us) / 1e6
+      left.seconds += seconds
+      left.about_usd += this.usd(inputTokens(seconds, PICTURE_TOKENS.usual), 500 + 150 * piece.parts.length)
+      left.most_usd += this.most(seconds, outputLimit(piece.parts.length))
+    }
+    const run = this.running
+    return {
+      host: HOST, permission: store.profile() === 'local' && store.videos() === 'allowed' ? 'ask' : store.videos(), has_key: this.deps.hasKey(), model: store.videoModel(), left,
+      watched_clips: clips.filter(c => !c.parts.length).length,
+      running: run && { label: run.label, done: run.done, total: run.total }, ended: this.ended, failed: this.failed,
+    }
+  }
+
+  private changed(): void { this.deps.send(VIDEO_CHANGED_EVENT, this.state()) }
+
+  allow(allow: unknown): VideoState {
+    if (typeof allow !== 'boolean') throw new Error('The answer must be yes or no.')
+    const { store } = this.deps
+    if (allow && !this.deps.hasKey()) throw new Error('Save a key for Google Gemini first.')
+    store.setVideos(allow ? 'allowed' : 'declined')
+    if (allow && store.profile() === 'local') store.setProfile('balanced')
+    if (!allow) this.stop()
+    this.changed()
+    return this.state()
+  }
+
+  chooseModel(id: unknown): VideoState {
+    if (this.running) throw new Error('Stop the work with the videos first.')
+    this.deps.store.setVideoModel(VideoModelId.parse(id))
+    this.changed()
+    return this.state()
+  }
+
+  profileChanged(): void {
+    if (this.deps.store.profile() !== 'local') return
+    this.deps.store.setVideos('ask')
+    this.stop()
+    this.changed()
+  }
+
+  stop(): VideoState { this.running?.abort.abort(); return this.state() }
+
+  start(): VideoState {
+    void this.watchClips().catch(e => console.warn('[video]', e))
+    return this.state()
+  }
+
+  async watchClips(): Promise<void> {
+    if (this.running) throw new Error('The app watches videos already.')
+    if (!this.mayWatch()) throw new Error('The user did not allow videos.')
+    const project = this.deps.project()
+    const library = this.deps.library()
+    if (!project || !library) throw new Error('Open a project first.')
+    const pieces = library.watchable().flatMap(piecesOf)
+    const run = this.running = { abort: new AbortController(), label: pieces[0]?.clip.label ?? '', done: 0, total: pieces.length }
+    this.ended = null
+    this.failed = []
+    this.changed()
+    let inARow = 0
+    try {
+      for (const piece of pieces) {
+        run.label = piece.clip.label
+        this.changed()
+        if (this.deps.project() !== project) throw new End('project_changed')
+        try {
+          const notes = await this.watchPiece(project, piece, run.abort.signal)
+          library.addNotes(piece.clip.hash, `${this.deps.store.videoModel()}/${WATCH_VERSION}`, notes)
+          inARow = 0
+        } catch (e) {
+          if (run.abort.signal.aborted) throw new End('stopped')
+          if (e instanceof End) throw e
+          if (e instanceof OverLimit) throw new End('month_limit')
+          const error = e instanceof Error ? e.message : String(e)
+          if (e instanceof ServiceRefused) throw new End('service', error)
+          this.failed.push({ label: piece.clip.label, error })
+          if (++inARow === MOST_FAILURES_IN_A_ROW) throw new End('failed', error)
+        }
+        run.done++
+      }
+    } catch (e) {
+      this.ended = e instanceof End ? { code: e.code, detail: e.detail } : { code: 'failed', detail: e instanceof Error ? e.message : String(e) }
+    } finally {
+      this.running = null
+      this.changed()
+    }
+  }
+
+  private async watchPiece(project: string, piece: Piece, signal: AbortSignal) {
+    const { start_us, end_us } = spanOf(piece)
+    const at = (us: number) => (us - start_us) / 1e6
+    const json = await this.ask(project, piece.clip.path, start_us, end_us, Infinity, {
+      prompt: clipPrompt(piece.parts.map(p => ({ from_s: at(p.start_us), to_s: at(p.end_us) }))), schema: CLIP_SCHEMA, max_tokens: outputLimit(piece.parts.length),
+    }, signal)
+    const { parts } = ClipNotes.parse(json.answer)
+    return piece.parts.map((part, i) => {
+      const n = parts.find(p => p.part === i + 1)
+      if (!n?.shows) throw new Error('The service did not describe each part of this video.')
+      const best = Math.round(start_us + n.best_s * 1e6)
+      const inside = best >= part.start_us && best <= part.end_us
+      return { ...part, note: { text: n.shows, sound: n.sound, problem: n.problem, best_us: inside ? best : Math.round((part.start_us + part.end_us) / 2), opening: Math.round(n.opening), ending: Math.round(n.ending) } }
+    })
+  }
+
+  /** The finished video, for the assistant. `limit_usd` is what the message of the user can still cost. */
+  async watchTimeline(start_us: number, end_us: number, limit_usd: number, signal: AbortSignal): Promise<{ report: VideoReport }> {
+    const project = this.deps.project()
+    if (!project || !this.mayWatch()) throw new Error('The user did not allow videos.')
+    this.assertBudget((end_us - start_us) / 1e6, REPORT_TOKENS, limit_usd)
+    const file = await this.deps.render(start_us, end_us, signal)
+    try {
+      const { answer } = await this.ask(project, file, 0, end_us - start_us, limit_usd, { prompt: REPORT_PROMPT, schema: REPORT_SCHEMA, max_tokens: REPORT_TOKENS }, signal)
+      return { report: VideoReport.parse(answer) }
+    } finally { await fs.rm(file, { force: true }) }
+  }
+
+  private assertBudget(seconds: number, output: number, limit_usd: number): number {
+    const { store } = this.deps
+    const most = this.most(seconds, output)
+    if (most > Math.min(limit_usd, store.settings().month_limit_usd - store.spentMonth(this.now()))) throw new OverLimit('This video can cost more than the spending limit.')
+    return most
+  }
+
+  private async ask(project: string, file: string, start_us: number, end_us: number, limit_usd: number, request: Pick<WatchRequest, 'prompt' | 'schema' | 'max_tokens'>, signal: AbortSignal): Promise<{ answer: unknown }> {
+    const { store } = this.deps
+    const model = this.price()
+    const mp4 = await this.deps.small(file, start_us, end_us, signal)
+    const waits = this.deps.waitsMs ?? [5_000, 20_000]
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted()
+      if (!this.mayWatch()) throw new End('stopped')
+      const most = this.assertBudget((end_us - start_us) / 1e6, request.max_tokens, limit_usd)
+      const entry = store.reserve(project, 'gemini-video', model.id, most, this.now())
+      const cost = (usage: NoUse['usage']) => usage ? costOf([usage], model.id, { model: { input: model.input, output: model.output, cache_read: model.input, cache_write: model.input }, fallback: null }) : most
+      try {
+        const { json, usage } = await this.deps.service(this.deps.key()!)({ ...request, model: model.id, mp4, signal })
+        store.settle(entry, cost(usage))
+        return { answer: json }
+      } catch (e) {
+        store.settle(entry, e instanceof ServiceRefused ? 0 : e instanceof NoUse ? cost(e.usage) : most)
+        if (!(e instanceof ServiceBusy) || attempt >= waits.length) throw e
+        await new Promise<void>((done, stop) => {
+          const timer = setTimeout(() => { signal.removeEventListener('abort', off); done() }, waits[attempt])
+          const off = () => { clearTimeout(timer); stop(new End('stopped')) }
+          signal.addEventListener('abort', off, { once: true })
+        })
+      }
+    }
+  }
+
+  close(): void { this.running?.abort.abort() }
+}

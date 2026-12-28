@@ -1,5 +1,6 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
 import { LAYERS, type Layer } from '../../shared/ai'
+import type { WatchedNote } from '../../shared/video'
 import type { Beats } from './beats'
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
@@ -39,9 +40,16 @@ const MIGRATIONS = [`
     attempts INTEGER NOT NULL DEFAULT 0, error TEXT, seq INTEGER NOT NULL,
     made_by TEXT, made_at TEXT, took_ms INTEGER, body TEXT, vectors BLOB,
     PRIMARY KEY (hash, layer)
+  )`,
+`CREATE TABLE watched (
+    hash TEXT NOT NULL, start_us INTEGER NOT NULL, end_us INTEGER NOT NULL,
+    made_by TEXT NOT NULL, made_at TEXT NOT NULL, body TEXT NOT NULL,
+    PRIMARY KEY (hash, start_us, end_us)
   )`]
 
 export interface LayerJob { hash: string; layer: Layer; wanted: string }
+/** What an online video model saw in one part of a file. */
+export interface PartNote { start_us: number; end_us: number; note: WatchedNote }
 /** What a model made from one file. `made_by` names the model, its version, the method and the input. */
 export interface LayerRow { hash: string; layer: Layer; made_by: string; made_at: string; body: unknown; vectors: Float32Array | null }
 export interface LayerUse { layer: Layer; files: number; average_ms: number | null }
@@ -184,6 +192,15 @@ export class LibraryStore {
   /** Real work on this computer, for all projects. */
   layerUse(): LayerUse[] {
     return this.db.prepare(`SELECT layer, count(*) AS files, avg(took_ms) AS average_ms FROM layers WHERE made_by IS NOT NULL GROUP BY layer`).all() as unknown as LayerUse[]
+  }
+
+  addNotes(hash: string, made_by: string, notes: readonly PartNote[]): void {
+    const add = this.db.prepare('INSERT OR REPLACE INTO watched (hash, start_us, end_us, made_by, made_at, body) VALUES (?, ?, ?, ?, ?, ?)')
+    this.transaction(() => { for (const n of notes) add.run(hash, n.start_us, n.end_us, made_by, new Date().toISOString(), JSON.stringify(n.note)) })
+  }
+  notes(hashes: readonly string[]): Array<PartNote & { hash: string }> {
+    return (this.db.prepare('SELECT hash, start_us, end_us, body FROM watched WHERE hash IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(hashes)) as unknown as Array<{ hash: string; start_us: number; end_us: number; body: string }>).map(({ body, ...n }) => ({ ...n, note: JSON.parse(body) as WatchedNote }))
   }
 
   beats(hash: string): Beats | null {

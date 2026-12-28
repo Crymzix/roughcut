@@ -59,6 +59,13 @@ function setup() {
 }
 
 describe('export desktop notifications', () => {
+  it.each(terminalStates)('ends a temporary export without a window or a notification: $state.kind', async ({ state }) => {
+    const { result } = setup()
+    await act(async () => { result.current.setExportState({ ...state, job: { temporary: true } } as unknown as ExportState) })
+    expect(result.current.exportState).toBeNull()
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it.each(terminalStates)('notifies for $state.kind while unfocused', async ({ state, title, body }) => {
     const { result } = setup()
     await act(async () => { result.current.setExportState(state) })

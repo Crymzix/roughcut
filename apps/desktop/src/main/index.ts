@@ -147,6 +147,7 @@ const e2eStalledEncoderMs = process.env.WEFTCUT_E2E_BUILD === '1'
 // E2E builds only: a hardware encoder that fails, for the software retry
 // (`e2e_failing_hardware_encoder` in native/src/export/videosink.rs).
 const e2eFailingHardwareEncoder = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.WEFTCUT_E2E_FAILING_HARDWARE_ENCODER === '1'
+const e2eVideoUrl = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.TRAVEL_E2E_VIDEO_URL?.startsWith('http://127.0.0.1:') ? process.env.TRAVEL_E2E_VIDEO_URL : null
 const useNativeViewer = !app.isPackaged && ['viewer', 'copy'].includes(process.env.WEFTCUT_NATIVE_VIDEO ?? '')
 const sharedViewer = process.platform === 'win32' && process.env.WEFTCUT_NATIVE_VIDEO === 'viewer'
 let mainWindow: BrowserWindow | null = null
@@ -208,6 +209,7 @@ let library: FootageLibrary | null = null
 let localModels: LocalModels | null = null
 let installedContent: (id: string) => string | null = () => null
 let assistant: import('./assistant/assistant.js').Assistant | null = null
+let videos: import('./video/watcher.js').VideoWatcher | null = null
 // Audio-effect bake orchestrator (ADR 0063). Module-scoped for the same reason
 // as `tsHost`: the `backend:invoke` handler and the before-quit hook both reach
 // it, and it does not exist until whenReady has built the actor it subscribes to.
@@ -1424,8 +1426,9 @@ void app.whenReady().then(async () => {
   })
   try {
     const { openAssistant } = await import('./assistant/host.js')
-    assistant = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer,
-      frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) })
+    ;({ assistant, videos } = openAssistant({ dir: path.join(dataRoot.dataRoot, 'assistant'), scratch: path.join(dataRoot.cacheDir, 'video-watch'), host: tsHost, library: () => library, local: () => localModels, send: emitToRenderer,
+      ...(e2eVideoUrl ? { videoUrl: e2eVideoUrl } : {}),
+      frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) }))
   } catch (error) { console.warn('[assistant] not available', error) }
   const videoDeps = {
     actor: tsHost.actor,
@@ -2060,9 +2063,19 @@ void app.whenReady().then(async () => {
     }
     if (channel === 'ai_overview' || channel === 'ai_set_profile') {
       if (!library || !assistant) throw new Error('The footage library cannot open. See the app log.')
-      if (channel === 'ai_set_profile') { assistant.setProfile(args.profile); library.modelsChanged() }
+      if (channel === 'ai_set_profile') { assistant.setProfile(args.profile); videos?.profileChanged(); library.modelsChanged() }
       const { overviewOf } = await import('./ai/host.js')
       return overviewOf(models!, library, assistant.profile(), dataRoot.dataRoot)
+    }
+    if (channel.startsWith('video_watch_')) {
+      if (!videos) throw new Error('The assistant cannot open. See the app log.')
+      switch (channel) {
+        case 'video_watch_state': return videos.state()
+        case 'video_watch_allow': return videos.allow(args.allow)
+        case 'video_watch_model': return videos.chooseModel(args.model)
+        case 'video_watch_start': return videos.start()
+        case 'video_watch_stop': return videos.stop()
+      }
     }
     if (channel.startsWith('assistant_')) {
       if (!assistant) throw new Error('The assistant cannot open. See the app log.')
@@ -3270,6 +3283,7 @@ app.on('before-quit', (event) => {
   // Abort in-flight bakes and stop watching the actor: an ffmpeg child that
   // outlives the quit holds the artifact's temp file open.
   audioFxBaker?.dispose(); audioFxBaker = null
+  videos?.close(); videos = null
   assistant?.close(); assistant = null
   library?.close(); library = null
   // Before Electron starts closing windows: a capture that outlives them rebuilds

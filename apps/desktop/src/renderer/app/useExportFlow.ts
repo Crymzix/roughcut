@@ -6,7 +6,7 @@ import {
 } from "@/bridge/notification";
 import { reveal as revealInShell } from "@/bridge/shell";
 import { getCurrentWindow, ProgressBarStatus, SecondaryWindow } from "@/bridge/window";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { decodeExportFault, jobFaults } from "../../shared/exportFault";
 import { failedState, type ExportState } from "../panels/ExportPanel";
@@ -99,13 +99,18 @@ export function useExportFlow(deps: {
     exportLog.observe(exportState);
   }, [exportLog, exportState]);
 
+  const temporaryEnded = exportState?.job?.temporary === true && (exportState.kind === "complete" || exportState.kind === "error" && !exportState.onRetry);
+  useLayoutEffect(() => {
+    if (temporaryEnded) setExportState(null);
+  }, [temporaryEnded]);
+
   // Native toast when an export reaches a terminal state while the window
   // is unfocused — the in-app panel and taskbar progress are invisible to
   // a user working in another app. Terminal states are set exactly once
   // per export, so this fires at most once each. Best-effort.
   useEffect(() => {
     if (
-      !exportState ||
+      !exportState || exportState.job?.temporary ||
       (exportState.kind !== "complete" && exportState.kind !== "error")
     ) {
       return;

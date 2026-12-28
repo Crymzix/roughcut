@@ -159,3 +159,9 @@
 
 .library-still button:hover,
 .library-still button:focus-visible { background: var(--primary); }
+
+.library-watch { display: flex; flex-direction: column; gap: calc(6 * var(--ui-px)); }
+.library-watch .library-job.is-ready { flex-wrap: nowrap; }
+.library-watch .library-job p { flex: 1 1 calc(160 * var(--ui-px)); margin: 0; line-height: 1.45; }
+.library-watch-settings { display: inline-flex; padding: calc(4 * var(--ui-px)); border: 0; background: transparent; color: var(--muted-foreground); }
+.library-watch-settings:hover { color: var(--foreground); }

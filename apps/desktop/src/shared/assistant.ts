@@ -16,7 +16,7 @@ const words = (max: number) => z.string().trim().min(1).max(max)
 export const ShotPlan = z.strictObject({
   moment: id.describe('A moment id from search_footage.'),
   duration_s: z.number().min(0.4).max(30).describe('Length on the timeline. A longer value than the moment is cut to the moment.'),
-  from: z.enum(['start', 'middle', 'end']).default('start').describe('The part of the moment to use.'),
+  from: z.enum(['start', 'middle', 'end', 'best']).default('start').describe('The part of the moment to use. "best": around best_at_s, when the moment has it.'),
   text: words(120).optional().describe('Short on-screen text for this shot.'),
   why: words(300).describe('One sentence for the user: why this shot is here.'),
 })
@@ -86,6 +86,7 @@ export type ChatItem =
   | { kind: 'stories'; id: string; stories: StoryView[] }
   | { kind: 'review'; id: string; issues: ReviewIssue[] }
   | { kind: 'looked'; id: string; count: number; host: string }
+  | { kind: 'watched'; id: string; seconds: number; host: string }
   | { kind: 'plan'; id: string; title: string; concept: string; state: PlanState; duration_us: number; scenes: PlanSceneView[]; music: { label: string; bpm: number | null; on_beat: boolean } | null }
 
 export interface EditChanges { added: number; removed: number; changed: number }
@@ -122,6 +123,8 @@ export interface AssistantState {
   pictures: PicturePermission | null
   /** The model on this computer that can run the assistant, or null. */
   local_model: string | null
+  /** The user allows the video service, which has a cost also when the assistant runs on this computer. */
+  videos: boolean
   spent_month_usd: number
   spent_chat_usd: number
 }

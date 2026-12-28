@@ -3,7 +3,7 @@
 `apps/desktop/src/main/library/search.ts` combines five kinds of proof for each moment:
 
 1. **Label, text in the picture, or file name** that matches a word.
-2. **Description** that has a word of the question.
+2. **Description**, or a note of the video model, that has a word of the question. The notes have no vector, so they do not match by meaning.
 3. **Speech** that has a word of the question.
 4. **Picture**: the vector of the question and the vector of the picture are near.
 5. **Meaning**: the vector of the question and the vector of a description or a phrase are near.

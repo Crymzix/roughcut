@@ -228,7 +228,7 @@ export function AssistantChat() {
       </form>
       <footer className="assistant-footer">
         <small>
-          {destination?.local
+          {destination?.local && !state.videos
             ? t("assistant.spent_local")
             : t("assistant.spent", { chat: dollars(state.spent_chat_usd), month: dollars(state.spent_month_usd), limit: dollars(state.settings.month_limit_usd) })}
         </small>
@@ -308,6 +308,8 @@ function Item({ item, busy, onDecide, onError, onMake }: {
       );
     case "looked":
       return <p className="assistant-notice">{t("assistant.looked", { count: item.count, host: item.host })}</p>;
+    case "watched":
+      return <p className="assistant-notice">{t("assistant.watched", { length: formatMediaDuration(item.seconds * 1e6), host: item.host })}</p>;
     case "review":
       return (
         <section className="assistant-card" aria-label={t("assistant.review_label")}>

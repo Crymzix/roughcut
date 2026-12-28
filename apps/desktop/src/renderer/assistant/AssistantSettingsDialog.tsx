@@ -125,7 +125,7 @@ export function AssistantSettingsDialog({ state, onSaved, onClose }: {
           </>
         )}
         {!local && <Dollars label={t("assistant.message_limit")} value={draft.message_limit_usd} min={0.01} max={100} onChange={(v) => v !== null && patch({ message_limit_usd: v })} />}
-        {!local && <Dollars label={t("assistant.month_limit")} value={draft.month_limit_usd} min={0.01} onChange={(v) => v !== null && patch({ month_limit_usd: v })} />}
+        {(!local || state.videos) && <Dollars label={t("assistant.month_limit")} value={draft.month_limit_usd} min={0.01} onChange={(v) => v !== null && patch({ month_limit_usd: v })} />}
         {!local && <p>{t("assistant.limits_hint")}</p>}
         {error && <p role="alert" className="assistant-notice is-error">{error}</p>}
         <div className="assistant-settings-actions">

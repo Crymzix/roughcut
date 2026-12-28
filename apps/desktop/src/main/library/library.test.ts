@@ -263,6 +263,22 @@ describe('the layers of the models', () => {
   }
   const spoken = (hash: string, label: string): MediaItem => { const m = media(hash, label); return { ...m, metadata: { ...m.metadata, audio: {} } } as MediaItem }
   const done = (library: FootageLibrary) => vi.waitFor(() => expect(library.status().steps_left).toBe(0))
+
+  it('offers usable video parts one time, and finds them by what the video model saw and heard', async () => {
+    const photo = { ...media('c'.repeat(64), 'photo.jpg'), kind: 'Image' as const }
+    const { library } = setup([media(BEACH, 'beach.mov'), media(MARKET, 'black.mov'), photo], { 'black.mov': picture({ utility: true }) })
+    expect(library.watchable()).toEqual([])
+    library.analyze()
+    await done(library)
+    const part = { start_us: 0, end_us: 4_000_000 }
+    expect(library.watchable()).toEqual([{ hash: BEACH, label: 'beach.mov', path: '/home/u/beach.mov', parts: [part] }])
+    expect((await library.search(ask('dolphin'))).moments).toEqual([])
+    library.addNotes(BEACH, 'model/1', [{ ...part, note: { text: 'A dolphin jumps.', sound: 'People cheer', problem: '', best_us: 1_000_000, opening: 9, ending: 2 } }])
+    expect(library.watchable()[0]!.parts).toEqual([])
+    for (const word of ['dolphin', 'cheer']) expect((await library.search(ask(word))).moments[0]).toMatchObject({ label: 'beach.mov', src_keyframe_us: 1_000_000, watched: { text: 'A dolphin jumps.' }, found_by: ['description'] })
+    library.close()
+  })
+
   const labels = async (library: FootageLibrary, q: LibraryQuery) => (await library.search(q)).moments.map(m => m.label)
 
   it('adds each layer once, and uses it again after a restart', async () => {

@@ -56,4 +56,4 @@
 .assistant-field > div { display: flex; align-items: center; gap: calc(8 * var(--ui-px)); min-width: 0; }
 .assistant-field > div > :first-child { flex: 1; min-width: 0; }
 .assistant-field > div > .app-switch { flex: none; }
-.assistant-settings-actions { display: flex; justify-content: flex-end; }
+.assistant-settings-actions { display: flex; justify-content: flex-end; gap: calc(8 * var(--ui-px)); }

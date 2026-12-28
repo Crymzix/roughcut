@@ -1,4 +1,5 @@
 import type { AssistantSend, AssistantSettings, AssistantState, ProviderId } from "../../shared/assistant";
+import type { VideoModel, VideoState } from "../../shared/video";
 import type { LibraryQuery, LibrarySearchResult, LibraryStatus } from "../../shared/library";
 import type { MotifStatus } from '../../shared/motifs/projectMotifs';
 import type { PortabilityReport } from '../../shared/portability';
@@ -850,6 +851,11 @@ export const assistantConfigure = (settings: AssistantSettings): Promise<Assista
 export const assistantSaveKey = (provider: ProviderId, key: string): Promise<AssistantState> =>
   invoke<AssistantState>("assistant_save_key", { provider, key });
 export const assistantPictures = (host: string, allow: boolean): Promise<AssistantState> => invoke<AssistantState>("assistant_pictures", { host, allow });
+export const videoWatchState = (): Promise<VideoState> => invoke<VideoState>("video_watch_state");
+export const videoWatchAllow = (allow: boolean): Promise<VideoState> => invoke<VideoState>("video_watch_allow", { allow });
+export const videoWatchModel = (model: VideoModel["id"]): Promise<VideoState> => invoke<VideoState>("video_watch_model", { model });
+export const videoWatchStart = (): Promise<VideoState> => invoke<VideoState>("video_watch_start");
+export const videoWatchStop = (): Promise<VideoState> => invoke<VideoState>("video_watch_stop");
 export const assistantConsent = (host: string): Promise<AssistantState> => invoke<AssistantState>("assistant_consent", { host });
 
 export const aiOverview = (): Promise<AiOverview> => invoke<AiOverview>("ai_overview");

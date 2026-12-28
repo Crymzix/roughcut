@@ -16,6 +16,8 @@ export interface ExportJob {
   settings: ExportSettings;
   range: { startUs: number; endUs: number };
   agent: boolean;
+  /** A file for the app itself, so the end shows no window and no notification. */
+  temporary?: true;
   can_cancel?: boolean;
   can_retry?: boolean;
   phase?: string;

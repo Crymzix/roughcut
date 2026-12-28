@@ -5,7 +5,8 @@ import type { MediaItem } from '../state/model'
 import { findBeats, NO_BEATS, type Beats } from './beats'
 import { makeLayer, wantedMaker } from './layers'
 import { Searcher } from './search'
-import type { LayerJob, LibraryStore, Segment, StoredSegment } from './store'
+import type { LayerJob, LibraryStore, PartNote, Segment, StoredSegment } from './store'
+import { isUsable } from './usable'
 import type { Vision } from './vision'
 
 const LONGEST_SEGMENT_US = 8_000_000
@@ -42,6 +43,9 @@ export function splitLong(spans: readonly Span[], longestUs = LONGEST_SEGMENT_US
 }
 
 class Stopped extends Error {}
+
+/** An analyzed video of the open project, with the usable parts that the video service has not watched. */
+export interface WatchableClip { hash: string; label: string; path: string; parts: Span[] }
 
 export class FootageLibrary {
   private running: { hash: string; label: string; layer: Layer | null; abort: AbortController } | null = null
@@ -133,6 +137,24 @@ export class FootageLibrary {
   segments(mediaId: string): StoredSegment[] {
     const hash = this.deps.pool()?.[mediaId]?.file_hash_blake3
     return hash && HASH.test(hash) ? this.deps.store.segments([hash]) : []
+  }
+
+  watchable(): WatchableClip[] {
+    const items = new Map([...this.items()].filter(([, item]) => item.kind === 'Video'))
+    const segments = byHash(this.deps.store.segments([...items.keys()]))
+    const notes = byHash(this.deps.store.notes([...items.keys()]))
+    return [...items].flatMap(([hash, item]) => {
+      const usable = (segments.get(hash) ?? []).filter(isUsable)
+      const known = new Set(notes.get(hash)?.map(n => `${n.start_us}:${n.end_us}`))
+      return usable.length ? [{ hash, label: labelOf(item), path: item.path_abs, parts: usable.filter(s => s.end_us > s.start_us && !known.has(`${s.start_us}:${s.end_us}`)).map(({ start_us, end_us }) => ({ start_us, end_us })) }] : []
+    })
+  }
+
+  addNotes(hash: string, by: string, notes: readonly PartNote[]): void {
+    if (this.closed) return
+    this.deps.store.addNotes(hash, by, notes)
+    this.searcher.forget(hash)
+    this.changed()
   }
 
   /** The sound files of the open project. */

@@ -1,9 +1,12 @@
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, promises as fs, rmSync } from 'node:fs'
 import path from 'node:path'
 import { BRAND } from '../../shared/brand'
 import type { ProviderId } from '../../shared/assistant'
 import { hasStoredKey, loadAllKeys, setKey } from '../keys'
 import type { FootageLibrary } from '../library/library'
+import { geminiVideo, GEMINI_URL } from '../video/gemini'
+import { smallVideo } from '../video/small'
+import { VideoWatcher } from '../video/watcher'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { editorAdapter } from './adapter'
 import { Assistant } from './assistant'
@@ -14,21 +17,53 @@ import { AssistantStore } from './store'
 
 const keyTag = (id: ProviderId) => `assistant:${id}`
 
-export function openAssistant({ dir, host, library, local, frame, send }: {
+/** An export of the timeline in a private folder. */
+async function renderTimeline(host: Pick<TsActorHost, 'exportJobs'>, folder: string, start_us: number, end_us: number, signal: AbortSignal): Promise<string> {
+  const jobs = host.exportJobs!
+  await fs.rm(folder, { recursive: true, force: true })
+  await fs.mkdir(folder, { recursive: true })
+  const { job_id } = await jobs.start({ output_path: path.join(folder, `${BRAND.name} check.mp4`), preset_id: 'builtin:match', range: { t_start_us: start_us, t_end_us: end_us } }, true, true)
+  const stop = () => { void jobs.cancel(job_id, { kind: 'app' }).catch(() => {}) }
+  signal.addEventListener('abort', stop, { once: true })
+  if (signal.aborted) stop()
+  try {
+    for (;;) {
+      const job = jobs.status(job_id)!
+      if (job.state === 'completed') return job.output_path
+      if (job.state === 'awaiting_retry') { stop(); throw new Error('The app could not make this video.') }
+      if (job.state === 'failed' || job.state === 'cancelled') { signal.throwIfAborted(); throw new Error(job.error?.message ?? 'The export of this video stopped.') }
+      await jobs.waitForStateChange(job_id, 60_000)
+    }
+  } finally { signal.removeEventListener('abort', stop) }
+}
+
+export function openAssistant({ dir, scratch, videoUrl = GEMINI_URL, host, library, local, frame, send }: {
   dir: string
+  scratch: string
+  /** Only a test changes it. */
+  videoUrl?: string
   host: Pick<TsActorHost, 'actor' | 'agent' | 'openedProject' | 'exportJobs'>
   library: () => FootageLibrary | null
   local: () => LocalModels | null
   /** One frame of a media file, as a data URL. */
   frame: (mediaId: string, timeUs: number) => Promise<string>
   send: (event: string, payload: unknown) => void
-}): Assistant {
+}): { assistant: Assistant; videos: VideoWatcher } {
   mkdirSync(dir, { recursive: true })
   const store = new AssistantStore(path.join(dir, 'assistant.db'))
-  return new Assistant({
-    store, library, send,
+  const project = () => host.openedProject() ? host.actor.snapshot().project_id : null
+  rmSync(scratch, { recursive: true, force: true })
+  const key = (id: ProviderId) => loadAllKeys()[keyTag(id)] ?? null
+  const videos = new VideoWatcher({
+    store, library, send, project,
+    hasKey: () => hasStoredKey(keyTag('gemini')), key: () => key('gemini'),
+    service: secret => geminiVideo(secret, videoUrl),
+    small: (file, start, end, signal) => smallVideo(path.join(scratch, 'small'), file, start, end, signal),
+    render: (start, end, signal) => renderTimeline(host, path.join(scratch, 'timeline'), start, end, signal),
+  })
+  const assistant = new Assistant({
+    store, library, send, project, videos,
     editor: editorAdapter({ actor: () => host.actor, client: BRAND.name, provenance: store }),
-    project: () => host.openedProject() ? host.actor.snapshot().project_id : null,
     localModel: () => local()?.chatModel() ?? null,
     provider: (settings, key) => settings.provider !== 'local' ? openProvider(settings, key) : {
       id: 'local',
@@ -48,8 +83,9 @@ export function openAssistant({ dir, host, library, local, frame, send }: {
       },
     },
     hasKey: id => hasStoredKey(keyTag(id)),
-    key: id => loadAllKeys()[keyTag(id)] ?? null,
+    key,
     setKey: (id, key) => setKey(keyTag(id), key),
     track: (tool, args, read, work) => host.agent.run('assistant', BRAND.name, tool, args, read, work),
   })
+  return { assistant, videos }
 }

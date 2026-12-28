@@ -1,4 +1,5 @@
 import type { Layer } from './ai'
+import type { WatchedNote } from './video'
 
 export const LIBRARY_CHANGED_EVENT = 'library:changed'
 export const LIBRARY_SEARCH_LIMIT = 60
@@ -42,6 +43,8 @@ export interface LibraryMoment {
   found_by: FoundBy[]
   /** What a local model saw, or null without that analysis. The model can be wrong. */
   shows: { text: string; shot: string; opening: number; ending: number } | null
+  /** What an online video model saw and heard, or null when the user did not send this clip. */
+  watched: WatchedNote | null
   /** The words that a person says in this moment, or null. */
   says: string | null
 }

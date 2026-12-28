@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { LlamaServer, type Guard, type LlamaFiles } from './llama-server'
 
-export const DESCRIBE_PROMPT_VERSION = 1
+export const DESCRIBE_PROMPT_VERSION = 2
 
 const short = (max: number) => z.string().trim().max(max)
 export const SHOT_SIZES = ['wide', 'medium', 'close-up', 'aerial', 'point of view', 'detail'] as const
@@ -26,7 +26,7 @@ const properties = {
 }
 const SCHEMA = { type: 'object', properties, required: Object.keys(properties), additionalProperties: false }
 
-const PROMPT = `These pictures come from one shot of travel footage, in time order. Describe only what you can see.
+const PROMPT = `These pictures come from one shot of video footage, in time order. Describe only what you can see.
 text: one sentence of at most 25 words. Say who or what is there and what happens.
 activities, objects, mood: one to three words for each entry.
 setting: the kind of place, for example "night market". Give the name of a place only if a sign in the picture shows it.

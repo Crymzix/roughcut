@@ -26,7 +26,7 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Protect a moved clip by its place in the order | Assistant edits shift later clips in time, so a time change alone does not show that the user moved a clip. |
 | "Make this" fills the message box and does not send | The user reads and changes the request before it costs money. |
 | Local only is the default profile | Nothing leaves the computer until the user chooses a service and gives consent. |
-| Never analyze footage with an online service | The library reads all private footage. A user who wants an online assistant did not agree to that. |
+| Send footage to an online service only after its own permission and a click that shows the cost | The library reads all private footage. A user who wants an online assistant did not agree to that. This replaces the rule to never send footage, because only an online model takes video with sound. |
 | Store each analysis step apart, with the name of its model | A new speech model must not repeat the picture work. |
 | Search all vectors in memory, with no vector database | It takes less than 0.1 seconds for the test library, and it adds no dependency. |
 | Run ONNX models on the processor, not with Core ML | Core ML was slower for these models on an M5. |
@@ -37,3 +37,6 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Tr
 | Ask for pictures apart from text, for each service | A person can be recognized in a picture. A user who agreed to send text did not agree to that. |
 | Make each picture again from its pixels | A phone photo can hold its position and other private data. |
 | Delete the stored pictures when the permission ends | Each request sends the full chat, so old pictures would leave the computer again. |
+| Let Gemini watch and Claude edit | Claude takes no video. The notes are text, so each clip is paid for one time, and any assistant can use them. |
+| Send small copies in the request, not with the File API | The File API keeps a file for 48 hours. A small copy also has no metadata of the original. |
+| Use the normal export for the video check | It gives the exact picture and sound of the result. A second render path could show different faults. |

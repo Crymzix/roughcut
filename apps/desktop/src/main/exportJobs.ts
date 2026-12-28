@@ -349,7 +349,7 @@ export class ExportJobs {
       this.changeWaiters.add(check);
     });
   }
-  start(args: Record<string, unknown>, agent = true): Promise<ExportJob> {
+  start(args: Record<string, unknown>, agent = true, temporary = false): Promise<ExportJob> {
     const fingerprint = canonical({ args, agent });
     const key = args.request_id;
     if (key !== undefined && (typeof key !== 'string' || !key.trim() || key.length > 200)) return Promise.reject(new ExportValidationError('request_id must be a nonempty string of at most 200 characters'));
@@ -358,7 +358,7 @@ export class ExportJobs {
       if (existing) return existing.fingerprint === fingerprint ? existing.result.then(j => this.status(j.job_id)!)
         : Promise.reject(new ExportJobError('request_id_conflict', 'request_id was already used with different arguments'));
     }
-    const result = this.admit(args, agent);
+    const result = this.admit(args, agent, temporary);
     if (typeof key === 'string') {
       this.requests.set(key, { fingerprint, result });
       // A refused admission is not a recorded export intent.
@@ -366,7 +366,7 @@ export class ExportJobs {
     }
     return result;
   }
-  private async admit(a: Record<string, unknown>, agent: boolean): Promise<ExportJob> {
+  private async admit(a: Record<string, unknown>, agent: boolean, temporary: boolean): Promise<ExportJob> {
     if (this.stopping) throw new ExportJobError('app_closing', 'The application is closing');
     this.assertWritable();
     const h = this.host();
@@ -413,7 +413,7 @@ export class ExportJobs {
     // Reserve synchronously from here (a UI job before reading defaults or
     // touching the filesystem).
     const j: Entry = {
-      view: { job_id: randomUUID(), state: 'preparing', output_path: '', filename: '', agent, settings: {} as ExportJob['settings'], range: { startUs: 0, endUs: 0 } },
+      view: { job_id: randomUUID(), state: 'preparing', output_path: '', filename: '', agent, ...(temporary ? { temporary } : {}), settings: {} as ExportJob['settings'], range: { startUs: 0, endUs: 0 } },
       staging: '', video: '', audio: '', policy, session, dispatched: false, cancelling: false, published: false, preparation: Promise.resolve()
     };
     this.active = j; this.entries.set(j.view.job_id, j);

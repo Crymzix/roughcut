@@ -62,8 +62,8 @@ US dollars for a million tokens, from the pages of the makers.
 1. **Assistant: Claude Opus 5.6.** Its earlier version is in the first group of the only test with real edit jobs, it costs half of GPT-6.3 Astra and Fable 5.2, and the app already has it through the official SDK. The maker keeps the requests for 30 days.
 2. **Let the assistant see pictures.** The tests above show that craft is the weak point, so it can now compare real frames of the best shots, and look at its reel. It sends pictures to the service, so it has a separate permission. This is built and tested against a stand-in, not with a real model. The effect on quality is not known.
 3. **Keep these on the computer:** search vectors, speech, beats and quality measurements. They are fast and free, and a large online model has no clear advantage there.
-4. **Descriptions of all shots: local first.** An online model can describe them again later. Compare both on the footage of the owner before that decision.
-5. **Gemini** is the choice if the app must understand movement and sound in long clips, because it takes video directly. This needs a new connection in the app.
+4. **Descriptions of all shots: local first.** The notes of Gemini are an addition that the user starts. Compare both on the footage of the owner before a change of the default.
+5. **Gemini** is the choice if the app must understand movement and sound in long clips, because it takes video directly. The app now has this connection, with Gemini Helium as the default. Gemini writes notes about the clips and checks the finished video, and Claude plans the edit. It is tested against a stand-in, not with the real service. See [ai-architecture.md](ai-architecture.md).
 
 The local model stays as a free and private choice.
 
