@@ -65,6 +65,8 @@ export interface CutShot {
   sound_db?: number
   /** How long the sound goes on under the next shot. */
   linger_us?: number
+  /** How long before its picture the sound of this shot starts. */
+  lead_us?: number
   /** The picture of the shot before changes slowly into this one. */
   dissolve?: boolean
   /** Speech in this shot, with times from the start of the shot. */
@@ -121,6 +123,7 @@ export const shortId = (id: string): string => id.slice(-12)
 const TEXT_WIDTH = 0.84
 const SHORTEST_SHOT_US = 400_000
 const MUSIC_FADE_US = 1_000_000
+const LEAD_FADE_US = 200_000
 const QUIET_DB = -14
 /** Each end of a shot is rounded to a microsecond, so its length can differ from the plan by this much. */
 const ROUNDING_US = 2
@@ -360,7 +363,16 @@ class Rehearsal {
     }
   }
 
+  /** A sound of the user that is longer than its picture gets its own track, so it does not block the clip next to it. */
+  private freeSounds(): void {
+    for (const clip of this.storyClips()) for (const id of this.partners(clip)) {
+      const { layer, track } = everyLayer(this.root()).find(x => x.layer.id === id)!
+      if (layer.params.kind === 'Audio' && track.layers.length > 1 && !layerEditLock(layer, track) && (layer.t_start_us < clip.t_start_us || layer.t_end_us > clip.t_end_us)) this.call('move_layers', { layer_ids: [id], track_id: 'spawn', escape_link: true })
+    }
+  }
+
   private place(shots: Array<{ moment: Moment; src_in_us: number; start: number; end: number }>, trackId: string): string[] {
+    this.freeSounds()
     const ids: string[] = []
     for (let i = 0; i < shots.length; i += LAYERS_AT_ONCE) {
       const layers = shots.slice(i, i + LAYERS_AT_ONCE).map(({ moment, src_in_us, start, end }) => {
@@ -423,7 +435,10 @@ class Rehearsal {
     if (cut.music && !everyLayer(this.root()).some(({ layer }) => isMusic(layer))) this.layBed(cut.music, t, cut.fade_out_us)
     this.caption(spans.flatMap(s => captionsAt(s, s.start)))
     if (cut.title) this.title(cut.title)
-    fresh.forEach((s, i) => { if (s.linger_us) this.lingers.set(ids[i]!, s.linger_us) })
+    fresh.forEach((s, i) => {
+      if (s.linger_us) this.lingers.set(ids[i]!, s.linger_us)
+      if (s.lead_us) this.leads.set(ids[i]!, s.lead_us)
+    })
     const story = this.storyClips()
     fresh.forEach((s, i) => {
       const at = story.findIndex(l => l.id === ids[i])
@@ -457,10 +472,15 @@ class Rehearsal {
 
   /** How long the sound of a clip goes on under the next one, for clips of this batch. */
   private readonly lingers = new Map<string, number>()
+  /** How long before its picture the sound of a clip starts. */
+  private readonly leads = new Map<string, number>()
+  /** The clips of the app at the start of the batch. A change of the app in the batch does not make them the user's. */
+  private before = new Set<string>()
   private joins: Array<{ from: string; to: string; duration_us: number }> = []
 
   /** An extended clip gets in the way of an edit at its cut, so the cuts are hard during a batch. A manual trim of a picture leaves its long sound behind. */
   hardenCuts(): void {
+    this.before = new Set(everyLayer(this.root()).filter(({ layer }) => this.mine(layer)).map(({ layer }) => layer.id))
     const layers = new Map(everyLayer(this.root()).map(({ layer }) => [layer.id, layer]))
     for (const t of this.root().transitions) {
       const [from, to] = [layers.get(t.from_layer), layers.get(t.to_layer)]
@@ -470,18 +490,32 @@ class Rehearsal {
       this.made.add(from.id)
       this.joins.push({ from: from.id, to: to.id, duration_us: t.duration_us })
     }
-    for (const clip of this.storyClips()) for (const sound of this.soundOf(clip)) {
-      if (sound.t_end_us <= clip.t_end_us || (!this.made.has(sound.id) && !this.mine(sound))) continue
-      const { ok } = this.actor.mcpCall('trim_layer', JSON.stringify({ layer_id: sound.id, edge: 'out', t_edge_us: clip.t_end_us, escape_link: true }))
-      if (ok) this.made.add(sound.id)
+    const own = (l: Layer) => this.made.has(l.id) || this.mine(l)
+    const clips = this.storyClips()
+    for (const clip of clips) for (const sound of this.soundOf(clip)) {
+      if (sound.t_end_us > clip.t_end_us && own(sound)) this.trimSound(sound, 'out', clip.t_end_us)
     }
+    for (const [i, clip] of clips.entries()) for (const sound of this.soundOf(clip)) {
+      const lead = clip.t_start_us - sound.t_start_us
+      if (lead <= 0 || !own(sound) || !this.trimSound(sound, 'in', clip.t_start_us)) continue
+      this.leads.set(clip.id, lead)
+      const before = clips[i - 1]
+      if (before) for (const s of this.soundOf(before)) if (s.t_end_us < before.t_end_us && own(s)) this.trimSound(s, 'out', before.t_end_us)
+    }
+  }
+
+  private trimSound({ id }: Layer, edge: 'in' | 'out', t_edge_us: number): boolean {
+    const { ok } = this.actor.mcpCall('trim_layer', JSON.stringify({ layer_id: id, edge, t_edge_us, escape_link: true }))
+    if (ok) this.made.add(id)
+    return ok
   }
 
   /** The slow changes of picture and sound come back, together with the new ones of this batch. */
   softenCuts(): void {
     const story = this.storyClips()
-    const own = (l: Layer) => this.made.has(l.id) || this.mine(l)
+    const own = (l: Layer) => this.made.has(l.id) || this.before.has(l.id) || this.mine(l)
     const now = (id: string) => this.follows.get(id) ?? id
+    const leads = new Map([...this.leads].map(([id, us]) => [now(id), us]))
     const was = new Map(this.joins.map(j => [`${now(j.from)} ${now(j.to)}`, j.duration_us]))
     for (const [i, to] of story.entries()) {
       const from = story[i - 1]
@@ -490,6 +524,14 @@ class Rehearsal {
       if (picture && from.t_end_us === to.t_start_us) this.join(from, to, picture)
       const [a, b] = [this.soundOf(from)[0], this.soundOf(to)[0]]
       if (!a || !b || a.t_end_us !== b.t_start_us || !own(a) || !own(b) || [a, b].some(l => l.params.kind === 'Audio' && l.params.mute)) continue
+      const lead = leads.get(to.id)
+      if (lead && to.t_start_us - a.t_start_us > 2 * lead) {
+        const at = this.grid(to.t_start_us - lead)
+        if (!this.trimSound(a, 'out', at)) continue
+        if (this.trimSound(b, 'in', at)) this.join(this.layer(a.id), this.layer(b.id), LEAD_FADE_US)
+        else this.trimSound(a, 'out', to.t_start_us)
+        continue
+      }
       const sound = was.get(`${a.id} ${b.id}`) ?? this.lingers.get(from.id)
       if (sound) this.join(a, b, sound)
     }

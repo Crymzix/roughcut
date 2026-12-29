@@ -57,6 +57,9 @@ const MOST_REVISIONS = 2
 const SHORT_PAUSE_US = 1_200_000
 const MOST_MUSIC = 6
 const LINGER_US = 700_000
+const LEAD_US = 500_000
+/** The sound of the next shot comes first when it is this much louder: the ear then waits for the picture. */
+const LOUDER_DB = 4
 /** A longer sound can be in the way of a manual trim, so only some cuts have it. */
 const CUTS_BETWEEN_LINGERS = 3
 const QUIETEST_LINGER_DB = -45
@@ -1148,7 +1151,7 @@ export class CreationEngine {
     let frame = 0
     let talked = true
     let lingered = -1
-    let heard = false
+    let loudBefore = -90
     let day: number | null = null
     for (const s of sequence.shots) {
       if (signal.aborted) throw new Interrupted()
@@ -1165,11 +1168,16 @@ export class CreationEngine {
         else duck.push({ start_us: start_us + p.start_us, end_us: start_us + p.end_us })
       }
       const before = shots.at(-1)
-      if (before && !talks && !talked && shots.length - lingered >= CUTS_BETWEEN_LINGERS && heard) { before.linger_us = LINGER_US; lingered = shots.length }
+      const loud = s.moment.loud_db ?? -90
+      const bridge = before && !talks && !talked && !s.keep && !before.keep && s.start === undefined && shots.length - lingered >= CUTS_BETWEEN_LINGERS
+      const early = { start_us: s.src_in_us - LEAD_US, end_us: s.src_in_us }
+      const leads = bridge && !s.moment.still && loud > Math.max(QUIETEST_LINGER_DB, loudBefore + LOUDER_DB) && early.start_us >= s.moment.room.start_us && !s.moment.speech.some(p => overlapUs(p, early) > 0)
+      if (bridge && !leads && loudBefore > QUIETEST_LINGER_DB) before.linger_us = LINGER_US
+      if (leads || before?.linger_us) lingered = shots.length
       talked = talks
-      heard = s.moment.loud_db !== null && s.moment.loud_db > QUIETEST_LINGER_DB
+      loudBefore = loud
       const others = [...shots, ...sequence.shots.slice(shots.length + 1).map(o => ({ media_id: o.moment.media_id, src_in_us: o.src_in_us, length_us: frameToUs(o.frames, profile.fps) }))]
-      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }), ...(day !== null && s.moment.captured_ms !== null && !s.keep && s.moment.captured_ms - day > NEW_CHAPTER_MS ? { dissolve: true } : {}) })
+      shots.push({ ...(leads ? { lead_us: LEAD_US } : {}), ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }), ...(day !== null && s.moment.captured_ms !== null && !s.keep && s.moment.captured_ms - day > NEW_CHAPTER_MS ? { dissolve: true } : {}) })
       day = s.moment.captured_ms
     }
     return { title: this.titleNow(), width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
