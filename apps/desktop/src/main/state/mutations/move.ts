@@ -6,7 +6,7 @@ import { applyAddTrack } from './add'
 import { applyDurationAutofit, checkTrackLock, insertSorted, locateLayerIn, locateTrack, pruneEmptiedTrack, requireLayer, requireSameComposition } from './helpers'
 import { applyShiftLayers, linkedSet } from './shift'
 import { linkSiblingsExcluding, checkLinkLock, indexLinks } from './links'
-import { applySweep, rippleViewOfComposition } from './ripple'
+import { applyClosing, applySweep, rippleViewOfComposition } from './ripple'
 import { planRipple, type RippleMove } from '../../../renderer/ripple/plan'
 import { CommandFailure } from '../errors'
 
@@ -321,7 +321,7 @@ export function applyMoveLayerSet(p: Project, idGen: IdGen, req: MoveSetRequest)
     if (!close.ok) throw new CommandFailure(close.refusal)
     // 2 — lift the set, close what it vacated.
     const lifted = located.map((loc) => ({ track: loc.track, layer: loc.track.layers.splice(loc.track.layers.indexOf(loc.layer), 1)[0] }))
-    for (const id of applySweep(c, close.moves)) rippled.add(id)
+    for (const id of applyClosing(p, c, close)) rippled.add(id)
     // 3 — open the set's length at its landing, on every track.
     const at = Math.min(...setMoves.map((m) => m.t_start_us))
     const length = Math.max(...setMoves.map((m) => m.t_end_us)) - at

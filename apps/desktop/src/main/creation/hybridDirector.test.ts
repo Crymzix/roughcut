@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { footage, profile, S, shotOf } from './hybridFixture'
 import { pacingOf, wantedFor } from './pacing'
 import { planFromReplay, ReplayedPlan } from './replay'
-import { makeSequence, STYLES } from './sequence'
+import { makeSequence, rarityOf, STYLES } from './sequence'
 import { blueprintOf } from './story'
 
 const replay = (shots: ReplayedPlan['shots']): ReplayedPlan => ({ kind: 'replayed-plan', version: 1, from_run: 'run', models: { watches: 'w', directs: 'd' }, missing: ['notes'], title: 't', story: 's', look: 'natural', shots })
@@ -18,6 +18,33 @@ describe('an old answer of the video service', () => {
     expect(() => planFromReplay(replay([{ hash: a.hash, from_us: 0, length_us: S }, { hash: b.hash, from_us: 2 * S, length_us: 4 * S }]), [a, b])).toThrow('shot 2')
   })
   it('refuses a file that does not say what it is', () => { expect(ReplayedPlan.safeParse({ ...replay([]), kind: 'plan' }).success).toBe(false) })
+})
+
+describe('what is worth a place', () => {
+  /** A direction in a small space: views with the same first number look alike. */
+  const seen = (n: number, axis: number, more: Parameters<typeof shotOf>[1] = {}) => {
+    const view = new Float32Array(12)
+    view[axis] = 1
+    view[11] = n * 0.01
+    const size = Math.hypot(...view)
+    return shotOf(n, { view: view.map(v => v / size), ...more })
+  }
+  const sunsets = Array.from({ length: 8 }, (_, i) => seen(i, 0, { good: 0.8 }))
+  const others = [1, 2, 3].map(a => seen(20 + a, a, { good: 0.55 }))
+
+  it('is more for a moment that no other file shows', () => {
+    const rare = rarityOf([...sunsets, ...others])
+    expect(rare.get('m21:0')).toBeGreaterThan(0.5)
+    expect(rare.get('m1:0')).toBe(0)
+    expect(rarityOf([shotOf(1), shotOf(2)]).size).toBe(0)
+  })
+  it('is less for the fourth picture of the same sunset, also when it looks better', () => {
+    const known = footage([...sunsets, ...others])
+    const p = { ...profile(12, known.moments, known.events), shot_us: 2 * S }
+    const used = (variety: boolean) => makeSequence({ ...known, profile: p, variety, style: STYLES[0]!, seed: 0, blueprint: n => blueprintOf(p, known.events, n) }).shots.filter(s => others.some(o => o.id === s.moment.id)).length
+    expect(used(true)).toBe(3)
+    expect(used(false)).toBeLessThan(3)
+  })
 })
 
 describe('the length of a shot', () => {

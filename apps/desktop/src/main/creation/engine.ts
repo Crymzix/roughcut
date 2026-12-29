@@ -68,6 +68,10 @@ const SHORT_PAUSE_US = 1_200_000
 const MOST_MUSIC = 6
 const LONGEST_MEASURE_MS = 20_000
 const LINGER_US = 700_000
+const LEAD_US = 500_000
+/** The sound of the next shot comes first when a person speaks in it, or when it is this much louder: the ear then waits for the picture. */
+const LOUDER_DB = 4
+const MOST_LEADS = 3
 /** A longer sound can be in the way of a manual trim, so only some cuts have it. */
 const CUTS_BETWEEN_LINGERS = 3
 /** The same weight as the measured silence in `soundCost`. */
@@ -129,7 +133,7 @@ export interface EngineDeps {
   /** An evaluation can turn off parts of the engine, to compare them. */
   without?: ReadonlySet<EnginePart>
 }
-export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', 'sound_beds', 'motivated_lengths', 'hybrid'] as const
+export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', 'sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound'] as const
 export type EnginePart = (typeof ENGINE_PARTS)[number]
 
 interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
@@ -1091,7 +1095,7 @@ export class CreationEngine {
       const inPlan = plan && [...plan.order.flatMap(id => events.filter(e => e.id === id)), ...events.filter(e => !plan.order.includes(e.id))]
       const list = inPlan ? inPlan.map((e, index) => ({ ...e, index })) : events
       const sequence = makeSequence({
-        moments, events: list, scenes, motivated: !this.deps.without?.has('motivated_lengths'), direction, profile: inPlan ? { ...profile, chronological: true } : profile, style, seed: options.seed, people: options.people, kept,
+        moments, events: list, scenes, motivated: !this.deps.without?.has('motivated_lengths'), variety: !this.deps.without?.has('variety'), direction, profile: inPlan ? { ...profile, chronological: true } : profile, style, seed: options.seed, people: options.people, kept,
         ...(plan ? { ends: plan } : {}), ...(music ? { beats_us: music.beats_us } : {}),
         blueprint: n => {
           const base = directed(blueprintOf(profile, list, n), direction)
@@ -1271,6 +1275,8 @@ export class CreationEngine {
     let talked = true
     let lingered = -1
     let heard = false
+    let loudBefore = -90
+    let leads = 0
     let day: number | null = null
     for (const s of sequence.shots) {
       if (signal.aborted) throw new Interrupted()
@@ -1287,11 +1293,17 @@ export class CreationEngine {
         else duck.push({ start_us: start_us + p.start_us, end_us: start_us + p.end_us })
       }
       const before = shots.at(-1)
-      if (before && !talks && !talked && shots.length - lingered >= CUTS_BETWEEN_LINGERS && heard) { before.linger_us = LINGER_US; lingered = shots.length }
+      const loud = s.moment.loud_db ?? -90
+      const early = { start_us: s.src_in_us - LEAD_US, end_us: s.src_in_us }
+      const bridge = before && !talked && shots.length - lingered >= CUTS_BETWEEN_LINGERS
+      const lead = bridge && leads < MOST_LEADS && !this.deps.without?.has('early_sound') && !s.keep && !before.keep && s.start === undefined && !s.moment.still && loud > QUIETEST_LINGER_DB && (talks || loud > loudBefore + LOUDER_DB)
+        && early.start_us >= s.moment.room.start_us && !s.moment.speech.some(p => overlapUs(p, early) > 0)
+      if (lead) { leads++; lingered = shots.length } else if (bridge && !talks && heard) { before.linger_us = LINGER_US; lingered = shots.length }
       talked = talks
+      loudBefore = loud
       heard = s.moment.loud_db !== null && s.moment.loud_db > QUIETEST_LINGER_DB
       const others = [...shots, ...sequence.shots.slice(shots.length + 1).map(o => ({ media_id: o.moment.media_id, src_in_us: o.src_in_us, length_us: frameToUs(o.frames, profile.fps) }))]
-      shots.push({ ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }), ...(day !== null && s.moment.captured_ms !== null && !s.keep && s.moment.captured_ms - day > NEW_CHAPTER_MS ? { dissolve: true } : {}) })
+      shots.push({ ...(lead ? { lead_us: LEAD_US } : {}), ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }), ...(day !== null && s.moment.captured_ms !== null && !s.keep && s.moment.captured_ms - day > NEW_CHAPTER_MS ? { dissolve: true } : {}) })
       day = s.moment.captured_ms
     }
     if (!music) for (const [i, bed] of this.bedsOf(sequence.shots.map((s, n) => ({ ...s, length_us: shots[n]!.length_us })), this.material())) shots[i]!.bed = bed

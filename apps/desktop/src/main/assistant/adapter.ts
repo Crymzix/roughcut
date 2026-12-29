@@ -71,6 +71,8 @@ export interface CutShot {
   bed?: SoundBed
   /** How long the sound goes on under the next shot. */
   linger_us?: number
+  /** How long before its picture the sound of this shot starts. */
+  lead_us?: number
   /** The picture of the shot before changes slowly into this one. */
   dissolve?: boolean
   /** Speech in this shot, with times from the start of the shot. */
@@ -431,7 +433,10 @@ class Rehearsal {
     if (cut.music && !everyLayer(this.root()).some(({ layer }) => isMusic(layer))) this.layBed(cut.music, t, cut.fade_out_us)
     this.caption(spans.flatMap(s => captionsAt(s, s.start)))
     if (cut.title) this.title(cut.title)
-    fresh.forEach((s, i) => { if (s.linger_us) this.lingers.set(ids[i]!, s.linger_us) })
+    fresh.forEach((s, i) => {
+      if (s.linger_us) this.lingers.set(ids[i]!, s.linger_us)
+      if (s.lead_us) this.leads.set(ids[i]!, s.lead_us)
+    })
     const story = this.storyClips()
     fresh.forEach((s, i) => {
       const at = story.findIndex(l => l.id === ids[i])
@@ -465,6 +470,8 @@ class Rehearsal {
 
   /** How long the sound of a clip goes on under the next one, for clips of this batch. */
   private readonly lingers = new Map<string, number>()
+  /** How long before its picture the sound of a clip starts. */
+  private readonly leads = new Map<string, number>()
   /** The clips of the app at the start of the batch. A change of the app in the batch does not make them the user's. */
   private before = new Set<string>()
   private joins: Array<{ from: string; to: string; duration_us: number }> = []
@@ -482,10 +489,29 @@ class Rehearsal {
       this.joins.push({ from: from.id, to: to.id, duration_us: t.duration_us })
     }
     for (const clip of this.storyClips()) for (const sound of this.soundOf(clip)) {
-      if (sound.t_end_us <= clip.t_end_us || (!this.made.has(sound.id) && !this.mine(sound))) continue
-      const { ok } = this.actor.mcpCall('trim_layer', JSON.stringify({ layer_id: sound.id, edge: 'out', t_edge_us: clip.t_end_us, escape_link: true }))
-      if (ok) this.made.add(sound.id)
+      if (!this.made.has(sound.id) && !this.mine(sound)) continue
+      if (sound.t_end_us > clip.t_end_us) this.trimSound(sound.id, 'out', clip.t_end_us)
+      const lead = clip.t_start_us - sound.t_start_us
+      if (lead <= 0 || !this.trimSound(sound.id, 'in', clip.t_start_us)) continue
+      this.leads.set(clip.id, lead)
+      this.patchSound(sound.id, { fade_in_us: SOFT_EDGE_US })
     }
+  }
+
+  private trimSound(id: string, edge: 'in' | 'out', t_edge_us: number): boolean {
+    const { ok } = this.actor.mcpCall('trim_layer', JSON.stringify({ layer_id: id, edge, t_edge_us, escape_link: true }))
+    if (ok) this.made.add(id)
+    return ok
+  }
+
+  /** An early sound has its own track, so a later edit of its neighbors never meets it. */
+  private startEarly(clip: Layer, lead_us: number): void {
+    const [sound] = this.soundOf(clip)
+    const at = this.grid(clip.t_start_us - lead_us)
+    if (!sound || at <= 0 || sound.t_start_us !== clip.t_start_us || (sound.params.kind === 'Audio' && (sound.params.mute || sound.params.src_in_us < lead_us))) return
+    const { track } = everyLayer(this.root()).find(x => x.layer.id === sound.id)!
+    if (track.layers.length > 1) this.call('move_layers', { layer_ids: [sound.id], track_id: 'spawn', escape_link: true })
+    if (this.trimSound(sound.id, 'in', at)) this.patchSound(sound.id, { fade_in_us: lead_us })
   }
 
   /** The slow changes of picture and sound come back, together with the new ones of this batch. */
@@ -503,6 +529,10 @@ class Rehearsal {
       if (!a || !b || a.t_end_us !== b.t_start_us || !own(a) || !own(b) || [a, b].some(l => l.params.kind === 'Audio' && l.params.mute)) continue
       const sound = was.get(`${a.id} ${b.id}`) ?? this.lingers.get(from.id)
       if (sound) this.join(a, b, sound)
+    }
+    for (const [id, lead] of this.leads) {
+      const clip = story.find(l => l.id === now(id))
+      if (clip && this.soundOf(clip).every(own)) this.startEarly(this.layer(clip.id), lead)
     }
   }
 

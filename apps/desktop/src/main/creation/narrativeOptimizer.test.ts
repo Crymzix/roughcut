@@ -37,6 +37,10 @@ describe('the exact cut from the story of the director', () => {
     expect(ids(r)).toEqual(['m7', 'm4', 'm5', 'm6', 'm8'])
     expect(r.changes.filter(c => c.code === 'saturated')).toHaveLength(3)
   })
+  it('keeps a long scene whose shots each show their own action', () => {
+    const steps = [1, 2, 3, 4].map(n => shotOf(n, { actions: [{ start_us: 0.2 * S, peak_us: S, end_us: 1.8 * S }] }))
+    expect(ids(run(planOf([7], [1], [2], [3], [4], [8]), footage(steps, [shotOf(7)], [shotOf(8)])))).toEqual(['m7', 'm1', 'm2', 'm3', 'm4', 'm8'])
+  })
   it('keeps words in a long scene', () => {
     const talks = shotOf(1, { good: 0.05, speech: [{ start_us: 0.2 * S, end_us: 1.8 * S }] })
     expect(ids(run(planOf([7], [1], [2], [3], [4], [8]), footage([talks, shotOf(2), shotOf(3), shotOf(4)], [shotOf(7)], [shotOf(8)])))).toContain('m1')

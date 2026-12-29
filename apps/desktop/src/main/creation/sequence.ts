@@ -83,6 +83,21 @@ const LIGHT_JUMP = 80
 const SIZES = ['wide', 'aerial', 'medium', 'point of view', 'close-up', 'detail']
 const near = (a: Float32Array | null, b: Float32Array | null) => a && b ? a.reduce((n, v, i) => n + v * b[i]!, 0) : null
 
+/** Views closer than this show a viewer nearly the same scene again. */
+const ECHO = 0.85
+const MOST_ECHO_COST = 0.35
+const RARE_GAIN = 0.12
+
+/** 0 to 1: how much a moment differs from all other files, against the usual difference in this footage. Nothing for footage without a picture analysis. */
+export function rarityOf(moments: readonly EditorialMoment[]): Map<string, number> {
+  const seen = moments.filter(m => m.view)
+  if (new Set(seen.map(m => m.media_id)).size < 4) return new Map()
+  const nearest = seen.map(m => Math.max(...seen.filter(o => o.media_id !== m.media_id).map(o => near(m.view, o.view)!)))
+  const mean = nearest.reduce((a, b) => a + b, 0) / nearest.length
+  const spread = Math.sqrt(nearest.reduce((n, v) => n + (v - mean) ** 2, 0) / nearest.length)
+  return new Map(seen.map((m, i) => [m.id, spread < 0.01 ? 0 : Math.max(0, Math.min(1, (mean - nearest[i]!) / (2 * spread)))]))
+}
+
 /** How well `next` follows `last`: 1 is a good change of view, 0 is almost the same view. An unknown value does not count. */
 export function followsWell(last: EditorialMoment, next: EditorialMoment, same: boolean): number {
   if (same) return 0
@@ -139,6 +154,8 @@ export interface SequenceInput {
   people?: boolean
   /** The content of a shot decides its length. Without it, all shots of one part have the same length. */
   motivated?: boolean
+  /** Views that look alike count less, and unique ones count more. */
+  variety?: boolean
   beats_us?: readonly number[]
   kept?: readonly KeptClip[]
   /** Footage that another part of the video shows. */
@@ -221,6 +238,14 @@ function makeOne(input: SequenceInput): Sequence {
   const sceneOf = (m: EditorialMoment) => input.scenes?.get(m.media_id)
   const same = likeness()
   const follows = pairs(same)
+  const rare = input.variety ? rarityOf(input.moments.filter(m => m.usable)) : new Map<string, number>()
+  const echoes = new Map<string, number>()
+  const echo = (a: EditorialMoment, b: EditorialMoment) => {
+    const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`
+    let v = echoes.get(key)
+    if (v === undefined) echoes.set(key, v = Math.max(0, ((near(a.view, b.view) ?? 0) - ECHO) / (1 - ECHO)))
+    return v
+  }
   const usedByUser = (m: EditorialMoment) => [...kept, ...shown].some(k => k.moment.media_id === m.media_id && (m.still || overlapUs(m.room, { start_us: k.src_in_us, end_us: k.src_in_us + frameToUs(k.frames, profile.fps) }) > 0))
   const good = input.moments.filter(m => m.usable && !avoid?.has(m.id) && !usedByUser(m))
   const random = dice(seed)
@@ -297,6 +322,8 @@ function makeOne(input: SequenceInput): Sequence {
       let value = merits[i]!.get(m)!
       if (input.ends && ((i === 0 && m.id === input.ends.opening) || (i === n - 1 && m.id === input.ends.closing))) value += 0.4
       value += (weights.uniqueness / 100) * (twin ? -6 : 1 - 0.6 * Math.min(3, again))
+      value += RARE_GAIN * (rare.get(m.id) ?? 0)
+      if (input.variety) value -= MOST_ECHO_COST * Math.min(1, path.picks.reduce((n, p) => n + echo(p, m), 0))
       if (last) value += (weights.adjacency / 100) * 2 * (follows(last, m) - 0.5)
       if (last) value += sceneValue(path.picks, m)
       if (!path.events.has(event)) {

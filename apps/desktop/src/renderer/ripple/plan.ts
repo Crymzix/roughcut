@@ -25,7 +25,7 @@
 /// across, a lock that would have to move — with no second vocabulary.
 ///
 /// See docs/features.md#ripple-delete.
-import { frameGrid, gridIndex, layerOverlapClass, stepPointOnGrid, type OverlapClass } from '../grid'
+import { frameGrid, gridIndex, layerOverlapClass, stepPointOnGrid, timeUsAtGridIndex, type OverlapClass } from '../grid'
 import type { CommandError, Rational, TimeUs, Uuid } from '../../shared/commandErrors'
 import { isGapOn } from './gap'
 
@@ -58,8 +58,12 @@ export interface RippleHole { s: TimeUs; e: TimeUs }
  *  of two lattice points and is not itself one (see `travelOnGrid`). */
 export interface RippleMove { layer: Uuid; track: Uuid; t_start_us: TimeUs; t_end_us: TimeUs }
 
+/** The head of an early sound that has no room before time 0 any more. The edit
+ *  trims the layer to `t_start_us`, in the times before the sweep. */
+export interface RippleCut { layer: Uuid; t_start_us: TimeUs }
+
 export type RipplePlan =
-  | { ok: true; holes: RippleHole[]; moves: RippleMove[] }
+  | { ok: true; holes: RippleHole[]; moves: RippleMove[]; cuts: RippleCut[] }
   | { ok: false; refusal: CommandError }
 
 /** A selected gap: the track it sits on and its span, half-open. Both edges are
@@ -127,6 +131,9 @@ export function planRipple(view: RippleView, deleted: readonly Uuid[]): RipplePl
   // transition the clip's neighbours abut its own edges and the rule degrades to
   // "shift by the layer's length". A gap that already sat beside the layer is
   // NOT closed — it moves left with everything after it.
+  //
+  // The picture is the time of a linked pair: the part of a sound that starts
+  // before its deleted picture, or ends after it, vacates nothing.
   const raw: RippleHole[] = []
   for (const d of doomedPlaced) {
     let prevEnd = -Infinity
@@ -136,8 +143,9 @@ export function planRipple(view: RippleView, deleted: readonly Uuid[]): RipplePl
       if (other.layer.t_start_us < d.layer.t_start_us) prevEnd = Math.max(prevEnd, other.layer.t_end_us)
       else nextStart = Math.min(nextStart, other.layer.t_start_us)
     }
-    const s = Math.max(d.layer.t_start_us, prevEnd)
-    const e = Math.min(d.layer.t_end_us, nextStart)
+    const picture = d.cls === 'audio' ? picturesOf(view, index, d.layer.id).filter((p) => doomed.has(p.layer.id) && p.layer.t_start_us < d.layer.t_end_us && p.layer.t_end_us > d.layer.t_start_us) : []
+    const s = Math.max(d.layer.t_start_us, prevEnd, picture.length ? Math.min(...picture.map((p) => p.layer.t_start_us)) : 0)
+    const e = Math.min(d.layer.t_end_us, nextStart, picture.length ? Math.max(...picture.map((p) => p.layer.t_end_us)) : Infinity)
     // Empty when a partner's transition already covers the whole clip: nothing
     // was vacated, so nothing moves.
     if (e > s) raw.push({ s, e })
@@ -176,7 +184,24 @@ export function planRippleGap(view: RippleView, gap: RippleGap): RipplePlan {
  * instead of being told the span is not empty.
  */
 export function planRippleSpan(view: RippleView, hole: RippleHole): RipplePlan {
-  return planClosing(view, indexOf(view), new Set(), [{ s: hole.s, e: hole.e }])
+  const plan = planClosing(view, indexOf(view), new Set(), [{ s: hole.s, e: hole.e }])
+  // This edit moves layers and trims none.
+  return plan.ok && plan.cuts.length ? { ok: false, refusal: { error: 'RippleInsideHole', layer: plan.cuts[0]!.layer, hole } } : plan
+}
+
+/** The pictures in the link of a layer. */
+function picturesOf(view: RippleView, index: Map<Uuid, Placed>, id: Uuid): Placed[] {
+  const link = view.links.find((l) => l.members.includes(id))
+  return link?.members.flatMap((m) => { const p = index.get(m); return p?.cls === 'visual' ? [p] : [] }) ?? []
+}
+
+/** The picture that a sound starts before (a J-cut), or null. A sound without a
+ *  part under its own picture is not one, so it keeps the refusals of a link. */
+function leadsInto(view: RippleView, index: Map<Uuid, Placed>, doomed: ReadonlySet<Uuid>, r: Placed): Placed | null {
+  if (r.cls !== 'audio') return null
+  const pictures = picturesOf(view, index, r.layer.id).filter((p) => !doomed.has(p.layer.id))
+  const first = pictures.length ? pictures.reduce((a, b) => (b.layer.t_start_us < a.layer.t_start_us ? b : a)) : null
+  return first && r.layer.t_start_us < first.layer.t_start_us && r.layer.t_end_us > first.layer.t_start_us ? first : null
 }
 
 /** Every layer in the view by id, with its lane and class. */
@@ -228,6 +253,14 @@ function planClosing(view: RippleView, index: Map<Uuid, Placed>, doomed: Readonl
   // ahead of the cut in the only way a layer at 0 can be. A LINKED
   // partner of a deleted layer gets no such pass: it is not anchored, it is the
   // other half of the thing being deleted, and naming it is the point.
+  // An early sound belongs to its picture. When that picture is after the hole,
+  // the sound goes with it and is neither inside the hole nor across it.
+  const anchorOf = new Map<Uuid, TimeUs>()
+  for (const r of remaining) {
+    const picture = leadsInto(view, index, doomed, r)
+    if (picture) anchorOf.set(r.layer.id, picture.layer.t_start_us)
+  }
+  const goesAlong = (id: Uuid, h: RippleHole): boolean => (anchorOf.get(id) ?? -Infinity) >= h.e
   const linkedToDoomed = new Set<Uuid>()
   for (const link of view.links) {
     if (link.members.some((m) => doomed.has(m))) for (const m of link.members) linkedToDoomed.add(m)
@@ -237,6 +270,7 @@ function planClosing(view: RippleView, index: Map<Uuid, Placed>, doomed: Readonl
     for (const r of remaining) {
       if (r.layer.t_start_us < h.s || r.layer.t_start_us >= h.e) continue
       if (h.s === 0 && r.layer.t_start_us === 0 && !linkedToDoomed.has(r.layer.id)) continue
+      if (goesAlong(r.layer.id, h)) continue
       if (offender === null || r.layer.t_start_us < offender.t_start_us) offender = r.layer
     }
     if (offender !== null)
@@ -261,7 +295,7 @@ function planClosing(view: RippleView, index: Map<Uuid, Placed>, doomed: Readonl
       let reaching = false
       let after = false
       for (const member of link.members) {
-        if (doomed.has(member)) continue
+        if (doomed.has(member) || goesAlong(member, h)) continue
         const placed = index.get(member)
         if (placed === undefined) continue
         if (placed.layer.t_start_us <= h.s) { if (placed.layer.t_end_us > h.s) reaching = true }
@@ -280,13 +314,19 @@ function planClosing(view: RippleView, index: Map<Uuid, Placed>, doomed: Readonl
   const g = frameGrid(view.fps)
   const stepsOf = new Map<Uuid, number>()
   const landings = new Map<Uuid, { tStartUs: number; tEndUs: number }>()
+  const cuts: RippleCut[] = []
   for (const r of remaining) {
     let steps = 0
-    for (const h of holes) if (h.e <= r.layer.t_start_us) steps += gridIndex(h.e, g) - gridIndex(h.s, g)
+    const anchor = anchorOf.get(r.layer.id) ?? r.layer.t_start_us
+    for (const h of holes) if (h.e <= anchor) steps += gridIndex(h.e, g) - gridIndex(h.s, g)
     if (steps === 0) continue
     stepsOf.set(r.layer.id, steps)
+    // Only an early sound can start before the frames that go away.
+    const start = Math.max(gridIndex(r.layer.t_start_us, g), steps)
+    const head = timeUsAtGridIndex(start, g)
+    if (anchorOf.has(r.layer.id) && start > gridIndex(r.layer.t_start_us, g)) cuts.push({ layer: r.layer.id, t_start_us: head })
     landings.set(r.layer.id, {
-      tStartUs: stepPointOnGrid(r.layer.t_start_us, -steps, g),
+      tStartUs: anchorOf.has(r.layer.id) ? stepPointOnGrid(head, -steps, g) : stepPointOnGrid(r.layer.t_start_us, -steps, g),
       tEndUs: stepPointOnGrid(r.layer.t_end_us, -steps, g),
     })
   }
@@ -379,5 +419,5 @@ function planClosing(view: RippleView, index: Map<Uuid, Placed>, doomed: Readonl
     if (at === undefined) continue
     moves.push({ layer: r.layer.id, track: r.track.id, t_start_us: at.tStartUs, t_end_us: at.tEndUs })
   }
-  return { ok: true, holes, moves }
+  return { ok: true, holes, moves, cuts }
 }

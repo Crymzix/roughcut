@@ -47,7 +47,7 @@ function viewOf(
   return { fps: FPS, tracks, links: extra.links ?? [], transitions: extra.transitions ?? [] };
 }
 
-function accepted(plan: RipplePlan): { holes: { s: number; e: number }[]; moves: RippleMove[] } {
+function accepted(plan: RipplePlan): { holes: { s: number; e: number }[]; moves: RippleMove[]; cuts: { layer: string; t_start_us: number }[] } {
   if (!plan.ok) throw new Error(`expected an accepted plan, got ${plan.refusal.error}`);
   return plan;
 }
@@ -576,5 +576,55 @@ describe("planRippleGap closes a selected gap with the ripple's own closing", ()
     const viaGap = accepted(planRippleGap(withoutB, { track: "TV", s: sec(2), e: sec(4) }));
     expect(viaGap.holes).toEqual(viaDelete.holes);
     expect(viaGap.moves).toEqual(viaDelete.moves);
+  });
+});
+
+describe("a sound that starts before its picture", () => {
+  // Picture Y starts at 6 s and its sound Z one second earlier, under X.
+  const jcut = (z = aud("Z", 5, 8), more: RippleTrackView[] = []) => viewOf(
+    [track("TV", [vis("W", 0, 4), vis("X", 4, 6), vis("Y", 6, 8), vis("V", 8, 10)]), track("TZ", [z]), ...more],
+    { links: [{ id: "L", members: ["Y", "Z"] }] },
+  );
+
+  it("goes along with its picture when the clip before it goes away", () => {
+    const plan = accepted(planRipple(jcut(), ["X"]));
+    expect(plan.moves.map(shape)).toEqual([["Y", "TV", sec(4), sec(6)], ["V", "TV", sec(6), sec(8)], ["Z", "TZ", sec(3), sec(6)]]);
+    expect(plan.cuts).toEqual([]);
+  });
+
+  it("goes along when it also reaches across the whole deleted clip", () => {
+    expect(accepted(planRipple(jcut(aud("Z", 3, 8)), ["X"])).moves.map(shape)).toContainEqual(["Z", "TZ", sec(1), sec(6)]);
+  });
+
+  it("stays when the deleted clip comes later", () => {
+    expect(accepted(planRipple(jcut(), ["V"])).moves).toEqual([]);
+  });
+
+  it("loses the part that has no room before the start", () => {
+    const plan = accepted(planRipple(jcut(), ["W", "X"]));
+    expect(plan.cuts).toEqual([{ layer: "Z", t_start_us: sec(6) }]);
+    expect(plan.moves.map(shape)).toContainEqual(["Z", "TZ", 0, sec(2)]);
+  });
+
+  it("vacates only the time of its picture when the pair goes away", () => {
+    const plan = accepted(planRipple(jcut(), ["Y", "Z"]));
+    expect(plan.holes).toEqual([{ s: sec(6), e: sec(8) }]);
+    expect(plan.moves.map(shape)).toEqual([["V", "TV", sec(6), sec(8)]]);
+  });
+
+  it("vacates only the time of its picture when the sound goes on after it", () => {
+    const view = viewOf([track("TV", [vis("W", 0, 4), vis("X", 4, 6), vis("Y", 6, 8)]), track("TA", [aud("A", 0, 5)])], { links: [{ id: "L", members: ["W", "A"] }] });
+    expect(accepted(planRipple(view, ["W", "A"])).moves.map(shape)).toEqual([["X", "TV", 0, sec(2)], ["Y", "TV", sec(2), sec(4)]]);
+    expect(accepted(planRipple(view, ["X"])).moves.map(shape)).toEqual([["Y", "TV", sec(4), sec(6)]]);
+  });
+
+  it("still refuses a sound of another clip that starts inside the hole", () => {
+    expect(refused(planRipple(jcut(aud("Z", 5, 8), [track("TO", [aud("O", 5, 9)])]), ["X"]))).toMatchObject({ error: "RippleInsideHole", layer: "O" });
+  });
+
+  it("still refuses a landing on another sound of the same track", () => {
+    const view = jcut(aud("Z", 5, 8));
+    const busy = { ...view, tracks: view.tracks.map((t) => t.id === "TZ" ? { ...t, layers: [aud("O", 0, 4), ...t.layers] } : t) };
+    expect(refused(planRipple(busy, ["X"]))).toMatchObject({ error: "RippleCollision", moving: "Z", blocking: "O" });
   });
 });

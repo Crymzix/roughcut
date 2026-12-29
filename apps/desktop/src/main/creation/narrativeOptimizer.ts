@@ -22,6 +22,7 @@ const MOST_ADDED = 3
 const MOST_QUIET_US = 4_000_000
 const BREATH_US = 150_000
 const EVEN = 0.08
+const OTHER_VIEW = 0.75
 const LONG_RUN = 4
 
 interface Item { moment: EditorialMoment; from_us: number; length_us: number }
@@ -81,13 +82,15 @@ export function optimize(plan: Plan, known: Known, profile: ProjectProfile, abou
     if (code && fix(i, code, { drop: code !== 'crop' })) i--
   }
 
-  // One scene that goes on for too long loses its weakest shots, and never its words.
+  // One scene that goes on for too long loses its weakest shots, and never its words. A shot with its own action or another view tells more, so it can stay.
+  const repeats = (x: Item, run: readonly Item[]) => !x.moment.actions.some(a => a.peak_us >= x.from_us && a.peak_us <= x.from_us + x.length_us)
+    && run.some(o => o !== x && (!x.moment.view || !o.moment.view || x.moment.view.reduce((n, v, k) => n + v * o.moment.view![k]!, 0) > OTHER_VIEW))
   for (let i = 0; i < items.length;) {
     let j = i + 1
     while (j < items.length && key(items[j]!.moment) === key(items[i]!.moment)) j++
     const most = rules.find(c => c.type === 'maximum_repetition' && c.moments.includes(items[i]!.moment.id))?.most ?? MOST_IN_A_ROW
     while (j - i > most && new Set(items.map(x => key(x.moment))).size > 1) {
-      const weak = items.slice(i, j).filter(x => !has('must_include', x.moment.id, 'required') && !has('preserve_dialogue', x.moment.id)).sort((a, b) => worthOf(a.moment) - worthOf(b.moment))[0]
+      const weak = items.slice(i, j).filter(x => !has('must_include', x.moment.id, 'required') && !has('preserve_dialogue', x.moment.id) && repeats(x, items.slice(i, j))).sort((a, b) => worthOf(a.moment) - worthOf(b.moment))[0]
       if (!weak) break
       items.splice(items.indexOf(weak), 1)
       changes.push({ code: 'saturated', moment: weak.moment.id, by: null })

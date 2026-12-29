@@ -13,11 +13,12 @@
 // docs/features.md#ripple-delete.
 import type { Composition, Project, Uuid } from '../model'
 import { CommandFailure } from '../errors'
-import { planRipple, planRippleGap, type RippleMove, type RippleView } from '../../../renderer/ripple/plan'
+import { planRipple, planRippleGap, type RippleCut, type RippleMove, type RippleView } from '../../../renderer/ripple/plan'
 import type { IdGen } from '../ids'
 import { applyDeleteLayer } from './delete'
 import { applyDurationAutofit, insertSorted, locateLayerIn, requireSameComposition, requireTrack } from './helpers'
 import { applySplitLinked } from './split'
+import { applyTrimLayer } from './trim'
 import { frameGrid, gridIndex, snapOnGrid, timeUsAtGridIndex } from '../snap'
 
 /** What the ripple touched: the layers it removed, the ones it re-timed, and the
@@ -80,7 +81,7 @@ export function applyRippleDeleteLayers(p: Project, ids: readonly Uuid[]): Rippl
     if (pruned !== null) prunedTracks.push(pruned)
   }
 
-  const moved = applySweep(c, plan.moves)
+  const moved = applyClosing(p, c, plan)
   return { deleted, moved, prunedTracks }
 }
 
@@ -187,7 +188,13 @@ export function applyRippleDeleteGap(p: Project, trackId: Uuid, s: number, e: nu
   const { comp: c } = requireTrack(p, trackId) // TrackNotFound
   const plan = planRippleGap(rippleViewOfComposition(c), { track: trackId, s, e })
   if (!plan.ok) throw new CommandFailure(plan.refusal)
-  return { track: trackId, moved: applySweep(c, plan.moves) }
+  return { track: trackId, moved: applyClosing(p, c, plan) }
+}
+
+/** A closing plan: an early sound without room loses its head, then everything lands. */
+export function applyClosing(p: Project, c: Composition, plan: { moves: readonly RippleMove[]; cuts: readonly RippleCut[] }): Uuid[] {
+  for (const cut of plan.cuts) applyTrimLayer(p, cut.layer, 'In', cut.t_start_us, true)
+  return applySweep(c, plan.moves)
 }
 
 /**
