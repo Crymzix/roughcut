@@ -3,7 +3,7 @@ import type { SoundBed } from '../creation/soundBeds'
 import { layerEditLock } from '../../shared/layerLocks'
 import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
 import type { CropPath, Retention } from '../creation/crop-path'
-import type { Steady } from '../creation/stabilize'
+import { keyAt, type Steady } from '../creation/stabilize'
 import type { ActorHandle } from '../state/actor'
 import type { Composition, Layer, MediaItem, Project, Track } from '../state/model'
 import { frameGrid, snapOnGrid } from '../state/snap'
@@ -608,7 +608,7 @@ class Rehearsal {
     if (!size?.width || !size.height) return
     const scale = Math.max(root.width / size.width, root.height / size.height)
     const { x, y } = this.crop(size.width * scale, size.height * scale, focus)
-    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale, x, y } })
+    this.call('update_layer_params', { layer_id: id, patch: { kind: params.kind, scale_x: scale, scale_y: scale, x, y, ...(params.transform.rotation_deg.mode === 'Keyframed' ? { rotation_deg: 0 } : {}) } })
   }
 
   /** The place of a picture of this size on the canvas that shows `focus`, without an empty edge. */
@@ -644,11 +644,20 @@ class Rehearsal {
     const scale = Math.max(width / size.width, height / size.height) * zoom
     this.call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', scale_x: scale, scale_y: scale } })
     const end = this.lastFrame(l)
-    for (const [axis, canvas, picture] of [['x', width, size.width * scale], ['y', height, size.height * scale]] as const) {
-      const keys = new Map(ways[axis].map(k => [Math.min(end, this.grid(l.t_start_us + k.t_us)), Math.round((canvas / 2 + (0.5 - k.at) * picture) * 100) / 100]))
+    const { turn } = ways
+    // The picture turns around its own middle, so the place of the picture follows each turn.
+    const placeAt = (t_us: number) => {
+      const [a, x, y] = [turn ? keyAt(turn, t_us) : 0, (0.5 - keyAt(ways.x, t_us)) * size.width! * scale, (0.5 - keyAt(ways.y, t_us)) * size.height! * scale]
+      return { x: width / 2 + x * Math.cos(a) - y * Math.sin(a), y: height / 2 + x * Math.sin(a) + y * Math.cos(a), rotation_deg: a * 180 / Math.PI }
+    }
+    const all = turn && [...new Set([...ways.x, ...ways.y, ...turn].map(k => k.t_us))].sort((a, b) => a - b)
+    const tracks = { x: all ?? ways.x.map(k => k.t_us), y: all ?? ways.y.map(k => k.t_us), ...(turn ? { rotation_deg: turn.map(k => k.t_us) } : {}) }
+    for (const [param_key, times] of Object.entries(tracks) as Array<['x' | 'y' | 'rotation_deg', number[]]>) {
+      const digits = param_key === 'rotation_deg' ? 1000 : 100
+      const keys = new Map(times.map(t => [Math.min(end, this.grid(l.t_start_us + t)), Math.round(placeAt(t)[param_key] * digits) / digits]))
       const value = [...keys].map(([t_us, v]) => ({ t_us, value: v }))
-      if (value.some(k => k.value !== value[0]!.value)) this.call('set_param_track', { layer_id: id, param_key: axis, track: { mode: 'Keyframed', value } })
-      else this.call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', [axis]: value[0]!.value } })
+      if (value.some(k => k.value !== value[0]!.value)) this.call('set_param_track', { layer_id: id, param_key, track: { mode: 'Keyframed', value } })
+      else this.call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', [param_key]: value[0]!.value } })
     }
   }
 

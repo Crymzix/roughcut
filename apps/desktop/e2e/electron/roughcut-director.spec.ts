@@ -133,6 +133,11 @@ test('the user adds the key before the footage, then Gemini directs the video an
     await card.getByRole('button', { name: 'Turn off' }).click()
     await expect(card.getByRole('button', { name: 'Let Gemini direct' })).toBeVisible()
     expect((await state()).director?.on).toBe(false)
+    const sent = service.asked.length
+    await page.getByRole('button', { name: 'Try a variation' }).click()
+    await studied()
+    expect((await state()).job, 'the app makes the change alone').toMatchObject({ state: 'ready', error: null })
+    expect(service.asked.length, 'nothing goes to the service after the user turned it off').toBe(sent)
     expect(files.map(hashOf), 'the original files stay the same').toEqual(before)
     expect(readFileSync(path.join(userDataDir, 'cloud_keys.json'), 'utf8')).not.toContain(KEY)
   } finally {

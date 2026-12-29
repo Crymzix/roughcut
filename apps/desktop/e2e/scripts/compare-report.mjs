@@ -40,7 +40,7 @@ export function readRatings(paths) {
   return [keys, ratings]
 }
 
-/** @param {any[]} keys @param {any[]} ratings @param {{ card: any[], sharing: any[], total: (scores: object) => number | null }} form */
+/** @param {any[]} keys @param {any[]} ratings @param {{ card: any[], sharing: any[], total: (scores: object, card?: any[]) => number | null }} form */
 export function reportOf(keys, ratings, { card, sharing, total }) {
   const videos = Object.assign({}, ...keys.map(k => k.videos))
   const latest = new Map()
@@ -51,15 +51,17 @@ export function reportOf(keys, ratings, { card, sharing, total }) {
   })
   const tables = new Map()
   const into = (title, g) => { if (!tables.has(title)) tables.set(title, []); tables.get(title).push(g) }
-  for (const g of groups) into(`Project ${g.project}, mode ${g.mode}${g.asked === '{}' ? '' : `, asked ${g.asked}`}`, g)
-  for (const g of groups) into(`All projects, mode ${g.mode}`, g)
+  const kind = g => ({ loudness: ', equal loudness', picture: ', picture only' })[g.experiment] ?? ''
+  for (const g of groups) into(`Project ${g.project}, mode ${g.mode}${g.asked === '{}' ? '' : `, asked ${g.asked}`}${kind(g)}`, g)
+  for (const g of groups) into(`All projects, mode ${g.mode}${kind(g)}`, g)
+  const pointsOf = (g, scores) => total(scores, g.experiment === 'picture' ? card.filter(([key]) => key !== 'audio') : card)
 
   const table = (title, list) => {
     const scores = new Map()
     const pairs = new Map()
     for (const g of list) {
       for (const id of g.order) {
-        const points = total(g.videos[id]?.scores ?? {})
+        const points = pointsOf(g, g.videos[id]?.scores ?? {})
         if (points === null) continue
         const { config } = videos[id]
         if (!scores.has(config)) scores.set(config, [])
@@ -74,9 +76,9 @@ export function reportOf(keys, ratings, { card, sharing, total }) {
         p.raters.add(g.rater)
         if (choice === a) p.wins_a++; else if (choice === b) p.wins_b++; else p.ties++
         const [x, y] = [a, b].map(id => g.videos[id]?.scores ?? {})
-        if (total(x) === null || total(y) === null) continue
-        p.differences.push(total(x) - total(y))
-        for (const [key] of card) p.categories[key].push(x[key] - y[key])
+        if (pointsOf(g, x) === null || pointsOf(g, y) === null) continue
+        p.differences.push(pointsOf(g, x) - pointsOf(g, y))
+        for (const [key] of card) if (x[key] !== undefined && y[key] !== undefined) p.categories[key].push(x[key] - y[key])
       }
     }
     return {
@@ -85,7 +87,7 @@ export function reportOf(keys, ratings, { card, sharing, total }) {
         const points = all.map(s => s.points)
         const byVideo = [...Map.groupBy(all, s => s.id).values()].map(v => spread(v.map(s => s.points))).filter(v => v !== null)
         return { config, ratings: all.length, mean: mean(points), median: median(points), spread: spread(points), lowest: Math.min(...points), highest: Math.max(...points), disagreement: mean(byVideo),
-          categories: Object.fromEntries(card.map(([key]) => [key, mean(all.map(s => s.scores[key]))])), share: Object.fromEntries(sharing.map(([key]) => [key, all.filter(s => s.share === key).length])) }
+          categories: Object.fromEntries(card.map(([key]) => [key, mean(all.flatMap(s => s.scores[key] ?? []))])), share: Object.fromEntries(sharing.map(([key]) => [key, all.filter(s => s.share === key).length])) }
       }),
       pairs: [...pairs.values()].sort((x, y) => `${x.a} ${x.b}`.localeCompare(`${y.a} ${y.b}`)).map(({ raters, differences, categories, ...p }) => {
         const votes = p.wins_a + p.wins_b + p.ties

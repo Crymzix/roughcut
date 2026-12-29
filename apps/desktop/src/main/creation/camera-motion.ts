@@ -27,6 +27,9 @@ const TURNS = 8
 /** Squared gray levels for one pixel. A block below it has a border in one direction only, or none. */
 const LEAST_TEXTURE = 12
 const WORST_MATCH = 14
+/** A dark picture has less texture than this, so the app strengthens it first. The blocks must still agree. */
+const USUAL_CONTRAST = 25
+const MOST_GAIN = 4
 const TRIES = 60
 const NEAR = 0.4
 const AT_REST = 0.12
@@ -42,8 +45,15 @@ const PATHS_KEPT = 400
 /** The frame rate of the measurement: the one of the timeline, or a whole part of it. */
 export function motionRate(fps: Fps): Fps { return { num: fps.num, den: fps.den * Math.max(1, Math.ceil(fps.num / fps.den / MOST_RATE - 0.01)) } }
 
-export function pyramid(gray: Uint8Array, w: number, h: number): Level[] {
-  const levels: Level[] = [{ w, h, v: Float32Array.from(gray) }]
+function gainOf(gray: Uint8Array): number {
+  let [sum, square] = [0, 0]
+  for (const v of gray) { sum += v; square += v * v }
+  const spread = Math.sqrt(square / gray.length - (sum / gray.length) ** 2)
+  return Math.min(MOST_GAIN, Math.max(1, USUAL_CONTRAST / Math.max(spread, 1e-6)))
+}
+
+export function pyramid(gray: Uint8Array, w: number, h: number, gain = 1): Level[] {
+  const levels: Level[] = [{ w, h, v: Float32Array.from(gray, v => v * gain) }]
   while (levels.length < LEVELS) {
     const big = levels.at(-1)!
     const small: Level = { w: big.w >> 1, h: big.h >> 1, v: new Float32Array((big.w >> 1) * (big.h >> 1)) }
@@ -204,10 +214,12 @@ export async function measureCamera(file: string, size: Size, start_us: number, 
   let before: Level[] | null = null
   let index = -lead
   let steps: Array<Movement | null> = []
+  let gain = 0
   await pipe(['-hwaccel', 'auto', '-ss', String(from), '-t', String((lead + frames + 1) * step_us / 1e6), '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
     '-vf', `settb=1/1000000,setpts=PTS-${ROUNDING_US},fps=${rate.num}/${rate.den}:start_time=0:round=up,scale=${w}:${h}:flags=area,format=gray`, '-frames:v', String(lead + frames), '-f', 'rawvideo', '-'], signal, pieces(w * h, async raw => {
     if (index++ < 0) return
-    const now = pyramid(raw, w, h)
+    gain ||= gainOf(raw)
+    const now = pyramid(raw, w, h, gain)
     if (before) steps.push(movementOf(before, now))
     before = now
     if (index % YIELD_EVERY === 0) await new Promise(next => setImmediate(next))

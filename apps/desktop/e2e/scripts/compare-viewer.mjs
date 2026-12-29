@@ -1,9 +1,11 @@
 // Makes compare.html in a folder with results of roughcut-compare.spec.ts: the videos without their names, and the ratings of one person.
 // The names stay in key.json, and only the report command reads them after the vote. It makes no network request.
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
 import { readRatings, reportOf, textOf } from './compare-report.mjs'
 
 export const FORMAT = 2
@@ -13,28 +15,34 @@ export const SCORECARD = [
   ['opening', 'Does the opening hold you?', 10], ['audio', 'Is the sound good?', 10], ['composition', 'Do the pictures look good?', 5], ['ending', 'Does the end fit?', 5],
 ]
 export const SHARING = [['now', 'Yes, now'], ['small', 'With small changes'], ['big', 'After a big edit'], ['no', 'No']]
-export const QUESTIONS = [['missing', 'Which important moments are missing?'], ['unwanted', 'Which moments do not belong?'], ['other', 'Other remarks']]
+export const QUESTIONS = [['missing', 'Which important moments are missing?'], ['unwanted', 'Which moments do not belong?'], ['boring', 'Where does it become boring?'], ['faults', 'Do you see a bad cut or a bad crop?'], ['changes', 'What must change before you share it? One line for each change.'], ['other', 'Other remarks']]
+/** The same videos in different experiments: with their own sound, with equal loudness, and without a sound. */
+export const EXPERIMENTS = {
+  full: { file: 'compare.html', card: SCORECARD, sound: 'with the sound at the level that it has' },
+  loudness: { file: 'compare-loudness.html', card: SCORECARD, sound: 'with the sound. All videos have the same loudness' },
+  picture: { file: 'compare-picture.html', card: SCORECARD.filter(([key]) => key !== 'audio'), sound: 'for the picture only. The videos have no sound' },
+}
 
 /** 0 to 100 from scores of 1 to 10, or null when a score is missing. */
 export function total(scores, card = SCORECARD, most = MOST) {
   if (card.some(([key]) => !(scores[key] >= 1 && scores[key] <= most))) return null
-  return Math.round(card.reduce((n, [key, , weight]) => n + weight * (scores[key] - 1) / (most - 1), 0) * 10) / 10
+  return Math.round(1000 * card.reduce((n, [key, , weight]) => n + weight * (scores[key] - 1) / (most - 1), 0) / card.reduce((n, [, , weight]) => n + weight, 0)) / 10
 }
 
 const inScript = value => JSON.stringify(value).replaceAll('<', '\\u003c')
 
 /** @param {Array<{ id: string, videos: string[] }>} groups */
-export function page(groups) {
+export function page(groups, { card, sound } = EXPERIMENTS.full) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Compare the videos</title>
 <style>
 :root{color-scheme:dark}body{font:15px/1.5 system-ui;margin:0 auto;padding:24px;max-width:1500px;background:#111;color:#eee}h1{font-size:22px}h2{font-size:19px;margin-top:40px}h3{font-size:16px;margin:0 0 6px}
 .videos{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:20px;margin:12px 0}article,.choices{border:1px solid #333;border-radius:10px;padding:16px;min-width:0}video{display:block;width:100%;height:60vh;object-fit:contain;background:#000;border-radius:6px}
 fieldset{border:0;padding:0;margin:0 0 6px;min-width:0}legend{padding:0}label{white-space:nowrap;margin-right:9px}label.line{display:block;white-space:normal;margin:6px 0 0}textarea,input[type=text]{width:100%;box-sizing:border-box;font:inherit;background:#1a1a1a;color:inherit;border:1px solid #444;border-radius:6px;padding:6px}
 button{font:inherit;padding:6px 12px;margin:8px 8px 8px 0;border-radius:8px;border:1px solid #555;background:#222;color:inherit}button:disabled{opacity:.4}.note{display:flex;gap:8px;align-items:center;margin:4px 0}.note button{margin:0}a{color:#9bf}
-</style><h1>Compare the videos</h1><p>Watch each video first, with the sound at the level that it has. Give 1 (no) to ${MOST} (yes). The names come from the report, after you finish.</p><main></main>
+</style><h1>Compare the videos</h1><p>Watch each video first, ${sound}. Give 1 (no) to ${MOST} (yes). The names come from the report, after you finish.</p><main></main>
 <p><button id="done" disabled>Finish the ratings</button> <span id="state" role="status"></span></p>
 <script>
-const GROUPS=${inScript(groups)},CARD=${inScript(SCORECARD)},SHARING=${inScript(SHARING)},QUESTIONS=${inScript(QUESTIONS)},MOST=${MOST},KEY='compare 2 '+GROUPS.flatMap(g=>g.videos).join(' ');
+const GROUPS=${inScript(groups)},CARD=${inScript(card)},SHARING=${inScript(SHARING)},QUESTIONS=${inScript(QUESTIONS)},MOST=${MOST},KEY='compare 2 '+GROUPS.flatMap(g=>g.videos).join(' ');
 const total=${total.toString().replace('card = SCORECARD, most = MOST', 'card = CARD, most = MOST')};
 const random=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const mix=list=>list.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
@@ -88,24 +96,34 @@ function verdictOf(run) {
   return { state: 'valid', reasons: ['This run has no proof of the models that made it.'] }
 }
 
+/** Puts a video into the blind folder. The picture stays as it is, also when the sound changes. */
+function show(from, to, experiment, gain_db) {
+  if (experiment === 'full' || (experiment === 'loudness' && Math.abs(gain_db) < 0.1)) return copyFileSync(from, to, constants.COPYFILE_FICLONE)
+  const sound = experiment === 'picture' ? ['-an'] : ['-af', `volume=${gain_db.toFixed(2)}dB`, '-c:a', 'aac', '-b:a', '256k']
+  const { status, stderr } = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', from, '-map', '0', '-c:v', 'copy', ...sound, to], { encoding: 'utf8' })
+  if (status !== 0) throw new Error(`The page could not change the sound of a video. ${stderr ?? 'Put ffmpeg into the PATH.'}`)
+}
+
 function readRuns(dir) {
   return readdirSync(dir).filter(id => existsSync(path.join(dir, id, 'run.json'))).map(id => {
     const run = readJson(path.join(dir, id, 'run.json'))
     const verdict = verdictOf(run)
     const missing = !usable(path.join(dir, id, 'video.mp4'))
     return {
-      run: id, config: String(run.config), project: String(run.footage ?? 'unknown').slice(0, 12), mode: run.mode ?? 'planning', asked: JSON.stringify(run.asked ?? {}), proven: !!run.provenance,
+      run: id, folder: dir, lufs: run.export?.lufs ?? null, config: String(run.config), project: String(run.footage ?? 'unknown').slice(0, 12), mode: run.mode ?? 'planning', asked: JSON.stringify(run.asked ?? {}), proven: !!run.provenance,
       state: missing && verdict.state === 'valid' ? 'not_run' : verdict.state, reasons: [...verdict.reasons, ...(missing ? ['There is no video.'] : [])],
       faults: run.export?.faults ?? [], exported: !!run.export && !run.export.faults.length && usable(path.join(dir, id, 'export.mp4')),
     }
   })
 }
 
-/** Makes the page and the key. Runs of another footage, mode or asked length get their own comparison. */
-export function makeViewer(dir) {
-  const runs = readRuns(dir)
+/** Makes the page and the key. Runs of another footage, mode or asked length get their own comparison. The app only reads the folders in `references`. */
+export function makeViewer(dir, { experiment = 'full', references = [] } = {}) {
+  if (!EXPERIMENTS[experiment]) throw new Error(`The experiments are ${Object.keys(EXPERIMENTS).join(', ')}.`)
+  const runs = [dir, ...references].flatMap(readRuns)
   const keyFile = path.join(dir, 'key.json')
-  const known = existsSync(keyFile) ? readJson(keyFile).videos : {}
+  const before = existsSync(keyFile) ? readJson(keyFile) : null
+  const known = before?.videos ?? {}
   const sets = Map.groupBy(runs.filter(r => r.state === 'valid'), r => [r.project, r.mode, r.asked].join('|'))
   const videos = { ...known }
   const groups = []
@@ -114,12 +132,14 @@ export function makeViewer(dir) {
   for (const set of sets.values()) {
     if (set.length < 2) { alone.push(...set); continue }
     const file = set.every(r => r.exported) ? 'export.mp4' : 'video.mp4'
-    const ids = set.map(({ run, config, project, mode, asked, proven, reasons }) => {
-      const id = Object.keys(videos).find(k => videos[k].run === run && videos[k].file === file) ?? randomBytes(8).toString('hex')
-      videos[id] = { run, config, file, project, mode, asked, proven, reasons }
+    if (experiment === 'loudness' && (file !== 'export.mp4' || set.some(r => r.lufs === null))) throw new Error('An equal loudness needs a measured export of each video.')
+    const quietest = Math.min(...set.map(r => r.lufs ?? 0))
+    const ids = set.map(({ run, folder, lufs, config, project, mode, asked, proven, reasons }) => {
+      const id = Object.keys(videos).find(k => videos[k].run === run && videos[k].file === file && (videos[k].experiment ?? 'full') === experiment) ?? randomBytes(8).toString('hex')
+      videos[id] = { run, config, file, project, mode, asked, proven, reasons, experiment }
+      show(path.join(folder, run, file), path.join(dir, 'blind', `${id}.mp4`), experiment, quietest - (lufs ?? 0))
       return id
     }).sort()
-    for (const id of ids) copyFileSync(path.join(dir, videos[id].run, file), path.join(dir, 'blind', `${id}.mp4`), constants.COPYFILE_FICLONE)
     groups.push({ id: randomBytes(4).toString('hex'), videos: ids })
   }
   const left_out = [...runs.filter(r => r.state !== 'valid'), ...alone.map(r => ({ ...r, state: 'alone', reasons: ['No other valid run has the same footage, mode and length.'] }))]
@@ -128,17 +148,18 @@ export function makeViewer(dir) {
   if (!groups.length) throw new Error(['A comparison needs at least two valid results with the same footage, mode and length.', ...left_out.map(r => `${r.run}: ${r.state}. ${r.reasons.join(' ')}`)].join('\n'))
   groups.sort((a, b) => a.id.localeCompare(b.id))
   writeFileSync(keyFile, JSON.stringify({ version: FORMAT, videos, left_out, faults }, null, 2))
-  writeFileSync(path.join(dir, 'compare.html'), page(groups))
-  return { file: path.join(dir, 'compare.html'), comparisons: groups.length, left_out: left_out.length }
+  const made = path.join(dir, EXPERIMENTS[experiment].file)
+  writeFileSync(made, page(groups, EXPERIMENTS[experiment]))
+  return { file: made, comparisons: groups.length, left_out: left_out.length }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [command, ...rest] = process.argv.slice(2)
+  const { positionals: [command, ...rest], values: options } = parseArgs({ allowPositionals: true, options: { experiment: { type: 'string' }, with: { type: 'string', multiple: true } } })
   try {
     if (command === 'report' && rest.length) console.log(textOf(reportOf(...readRatings(rest.map(p => path.resolve(p))), { card: SCORECARD, sharing: SHARING, total })))
     else if (command && command !== 'report' && !rest.length) {
-      const { file, comparisons, left_out } = makeViewer(path.resolve(command))
+      const { file, comparisons, left_out } = makeViewer(path.resolve(command), { experiment: options.experiment, references: (options.with ?? []).map(p => path.resolve(p)) })
       console.log(`${file}\nComparisons: ${comparisons}. Runs that are not in the page: ${left_out}. The report names them after the vote.`)
-    } else { console.error('usage: node e2e/scripts/compare-viewer.mjs <folder with results>\n       node e2e/scripts/compare-viewer.mjs report <folder with results, or ratings file>...'); process.exitCode = 2 }
+    } else { console.error('usage: node e2e/scripts/compare-viewer.mjs <folder with results> [--experiment full|loudness|picture] [--with <other folder with results>]...\n       node e2e/scripts/compare-viewer.mjs report <folder with results, or ratings file>...'); process.exitCode = 2 }
   } catch (e) { console.error(e instanceof Error ? e.message : e); process.exitCode = 1 }
 }

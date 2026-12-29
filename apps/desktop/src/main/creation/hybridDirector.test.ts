@@ -3,7 +3,7 @@ import { footage, profile, S, shotOf } from './hybridFixture'
 import { pacingOf, wantedFor } from './pacing'
 import { planFromReplay, ReplayedPlan } from './replay'
 import { makeSequence, rarityOf, STYLES } from './sequence'
-import { blueprintOf } from './story'
+import { blueprintOf, sectionsFor } from './story'
 
 const replay = (shots: ReplayedPlan['shots']): ReplayedPlan => ({ kind: 'replayed-plan', version: 1, from_run: 'run', models: { watches: 'w', directs: 'd' }, missing: ['notes'], title: 't', story: 's', look: 'natural', shots })
 const [a, b] = [shotOf(1), shotOf(2, { room: { start_us: 0, end_us: 3 * S } })]
@@ -44,6 +44,31 @@ describe('what is worth a place', () => {
     const used = (variety: boolean) => makeSequence({ ...known, profile: p, variety, style: STYLES[0]!, seed: 0, blueprint: n => blueprintOf(p, known.events, n) }).shots.filter(s => others.some(o => o.id === s.moment.id)).length
     expect(used(true)).toBe(3)
     expect(used(false)).toBeLessThan(3)
+  })
+})
+
+describe('a long video', () => {
+  const days = Array.from({ length: 5 }, (_, d) => Array.from({ length: 30 }, (_, i) => shotOf(100 * d + i, { room: { start_us: 0, end_us: 6 * S } })))
+  const known = footage(...days)
+  const long = (length_s: number, chronological = true) => ({ ...profile(length_s, known.moments, known.events), chronological, shot_us: 3 * S })
+
+  it('has one arc for each chapter, and the story goes on in the order of the events', () => {
+    const p = long(200)
+    const blueprint = blueprintOf(p, known.events, 60)
+    expect(blueprint.chapters).toEqual(known.events.map(e => [e.index]))
+    const roles = sectionsFor(blueprint, 60).map(s => s.role)
+    expect(roles.filter(r => r === 'opening')).toHaveLength(1)
+    expect(roles.filter((r, i) => r === 'setting' && roles[i - 1] !== 'setting')).toHaveLength(5)
+    const { shots, frames } = makeSequence({ ...known, profile: p, style: STYLES[0]!, seed: 0, motivated: true, blueprint: n => blueprintOf(p, known.events, n) })
+    expect(frames / 30).toBeGreaterThan(190)
+    expect(new Set(shots.map(s => s.moment.id)).size, 'no shot comes two times').toBe(shots.length)
+    const order = shots.slice(1, -1).map(s => known.events.findIndex(e => e.moments.some(m => m.id === s.moment.id)))
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(new Set(order).size).toBe(5)
+  })
+  it('stays one arc when it is short, or when nobody knows the order', () => {
+    expect(blueprintOf(long(60), known.events, 20).chapters).toBeUndefined()
+    expect(blueprintOf(long(200, false), known.events, 60).chapters).toBeUndefined()
   })
 })
 

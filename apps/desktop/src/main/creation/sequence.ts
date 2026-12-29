@@ -67,16 +67,19 @@ export function meritOf(m: EditorialMoment, section: Section, weights: Weights):
   return total ? known.reduce((n, [v, w]) => n + v * w, 0) / total : 0.5
 }
 
-/** One comparison of each pair, because the search asks for the same pairs again. */
-export function likeness(): (a: EditorialMoment, b: EditorialMoment) => boolean {
-  const seen = new Map<string, boolean>()
+/** One look at each pair, because the search asks for the same pairs again. */
+function eachPair<T>(look: (a: EditorialMoment, b: EditorialMoment) => T): (a: EditorialMoment, b: EditorialMoment) => T {
+  const seen = new Map<EditorialMoment, Map<EditorialMoment, T>>()
   return (a, b) => {
-    const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`
-    let same = seen.get(key)
-    if (same === undefined) { same = alike(a.print, b.print); seen.set(key, same) }
-    return same
+    let row = seen.get(a)
+    if (!row) seen.set(a, row = new Map())
+    let value = row.get(b)
+    if (value === undefined) row.set(b, value = look(a, b))
+    return value
   }
 }
+
+export const likeness = () => eachPair((a, b) => alike(a.print, b.print))
 
 const PAN = 0.006
 const LIGHT_JUMP = 80
@@ -87,9 +90,18 @@ const near = (a: Float32Array | null, b: Float32Array | null) => a && b ? a.redu
 const ECHO = 0.85
 const MOST_ECHO_COST = 0.35
 const RARE_GAIN = 0.12
+const OTHER_CHAPTER = 2
+const SCENE_RUN = 3
+const rarities = new WeakMap<readonly EditorialMoment[], Map<string, number>>()
 
 /** 0 to 1: how much a moment differs from all other files, against the usual difference in this footage. Nothing for footage without a picture analysis. */
 export function rarityOf(moments: readonly EditorialMoment[]): Map<string, number> {
+  let known = rarities.get(moments)
+  if (!known) rarities.set(moments, known = rare(moments.filter(m => m.usable)))
+  return known
+}
+
+function rare(moments: readonly EditorialMoment[]): Map<string, number> {
   const seen = moments.filter(m => m.view)
   if (new Set(seen.map(m => m.media_id)).size < 4) return new Map()
   const nearest = seen.map(m => Math.max(...seen.filter(o => o.media_id !== m.media_id).map(o => near(m.view, o.view)!)))
@@ -114,16 +126,6 @@ export function followsWell(last: EditorialMoment, next: EditorialMoment, same: 
 }
 
 /** One value for each ordered pair, because the search asks for the same pairs again. */
-function pairs(same: ReturnType<typeof likeness>): (a: EditorialMoment, b: EditorialMoment) => number {
-  const seen = new Map<EditorialMoment, Map<EditorialMoment, number>>()
-  return (a, b) => {
-    let row = seen.get(a)
-    if (!row) seen.set(a, row = new Map())
-    let value = row.get(b)
-    if (value === undefined) row.set(b, value = followsWell(a, b, same(a, b)))
-    return value
-  }
-}
 
 /** The longest time that one shot can fill. */
 export const mostOf = (m: EditorialMoment): number => m.still ? STILL_US.max : Math.min(LONGEST_US, m.room.end_us - m.room.start_us)
@@ -237,15 +239,9 @@ function makeOne(input: SequenceInput): Sequence {
   const eventOf = new Map(input.events.flatMap(e => e.moments.map(m => [m.id, e.index] as const)))
   const sceneOf = (m: EditorialMoment) => input.scenes?.get(m.media_id)
   const same = likeness()
-  const follows = pairs(same)
-  const rare = input.variety ? rarityOf(input.moments.filter(m => m.usable)) : new Map<string, number>()
-  const echoes = new Map<string, number>()
-  const echo = (a: EditorialMoment, b: EditorialMoment) => {
-    const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`
-    let v = echoes.get(key)
-    if (v === undefined) echoes.set(key, v = Math.max(0, ((near(a.view, b.view) ?? 0) - ECHO) / (1 - ECHO)))
-    return v
-  }
+  const follows = eachPair((a, b) => followsWell(a, b, same(a, b)))
+  const rare = input.variety ? rarityOf(input.moments) : new Map<string, number>()
+  const echo = eachPair((a, b) => Math.max(0, ((near(a.view, b.view) ?? 0) - ECHO) / (1 - ECHO)))
   const usedByUser = (m: EditorialMoment) => [...kept, ...shown].some(k => k.moment.media_id === m.media_id && (m.still || overlapUs(m.room, { start_us: k.src_in_us, end_us: k.src_in_us + frameToUs(k.frames, profile.fps) }) > 0))
   const good = input.moments.filter(m => m.usable && !avoid?.has(m.id) && !usedByUser(m))
   const random = dice(seed)
@@ -283,38 +279,49 @@ function makeOne(input: SequenceInput): Sequence {
     const required = blueprint.coverage.filter(c => c.need === 'required').length
     const keptEvents = new Set(kept.map(k => eventOf.get(k.moment.id)).filter((e): e is number => e !== undefined))
     const choices = shortlist(good, input.events, n)
-    const merits = sections.map(section => new Map(choices.map(m => [m, meritOf(m, section, weights) + luck.get(m.id)! - ENERGY * Math.abs((m.scores.motion ?? section.energy) - section.energy)])))
+    const merits = sections.map(section => new Map(choices.map(m => [m, meritOf(m, section, weights) + luck.get(m.id)! - ENERGY * Math.abs((m.scores.motion ?? section.energy) - section.energy) - (section.events && !section.events.includes(eventOf.get(m.id)!) ? OTHER_CHAPTER : 0)])))
     const twins = new Set(choices.filter(m => elsewhere.some(k => same(k.moment, m))))
     let beam: Path[] = [{ picks: [], value: 0, events: keptEvents }]
     for (let i = 0; i < n; i++) {
-      const next: Path[] = []
+      const next: Array<{ path: Path; m: EditorialMoment; value: number }> = []
       for (const path of beam) {
         const lastEvent = latest(path)
-        for (const m of choices) if (!path.picks.includes(m)) next.push(step(path, m, i, lastEvent))
+        for (const m of choices) if (!path.picks.includes(m)) next.push({ path, m, value: path.value + valueOf(path, m, i, lastEvent) })
       }
-      beam = next.sort((a, b) => b.value - a.value).slice(0, BEAM)
+      beam = next.sort((a, b) => b.value - a.value).slice(0, BEAM).map(({ path, m }) => step(path, m, i))
     }
     const covered = (p: Path) => blueprint.coverage.filter(c => c.need === 'required' && p.events.has(c.event)).length
     const total = (p: Path) => p.value + covered(p) / Math.max(1, required)
     let best = beam.reduce((a, b) => total(b) > total(a) ? b : a)
     // The search fills the places from the first to the last, so an exchange of two places can still be better.
-    const rebuild = (picks: readonly EditorialMoment[]) => picks.reduce<Path>((path, m, i) => step(path, m, i, latest(path)), { picks: [], value: 0, events: keptEvents })
+    const start: Path = { picks: [], value: 0, events: keptEvents }
     for (let pass = 0; pass < MOST_EXCHANGES && n > 2; pass++) {
-      let better = best
+      let better = total(best) + 1e-9
+      let found: EditorialMoment[] | null = null
+      const paths = best.picks.reduce<Path[]>((list, m, i) => [...list, step(list.at(-1)!, m, i)], [start])
       for (let a = 0; a < n - 1; a++) for (let b = a + 1; b < Math.min(n, a + REACH); b++) {
         const picks = [...best.picks]
         ;[picks[a], picks[b]] = [picks[b]!, picks[a]!]
-        const other = rebuild(picks)
-        if (total(other) > total(better) + 1e-9) better = other
+        // After this place each shot has the same shots before it, and the same neighbours. The first shot counts differently.
+        const same = a ? Math.min(n, b + SCENE_RUN + 1) : n
+        let path = paths[a]!
+        for (let i = a; i < same; i++) path = step(path, picks[i]!, i)
+        const now = total({ ...path, value: path.value + paths[n]!.value - paths[same]!.value, events: paths[n]!.events })
+        if (now > better) { better = now + 1e-9; found = picks }
       }
-      if (better === best) break
-      best = better
+      if (!found) break
+      best = found.reduce<Path>((path, m, i) => step(path, m, i), start)
     }
     return best
 
     function latest(path: Path): number { return path.picks.reduce((e, m, i) => i ? Math.max(e, eventOf.get(m.id) ?? 0) : e, 0) }
 
-    function step(path: Path, m: EditorialMoment, i: number, lastEvent: number): Path {
+    function step(path: Path, m: EditorialMoment, i: number): Path {
+      const event = eventOf.get(m.id) ?? 0
+      return { picks: [...path.picks, m], value: path.value + valueOf(path, m, i, latest(path)), events: path.events.has(event) ? path.events : new Set([...path.events, event]) }
+    }
+
+    function valueOf(path: Path, m: EditorialMoment, i: number, lastEvent: number): number {
       const last = path.picks.at(-1)
       const event = eventOf.get(m.id) ?? 0
       const twin = twins.has(m) || path.picks.some(p => same(p, m))
@@ -337,7 +344,7 @@ function makeOne(input: SequenceInput): Sequence {
         const left = blueprint.coverage.filter(c => c.need === 'required' && c.event < event && !path.events.has(c.event)).length
         value -= 0.15 * left
       }
-      return { picks: [...path.picks, m], value: path.value + value, events: path.events.has(event) ? path.events : new Set([...path.events, event]) }
+      return value
     }
   }
 
@@ -350,7 +357,7 @@ function makeOne(input: SequenceInput): Sequence {
     if (how === 'chapters') return !past.length || past.at(-1) === scene ? 0 : past.includes(scene) ? -0.6 : -0.05
     const run = [...past].reverse().findIndex(s => s !== scene)
     const inARow = run === -1 ? past.length : run
-    return how === 'mix' ? (inARow ? -0.4 : 0.05) : inARow >= 3 ? -0.08 : 0
+    return how === 'mix' ? (inARow ? -0.4 : 0.05) : inARow >= SCENE_RUN ? -0.08 : 0
   }
 }
 

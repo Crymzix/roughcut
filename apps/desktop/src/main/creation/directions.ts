@@ -55,7 +55,7 @@ export function directionsFor(profile: ProjectProfile, { events, scenes }: Pick<
 }
 
 export const directed = (blueprint: StoryBlueprint, d: Direction): StoryBlueprint =>
-  ({ ...blueprint, sections: d.sections ?? SECTIONS[blueprint.type], chronological: d.chronological ?? blueprint.chronological })
+  ({ ...blueprint, sections: d.sections ?? SECTIONS[blueprint.type], chronological: d.chronological ?? blueprint.chronological, ...(d.chronological === false ? { chapters: undefined } : {}) })
 
 /** The best first, then the best of those that show mostly other footage, then the others. */
 export function diverse<T extends { sequence: { shots: ReadonlyArray<{ moment: { id: string } }> }; score: number }>(list: readonly T[], shared = 0.7, rank = (c: T) => c.score): T[] {

@@ -27,7 +27,7 @@ const MEDIA = 'a1234567-0000-7000-8000-aaaaaaaaaaaa'
 const MARGIN = 420
 const signal = new AbortController().signal
 type Way = (t: number) => { x: number; y: number }
-interface Scene { camera: Way; subject?: Way; flat?: boolean }
+interface Scene { camera: Way; subject?: Way; flat?: boolean; turn?: (t: number) => number; noise?: number; light?: number }
 
 const wave = (t: number, hz: number, size: number, from = 0) => size * Math.sin(2 * Math.PI * hz * t + from)
 const hand: Way = t => ({ x: wave(t, 2.7, 4) + wave(t, 6.1, 1.5, 1), y: wave(t, 3.3, 4, 2) + wave(t, 5.3, 1.5) })
@@ -59,7 +59,9 @@ const dir = mkdtempSync(path.join(tmpdir(), 'steady-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true } catch { return false } })()
 
-function draw(name: string, { camera, subject, flat }: Scene, seconds: number): string {
+const inWorld = (x: number, y: number, sin: number, cos: number): [number, number] => [x * cos + y * sin + W / 2 + MARGIN, y * cos - x * sin + H / 2 + MARGIN]
+
+function draw(name: string, { camera, subject, flat, turn, noise = 0, light = 1 }: Scene, seconds: number): string {
   const frames = Math.round(seconds * 30)
   const film = Buffer.alloc(frames * W * H, 128)
   const at = (from: Uint8Array, w: number, x: number, y: number) => {
@@ -67,12 +69,15 @@ function draw(name: string, { camera, subject, flat }: Scene, seconds: number): 
     const [fx, fy, i] = [x - ix, y - iy, iy * w + ix]
     return (1 - fy) * ((1 - fx) * from[i]! + fx * from[i + 1]!) + fy * ((1 - fx) * from[i + w]! + fx * from[i + w + 1]!)
   }
+  const r = dice(5)
   for (let f = 0; f < frames && !flat; f++) {
     const c = camera(f / 30)
+    const [sin, cos] = [Math.sin(turn?.(f / 30) ?? 0), Math.cos(turn?.(f / 30) ?? 0)]
     const s = subject?.(f / 30)
     for (let y = 0, n = f * W * H; y < H; y++) for (let x = 0; x < W; x++, n++) {
       const [bx, by] = s ? [x - s.x - c.x, y - s.y - c.y] : [-1, -1]
-      film[n] = bx >= 0 && by >= 0 && bx < BODY_W && by < BODY_H ? at(body, BODY_W + 2, bx, by) : at(world, WORLD_W, x - c.x + MARGIN, y - c.y + MARGIN)
+      film[n] = bx >= 0 && by >= 0 && bx < BODY_W && by < BODY_H ? at(body, BODY_W + 2, bx, by) : at(world, WORLD_W, ...inWorld(x - c.x - W / 2, y - c.y - H / 2, sin, cos))
+      if (noise || light !== 1) film[n] = Math.max(0, Math.min(255, film[n]! * light + (r() - 0.5) * noise))
     }
   }
   const file = path.join(dir, `${name}.mp4`)
@@ -163,6 +168,60 @@ describe.skipIf(!hasFfmpeg)('the correction of the shake against the truth', { t
     const { answer, now, plain } = await correct('prediction', { camera: hand })
     const real = shake(scene(now, hand)) / shake(scene(plain, hand))
     expect(Math.abs(answer.after / answer.before - real)).toBeLessThan(0.15)
+  })
+
+  describe('with a camera that turns', () => {
+    const roll = (t: number) => wave(t, 2.3, 0.012) + wave(t, 4.7, 0.005, 1)
+    /** The places of four points of the scene on the canvas, with the turn of the clip. */
+    const points = (now: Shown, { camera, turn = () => 0 }: Scene) => {
+      const { rotation_deg } = (layer(1).params as unknown as { transform: { rotation_deg: Animated<number> } }).transform
+      const own = values(rotation_deg, now.times)
+      return [[-300, -150], [300, -150], [-300, 150], [300, 150]].map(([px, py]) => now.places.map((p, i) => {
+        const t = Math.floor(now.times[i]! * 30 / S + 1e-3) / 30
+        const [a, b, c] = [turn(t), own[i]! * Math.PI / 180, camera(t)]
+        const [x, y] = [px! * Math.cos(a) - py! * Math.sin(a) + c.x, px! * Math.sin(a) + py! * Math.cos(a) + c.y]
+        return { x: p.x + now.scale * (x * Math.cos(b) - y * Math.sin(b)), y: p.y + now.scale * (x * Math.sin(b) + y * Math.cos(b)) }
+      }))
+    }
+    /** Each corner of the canvas, in the picture, is inside the picture. */
+    const expectNoEdge = (now: Shown, canvas: { width: number; height: number }) => {
+      const { rotation_deg } = (layer(1).params as unknown as { transform: { rotation_deg: Animated<number> } }).transform
+      const own = values(rotation_deg, now.times)
+      now.places.forEach((p, i) => {
+        const a = -own[i]! * Math.PI / 180
+        for (const [cx, cy] of [[0, 0], [canvas.width, 0], [0, canvas.height], [canvas.width, canvas.height]]) {
+          const [x, y] = [cx! - p.x, cy! - p.y]
+          expect(Math.abs(x * Math.cos(a) - y * Math.sin(a))).toBeLessThanOrEqual(now.scale * W / 2 + 0.1)
+          expect(Math.abs(x * Math.sin(a) + y * Math.cos(a))).toBeLessThanOrEqual(now.scale * H / 2 + 0.1)
+        }
+      })
+    }
+    const all = (now: Shown, film: Scene) => Math.sqrt(points(now, film).reduce((n, p) => n + shake(p) ** 2, 0) / 4)
+
+    it.each([['the turn only', { camera: rest, turn: roll }, WIDE], ['a turn and a shift', { camera: hand, turn: roll }, WIDE], ['a turn in a vertical video', { camera: hand, turn: roll }, TALL], ['a turn in a pan', { camera: both(pan, hand), turn: roll }, WIDE]] as const)('corrects %s', async (name, film, canvas) => {
+      const before = steadyShot(await measure(draw(`turn-${name.length}`, film, 3.2)), SIZE, canvas, {})
+      const plain = all(shown({}, canvas), film)
+      const now = shown({ steady: before.steady! }, canvas)
+      expect(before.steady!.turn).toBeDefined()
+      expect(all(now, film)).toBeLessThan(0.55 * plain)
+      expectNoEdge(now, canvas)
+    })
+
+    it('keeps a slow turn that the person made', async () => {
+      const film = { camera: rest, turn: (t: number) => 0.05 * t }
+      expect(steadyShot(await measure(draw('slow-turn', film, 3.2)), SIZE, WIDE, {}).steady).toBeNull()
+    })
+
+    it('adds no turn for a camera that only shifts', async () => {
+      expect(steadyShot(await measure(draw('no-turn', { camera: hand }, 3.2)), SIZE, WIDE, {}).steady!.turn).toBeUndefined()
+    })
+  })
+
+  it.each([['sideways', { camera: (t: number) => ({ x: hand(t).x, y: 0 }) }], ['up and down', { camera: (t: number) => ({ x: 0, y: hand(t).y }) }], ['of a dark picture with noise', { camera: hand, light: 0.22, noise: 10 }], ['of a run', { camera: (t: number) => ({ x: wave(t, 1.4, 6), y: wave(t, 2.8, 14) }) }]] as const)('corrects a shake %s', async (name, film) => {
+    const { answer, now, plain } = await correct(`shake-${name.length}`, film)
+    expect(answer.steady).not.toBeNull()
+    expect(shake(scene(now, film.camera))).toBeLessThan(0.5 * shake(scene(plain, film.camera)))
+    expectFull(now, WIDE)
   })
 
   it('leaves a pan alone', async () => {

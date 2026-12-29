@@ -3,7 +3,8 @@ import { centreAt, cropOf, type CropPlan, type Size } from './crop-path'
 
 export interface SteadyKey { t_us: number; at: number }
 /** The middle of the crop over time, 0 to 1 from the top left, with straight lines between the keys. It replaces the crop path. */
-export interface Steady { zoom: number; x: SteadyKey[]; y: SteadyKey[] }
+/** `turn` is in radians, clockwise, around the middle of the picture. */
+export interface Steady { zoom: number; x: SteadyKey[]; y: SteadyKey[]; turn?: SteadyKey[] }
 /** `move` is a clean pan or tilt. The app corrects `shake` and `shaky_move` only. */
 export type CameraWork = 'still' | 'move' | 'shake' | 'shaky_move' | 'fast' | 'unsure'
 /** The shake is the usual distance from the calm way in half a second, so one start or stop of the camera is not shake. It is in pixels of a picture whose short side has 1080. */
@@ -34,6 +35,9 @@ const ROUNDS = 200
 const SUBJECT_EDGE = 0.05
 const LONGEST_BREAK_US = 500_000
 const MARGIN = 1e-4
+const MOST_TURN = 0.05
+/** The part of the spare picture that a turn can use. The shift needs the rest. */
+const TURN_SHARE = 0.5
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
 
@@ -140,15 +144,18 @@ export function steadyShot(camera: CameraPath, size: Size, canvas: Size, crop: {
     x: camera.x.map((v, i) => v - camera.turn[i]! * (crops[i]!.y - 0.5) * size.height / size.width),
     y: camera.y.map((v, i) => v + camera.turn[i]! * (crops[i]!.x - 0.5) * size.width / size.height),
   }
+  // The usual distance from the middle of the picture, so a turn counts as the pixels that it moves.
+  const arm = Math.hypot(canvas.width * unit, canvas.height * unit) / Math.sqrt(12)
   const window = Math.max(1, Math.round(WINDOW_US / step_us))
-  const shakeOf = (path: { x: readonly number[]; y: readonly number[] }) => {
-    const [x, y] = (['x', 'y'] as const).map(a => { const slow = calm(path[a], step_us, SHAKE_HZ); return path[a].map((v, i) => (v - slow[i]!) * pixels[a]) })
-    const parts = Array.from({ length: Math.ceil(n / window) }, (_, w) => { const part = x!.slice(w * window, (w + 1) * window); return part.reduce((sum, v, i) => sum + v ** 2 + y![w * window + i]! ** 2, 0) / part.length })
+  const quickPart = (v: readonly number[], size: number) => { const slow = calm(v, step_us, SHAKE_HZ); return v.map((p, i) => (p - slow[i]!) * size) }
+  const shakeOf = (path: { x: readonly number[]; y: readonly number[]; turn: readonly number[] }) => {
+    const [x, y, turn] = [quickPart(path.x, pixels.x), quickPart(path.y, pixels.y), quickPart(path.turn, arm)]
+    const parts = Array.from({ length: Math.ceil(n / window) }, (_, w) => { const part = x.slice(w * window, (w + 1) * window); return part.reduce((sum, v, i) => sum + v ** 2 + y[w * window + i]! ** 2 + turn[w * window + i]! ** 2, 0) / part.length })
     return Math.sqrt(parts.sort((a, b) => a - b)[Math.floor(parts.length / 2)]!)
   }
   const slow = { x: calm(content.x, step_us), y: calm(content.y, step_us) }
   const range = (v: readonly number[]) => Math.max(...v) - Math.min(...v)
-  const before = n > 2 ? shakeOf(content) : 0
+  const before = n > 2 ? shakeOf({ ...content, turn: camera.turn }) : 0
   const moves = Math.max(range(slow.x), range(slow.y)) > LEAST_MOVE
   const answer = (work: CameraWork): Steadied => ({ work, before, after: before, steady: null })
   if (n <= 2 || camera.sure < LEAST_SURE) return answer('unsure')
@@ -156,14 +163,30 @@ export function steadyShot(camera: CameraPath, size: Size, canvas: Size, crop: {
   if (quick > FAST_FRAMES * n) return answer('fast')
   if (before < LEAST_SHAKE) return answer(moves ? 'move' : 'still')
 
+  const turns = shakeOf({ x: camera.x.map(() => 0), y: camera.y.map(() => 0), turn: camera.turn }) >= LEAST_SHAKE / 2
+  /** The turn against the shake, as far as the enlarged picture has room for the corners. */
+  const against = (zoom: number): SteadyKey[] | null => {
+    if (!turns) return null
+    const view = { x: shown.x / zoom * size.width, y: shown.y / zoom * size.height }
+    const most = Math.min(MOST_TURN, TURN_SHARE * (size.height - view.y) / view.x, TURN_SHARE * (size.width - view.x) / view.y)
+    if (most * arm < LEAST_SHAKE / 2) return null
+    const seen = calmInside(camera.turn, { low: camera.turn.map(v => v - most), high: camera.turn.map(v => v + most) }, step_us)
+    return fewKeys(seen.map((v, i) => v - camera.turn[i]!), step_us, LARGEST_KEY_ERROR / arm)
+  }
+
   const attempt = (zoom: number): Steadied => {
+    const turn = against(zoom)
+    const widest = Math.max(0, ...(turn ?? []).map(k => Math.abs(k.at)))
     const keys = (a: 'x' | 'y') => {
-      const half = shown[a] / zoom / 2
+      const other = a === 'x' ? 'y' : 'x'
+      const sides = { x: size.width, y: size.height }
+      const plain = shown[a] / zoom / 2
+      const half = plain * Math.cos(widest) + shown[other] / zoom / 2 * sides[other] / sides[a] * Math.sin(widest)
       const limits = crops.map((c, i): Span => {
         const at = clamp(c[a], half, 1 - half)
         let [low, high] = [Math.max(half + MARGIN, at - REACH), Math.min(1 - half - MARGIN, at + REACH)]
         const aim = aimAt(aims, a, times[i]!)
-        if (aim && aim[1] - aim[0] <= 2 * half) { low = Math.max(low, Math.min(at, aim[1] - half)); high = Math.min(high, Math.max(at, aim[0] + half)) }
+        if (aim && aim[1] - aim[0] <= 2 * plain) { low = Math.max(low, Math.min(at, aim[1] - plain)); high = Math.min(high, Math.max(at, aim[0] + plain)) }
         return low < high ? [low, high] : [at, at]
       })
       const centre = crops.map(c => c[a])
@@ -171,9 +194,9 @@ export function steadyShot(camera: CameraPath, size: Size, canvas: Size, crop: {
       const goal = calmInside(content[a], { low: limits.map((l, i) => content[a][i]! + centre[i]! - l[1]), high: limits.map((l, i) => content[a][i]! + centre[i]! - l[0]) }, step_us)
       return fewKeys(goal.map((p, i) => centre[i]! + content[a][i]! - p), step_us, LARGEST_KEY_ERROR / pixels[a])
     }
-    const steady = { zoom, x: keys('x'), y: keys('y') }
+    const steady: Steady = { zoom, x: keys('x'), y: keys('y'), ...(turn ? { turn } : {}) }
     const seen = (a: 'x' | 'y') => content[a].map((v, i) => v + crops[i]![a] - keyAt(steady[a], times[i]!))
-    return { work: moves ? 'shaky_move' : 'shake', before, after: shakeOf({ x: seen('x'), y: seen('y') }) * zoom, steady }
+    return { work: moves ? 'shaky_move' : 'shake', before, after: shakeOf({ x: seen('x'), y: seen('y'), turn: camera.turn.map((v, i) => v + (turn ? keyAt(turn, times[i]!) : 0)) }) * zoom, steady }
   }
   const all = ZOOMS.map(attempt)
   const least = Math.min(...all.map(a => a.after))

@@ -20,7 +20,7 @@ export const DIRECTIONS = ['journey', 'rise', 'people', 'scenery', 'contrast', '
 export type DirectionId = (typeof DIRECTIONS)[number]
 
 export const SHORTEST_VIDEO_S = 3
-export const LONGEST_VIDEO_S = 180
+export const LONGEST_VIDEO_S = 300
 
 /** What the user can change without the timeline. An absent value means that the app decides. */
 export const LOOK_IDS = ['natural', 'cinematic', 'documentary', 'vivid', 'film'] as const

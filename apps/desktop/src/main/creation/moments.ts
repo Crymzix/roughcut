@@ -79,7 +79,7 @@ const SHORTEST_MOMENT_US = 700_000
 const BEST_PART_US = 3_000_000
 const HANDLE_US = 150_000
 const SHAKE_LIMIT = 0.028
-const DARK = 22
+export const DARK = 22
 const BLOWN = 238
 const FROZEN = 0.0008
 

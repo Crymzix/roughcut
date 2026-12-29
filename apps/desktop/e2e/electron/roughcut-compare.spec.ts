@@ -19,7 +19,7 @@ import { hashOf } from './helpers/footage'
  * docs/creative-evaluation.md lists all variables. After the runs, `node e2e/scripts/compare-viewer.mjs <results>` makes the page. Nothing goes into the repository.
  */
 /** The parts of Phase 4. A to F stay as they were, so an old result still has a partner. */
-const NEW = ['sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound']
+const NEW = ['sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound', 'shot_match']
 const WITHOUT: Record<string, string[]> = {
   A: ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', ...NEW],
   B: ['second_look', 'story_model', 'video_director', ...NEW],

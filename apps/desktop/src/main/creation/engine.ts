@@ -29,6 +29,7 @@ import { mostOf, makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type K
 import type { Signals } from './signals'
 import type { CameraPath } from './camera-motion'
 import type { Size } from './crop-path'
+import { matchLight } from './shotMatch'
 import { conceptOf, type Concept, type Think } from './director'
 import { directed, directionsFor, diverse } from './directions'
 import { burdenOf, findingsOf, type OnTimeline } from './editorial'
@@ -133,7 +134,7 @@ export interface EngineDeps {
   /** An evaluation can turn off parts of the engine, to compare them. */
   without?: ReadonlySet<EnginePart>
 }
-export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', 'sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound'] as const
+export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', 'sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound', 'shot_match'] as const
 export type EnginePart = (typeof ENGINE_PARTS)[number]
 
 interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
@@ -1111,9 +1112,14 @@ export class CreationEngine {
 
   private bedsOf(shots: readonly BedShot[], { moments, events, scenes }: Material) {
     if (this.deps.without?.has('sound_beds')) return new Map<number, never>()
+    return bedsFor(shots, moments, this.relation(events, scenes))
+  }
+
+  /** Two moments of the same file, scene or event. */
+  private relation(events: Material['events'], scenes: Material['scenes']): (a: EditorialMoment, b: EditorialMoment) => boolean {
     const eventOf = new Map(events.filter(e => e.firm).flatMap(e => e.moments.map(m => [m.media_id, e.id] as const)))
     const same = (at: ReadonlyMap<string, unknown>, a: string, b: string) => at.has(a) && at.get(a) === at.get(b)
-    return bedsFor(shots, moments, (a, b) => a.media_id === b.media_id || same(scenes, a.media_id, b.media_id) || same(eventOf, a.media_id, b.media_id))
+    return (a, b) => a.media_id === b.media_id || same(scenes, a.media_id, b.media_id) || same(eventOf, a.media_id, b.media_id)
   }
 
   private silenceIn({ shots }: Sequence, material: Material, { fps }: ProjectProfile): number {
@@ -1306,9 +1312,18 @@ export class CreationEngine {
       shots.push({ ...(lead ? { lead_us: LEAD_US } : {}), ...await this.shotOf(s.moment, s.src_in_us, length_us, profile, !!music && !talks, s.keep, captions, others), ...(s.start === undefined ? {} : { start_us }), ...(day !== null && s.moment.captured_ms !== null && !s.keep && s.moment.captured_ms - day > NEW_CHAPTER_MS ? { dissolve: true } : {}) })
       day = s.moment.captured_ms
     }
+    this.matchShots(shots, sequence.shots.map(s => s.moment))
     if (!music) for (const [i, bed] of this.bedsOf(sequence.shots.map((s, n) => ({ ...s, length_us: shots[n]!.length_us })), this.material())) shots[i]!.bed = bed
     return { title: this.titleNow(), width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4 + (profile.music_db ?? 0), duck } }
+  }
+
+  private matchShots(shots: CutShot[], moments: readonly EditorialMoment[]): void {
+    if (this.deps.without?.has('shot_match')) return
+    const { events, scenes } = this.material()
+    const related = this.relation(events, scenes)
+    const light = matchLight(shots.map((s, i) => ({ light: moments[i]!.still ? null : moments[i]!.light, brightness: s.brightness ?? 0, fixed: !!s.keep })), (a, b) => related(moments[a]!, moments[b]!), LIGHT_LIMITS.most)
+    light.forEach((amount, i) => { if (amount && !shots[i]!.keep) shots[i]!.brightness = amount; else delete shots[i]!.brightness })
   }
 
   private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: Pick<ProjectProfile, 'width' | 'height' | 'fps'>, underMusic: boolean, keep: string | null, captions: boolean, others?: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<CutShot> {
