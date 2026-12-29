@@ -162,6 +162,28 @@ The same 50 clips and the same computer. One run for each, with the first tools 
 - The scores did not move, and they do not measure taste.
 - **Still no rating of a person.**
 
+## Gemini and the best local version with the final build, 2026-12-29
+
+The same 50 clips. The owner approved one paid run of F for at most $2.65. E ran again, so both videos have the correction of the camera shake and the same export. One run for each.
+
+| | E, local | F, Helium and Neon |
+|---|---|---|
+| First video | 46 s | 48 s |
+| Better version ready | 218 s | 463 s |
+| Cost in the ledger of the app | $0 | $0.71 (about $0.89 expected) |
+| Shots | 26 | 16 |
+| Length | 55.5 s | 54.3 s |
+| Loudness and true peak | -14.1 LUFS, -1.5 dBTP | -14.0 LUFS, -2.0 dBTP |
+| Score of the app | 89 | 88 |
+| Remarks of the app | None | Slow opening (4.5 s), two pairs of shots from the same scene |
+| The app recommends it over its first video | Yes, stronger ending | No choice: stronger opening, but rougher cuts and a subject outside the crop |
+| Faults of the full export | None | None |
+| Clips that failed at Gemini | | 0 |
+| Original files | Same | Same |
+
+- Gemini changed its draft one time and then accepted it.
+- **No rating of a person yet.** This table does not say which video is better.
+
 ## Cost and speed of all configurations
 
 One run for each. “None” means that the configuration does not have it, and “not measured” means that nobody has the number.
@@ -172,8 +194,8 @@ One run for each. “None” means that the configuration does not have it, and 
 | B. New rules | 49 s | None | $0 | -16.7 LUFS, old limiter | Not measured |
 | C. Local analysis | 50 s | 216 s | $0 | -13.3 LUFS, old limiter | Not measured |
 | D. Local planning | 49 s | 216 s | $0 | -20.0 LUFS, old limiter | Not measured |
-| E. All local parts | 55 s | 233 s | $0 | -14.2 LUFS | Not measured |
-| F. Helium and Neon | 49 s | 476 s | $0.61 | -14.0 LUFS | Not measured |
+| E. All local parts | 46 s | 218 s | $0 | -14.1 LUFS | Not measured |
+| F. Helium and Neon | 48 s | 463 s | $0.71 | -14.0 LUFS | Not measured |
 | F2. Flash-Lite and Neon | 52 s | 638 s | $0.70 | -14.0 LUFS | Not measured |
 | F3. Helium and Helium | 51 s | 367 s | $0.47 | -14.0 LUFS | Not measured |
 

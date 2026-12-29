@@ -22,7 +22,7 @@ This page follows the Phase 3 work. It separates four things: what the code does
 | Milestone | State | Proof | Open |
 |---|---|---|---|
 | 1. Vision reliability | Complete in code | A failed detector is now different from an empty picture. `vision.test.ts`, `crop-path.test.ts`, 50 real clips, and 11 frames with labels made by eye, see [real-footage-benchmarks.md](real-footage-benchmarks.md) | A face that something covers. Real footage of fast sport |
-| 2. Gemini as the director | Complete in code, tested with a stand-in | Prices and models checked against the pages of Google on 2026-12-29. Tests for orders inside the footage, invented files, bad times, the highest cost, a lost answer, and a restart | A new paid run needs the approval of the owner |
+| 2. Gemini as the director | Complete, tested with a stand-in and one real run | Prices and models checked against the pages of Google on 2026-12-29. Tests for orders inside the footage, invented files, bad times, the highest cost, a lost answer, and a restart | A person must rate the video |
 | 3. Choice between versions | Complete | `versionComparison.test.ts`, `engine.test.ts`. The app recommends a second version only with a clear reason, and an equal result says “either” | |
 | 4. Comparison tools | Complete | Local runs prove which parts ran, export the full video, and check it. A paid run needs a file that the owner approved | A person must rate |
 | 5. Sound level | Complete for level and peak | True-peak limiter in the export, tests in Rust, see [audio.md](audio.md) | Level match between clips, removal of noise, real songs |
@@ -41,15 +41,6 @@ This page follows the Phase 3 work. It separates four things: what the code does
 
 **Would a person prefer this video and share it without a change? Not known.** No person has rated a video. The tools are ready, and the videos exist.
 
-## The one request to the owner for a paid test
+## The paid test
 
-Nothing of this runs without a yes.
-
-| | |
-|---|---|
-| Purpose | See if the new inputs and checks of Gemini make a better video than the best local one |
-| Footage | The same 50 licensed clips, 314 s. No footage of the owner |
-| Sent to Google | Small copies with sound, notes about each shot, spoken words, and the draft |
-| Models | Helium watches, Neon directs (configuration F) |
-| Expected cost | $0.89 |
-| Most cost | $2.65, held by the app |
+The owner approved one run of configuration F with the 50 licensed clips, for at most $2.65. It ran on 2026-12-29, cost $0.71 and is valid. See [creative-evaluation.md](creative-evaluation.md). The approval is used. A new paid run needs a new approval.

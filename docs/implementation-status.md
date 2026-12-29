@@ -61,7 +61,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The app package has no real signature.** `electron-builder --mac dir` makes `Roughcut.app`, and it opens on this Mac with macOS 14 as the minimum. The seal is local only, so another Mac can refuse the app.
 - **The assistant on this computer is experimental.** It makes plans, and it replaces one named shot through the creation engine.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.
-- **Gemini directed three real videos from licensed clips.** They cost $0.47 to $0.70 each and took 6 to 11 minutes. No person has rated them, so the quality is not known. See [creative-evaluation.md](creative-evaluation.md).
+- **Gemini directed four real videos from licensed clips.** They cost $0.47 to $0.71 each and took 6 to 11 minutes. No person has rated them, so the quality is not known. See [creative-evaluation.md](creative-evaluation.md).
 - **The notes of Gemini about the clips have no check for errors.** The real service accepts the clips and the drafts. No person has compared the notes with the clips.
 - **The check of the finished video uses the normal export**, so the progress window locks the editor for that time. It covers at most 120 seconds for each use.
 - **The notes of Gemini match by word only**, not by meaning.

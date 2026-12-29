@@ -13,8 +13,9 @@ State of 2026-12-29. **The app is not ready for other people.** It has no signat
 | The app: automatic video, recovery, Gemini with a stand-in, crop, reference style, linked files, foundation, library, assistant, video, sound, screens | 25 of 25 pass. The picture of the start page failed one time, because the saved picture was 859 pixels high and the test asks for 860 |
 | An edit of the user during the second look, with real local models | Pass |
 | Local comparison with real clips and full export | A, B and E valid |
+| One paid run with the real Gemini | Valid, $0.71 |
 
-**Not run in this phase:** the complete end-to-end suite, the `@serial` project, Windows, Linux, the Go tests, and a run with the real Gemini. Two older tests fail on the unchanged upstream source too, see [implementation-status.md](implementation-status.md).
+**Not run in this phase:** the complete end-to-end suite, the `@serial` project, Windows, Linux, and the Go tests. Two older tests fail on the unchanged upstream source too, see [implementation-status.md](implementation-status.md).
 
 ## The package
 
