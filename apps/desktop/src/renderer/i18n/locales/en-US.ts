@@ -1240,7 +1240,7 @@ const enUS = {
     },
     gemini: {
       title: "Let Gemini direct your videos",
-      no_key: "Add your key one time. Gemini then watches your clips, chooses the cuts and checks its draft, for each new video.",
+      no_key: "This is optional, and the app works without it. Add your key one time. Gemini then watches your clips, chooses the cuts and checks its draft, for each new video.",
       off: "Your key is saved. Gemini does not work until you turn it on.",
       on: "It is on, for each new video. Drop your clips to start.",
       add_key: "Add Gemini key",

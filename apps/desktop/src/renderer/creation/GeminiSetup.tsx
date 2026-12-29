@@ -36,7 +36,7 @@ export function GeminiSetup() {
         {error && <span role="alert"> {error}</span>}
       </span>
       {state.directs && <Button size="sm" variant="ghost" onClick={() => run(() => videoWatchDirect(false))}>{t("creation.director.turn_off")}</Button>}
-      <Button size="sm" variant={state.directs ? "outline" : "default"} onClick={() => setSetup(true)}>
+      <Button size="sm" variant="outline" onClick={() => setSetup(true)}>
         {t(state.directs ? "creation.gemini.change" : state.has_key ? "creation.director.turn_on" : "creation.gemini.add_key")}
       </Button>
       {setup && <VideoWatchDialog direct state={state} onSaved={(s) => (s.permission === "allowed" ? run(() => videoWatchDirect(true)) : setState(s))} onClose={() => setSetup(false)} />}
