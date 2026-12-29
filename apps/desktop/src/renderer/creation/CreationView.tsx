@@ -187,6 +187,12 @@ function Results({ state }: { state: CreationState }) {
         {state.study && <Study study={state.study} first={versions.length === 1} looked={looked} current={current} onLook={setLooked} />}
         <DirectorPart director={state.director} running={state.study?.state === "running"} trouble={state.study?.trouble ?? null} busy={busy} onDirect={(on) => act(() => run(creationDirect(on)))} />
         {version?.directed && <p className="creation-note">{t("creation.director.idea", { idea: version.directed })}</p>}
+        {version?.adjusted && version.adjusted.length > 0 && (
+          <details className="creation-note">
+            <summary>{t("creation.director.adjusted", { count: version.adjusted.reduce((n, c) => n + c.count, 0) })}</summary>
+            <ul>{version.adjusted.map((c) => <li key={c.code}>{t(`creation.director.change.${c.code}`, { count: c.count })}</li>)}</ul>
+          </details>
+        )}
         {version && <Notes version={version} />}
         {version && <Watched version={version} usd={isCurrent ? state.watch_usd : null} busy={busy || state.watching} watching={state.watching} onWatch={() => void act(() => run(creationWatch(version.id)))} />}
         {state.job && <Skipped files={state.job.skipped} />}

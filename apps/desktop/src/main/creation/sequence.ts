@@ -4,6 +4,7 @@ import { cutsToBeats, frameToUs, shareFrames, usToFrames, wholeFrames, type Leng
 import { bestStart, overlapUs, type EditorialMoment, type MomentScores } from './moments'
 import type { ProjectProfile } from './profile'
 import type { Direction } from './directions'
+import { wantedFor } from './pacing'
 import { sectionsFor, worthOf, type Coverage, type Role, type Section, type StoryBlueprint } from './story'
 
 /** A clip that the user made or changed. It keeps its source, its length and its place among the other kept clips. */
@@ -112,11 +113,13 @@ function pairs(same: ReturnType<typeof likeness>): (a: EditorialMoment, b: Edito
 /** The longest time that one shot can fill. */
 export const mostOf = (m: EditorialMoment): number => m.still ? STILL_US.max : Math.min(LONGEST_US, m.room.end_us - m.room.start_us)
 
-const limitsOf = (m: EditorialMoment, section: Section, want_us: number, profile: ProjectProfile): LengthLimits => {
+const limitsOf = (m: EditorialMoment, section: Section, want_us: number, profile: ProjectProfile, last?: { sameScene: boolean } | null): LengthLimits => {
   const room = mostOf(m)
   const max = Math.max(1, wholeFrames(section.role === 'opening' ? Math.min(room, LONGEST_OPENING_US) : room, profile.fps))
   const min = Math.min(max, usToFrames(m.still ? STILL_US.min : Math.min(SHORTEST_US, want_us), profile.fps))
-  return { min, max, want: usToFrames(want_us * section.tempo, profile.fps) }
+  const want = want_us * section.tempo
+  const motive = last && section.role !== 'closing' ? wantedFor(m, want, { role: section.role, sameScene: last.sameScene }) : null
+  return { min, max, want: usToFrames(motive ? motive.length_us : want, profile.fps) }
 }
 
 interface Path { picks: EditorialMoment[]; value: number; events: Set<number> }
@@ -134,6 +137,8 @@ export interface SequenceInput {
   ends?: { opening: string | null; closing: string | null }
   seed: number
   people?: boolean
+  /** The content of a shot decides its length. Without it, all shots of one part have the same length. */
+  motivated?: boolean
   beats_us?: readonly number[]
   kept?: readonly KeptClip[]
   /** Footage that another part of the video shows. */
@@ -213,6 +218,7 @@ function makeOne(input: SequenceInput): Sequence {
   const shot_us = profile.shot_us * style.pace
   const weights: Weights = { ...WEIGHTS, ...input.direction?.weights, ...style.weights, ...(input.people ? { people: 55 } : {}) }
   const eventOf = new Map(input.events.flatMap(e => e.moments.map(m => [m.id, e.index] as const)))
+  const sceneOf = (m: EditorialMoment) => input.scenes?.get(m.media_id)
   const same = likeness()
   const follows = pairs(same)
   const usedByUser = (m: EditorialMoment) => [...kept, ...shown].some(k => k.moment.media_id === m.media_id && (m.still || overlapUs(m.room, { start_us: k.src_in_us, end_us: k.src_in_us + frameToUs(k.frames, profile.fps) }) > 0))
@@ -231,7 +237,9 @@ function makeOne(input: SequenceInput): Sequence {
     coverage = blueprint.coverage
     path = search(blueprint, count)
     const sections = sectionsFor(blueprint, path.picks.length)
-    const limits = path.picks.map((m, i) => limitsOf(m, sections[i]!, shot_us, profile))
+    // With one scene in the whole video, a neighbour of the same scene says nothing.
+    const mixed = new Set(path.picks.map(sceneOf)).size > 1
+    const limits = path.picks.map((m, i) => limitsOf(m, sections[i]!, shot_us, profile, input.motivated ? { sameScene: mixed && i > 0 && sceneOf(m) !== undefined && sceneOf(m) === sceneOf(path.picks[i - 1]!) } : null))
     const lengths = shareFrames(limits, free)
     const got = lengths.reduce((n, v) => n + v, 0)
     const onBeat = input.beats_us?.length && !kept.length ? cutsToBeats(lengths, limits, input.beats_us.map(b => usToFrames(b, profile.fps)), usToFrames(BEAT_REACH_US, profile.fps)) : lengths

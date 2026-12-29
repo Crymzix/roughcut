@@ -95,6 +95,10 @@ export interface WatchedReport {
   sections: Array<{ mark: string; start_us: number; end_us: number; summary: string; opening: string; pace: string; sound: string; faults: Array<{ at_us: number; fault: string; advice: string }> }>
 }
 
+/** Why the app changed the cut of the director. */
+export const PLAN_CHANGES = ['unusable', 'repeat', 'crop', 'saturated', 'added', 'whole_words', 'shorter', 'rhythm', 'not_wanted'] as const
+export type PlanChange = (typeof PLAN_CHANGES)[number]
+
 export const SOUND_CODES = ['unexpected_silence', 'excessive_silence', 'missing_soundtrack', 'dialogue_interrupted', 'abrupt_audio_cut', 'music_ends_early', 'inconsistent_dialogue_level', 'excessive_music', 'inaudible_dialogue', 'ambient_discontinuity', 'source_audio_missing', 'audio_video_desync'] as const
 /** `value` is seconds, a share in percent, a count, decibels or milliseconds, as the code needs. */
 export interface SoundFinding { code: (typeof SOUND_CODES)[number]; severity: EditorialSeverity; start_us: number; end_us: number; value: number }
@@ -146,6 +150,10 @@ export interface CreationVersion {
   direction: DirectionId | null
   /** The idea of the video service for this cut, or null when the app chose the shots. */
   directed: string | null
+  /** What the app changed in the cut of the director, with the number of shots. Null when the app took the cut as it is. */
+  adjusted: Array<{ code: PlanChange; count: number }> | null
+  /** The cut comes from an old answer of the video service. Only a test has it. */
+  replayed: boolean
 }
 
 export interface CreationShot {

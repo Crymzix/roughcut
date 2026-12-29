@@ -35,6 +35,16 @@ void test('a local story run without an answer of the story model is a fallback'
   assert.equal(verdict(local(['story_model', 'video_director'], { engine: [candidates(['story_model', 'video_director'])] })).state, 'valid')
 })
 
+void test('a replay counts only when the saved plan made the video', () => {
+  const study = { kind: 'study', director: false, replayed: true, plan: true, story_asked: false, concept: false, trouble: null }
+  const replay = (over = {}) => ({ ...local([], { engine: [candidates([]), study, { kind: 'hybrid' }], video: { ...video, directed: true } }), requested: { config: 'H4', without: [], cloud: null, replay: true }, ...over })
+  assert.equal(verdict(replay()).state, 'valid')
+  assert.match(verdict(replay()).reasons[0], /old answer/)
+  assert.equal(verdict(replay({ engine: [candidates([]), { ...study, plan: false, replayed: false }] })).state, 'fallback')
+  assert.equal(verdict(replay({ engine: [candidates([]), study] })).state, 'fallback')
+  assert.equal(verdict(replay({ stored: { layers, notes: [], calls: [{ model: 'watch-1', calls: 1, usd: 0.1 }] } })).state, 'not_run')
+})
+
 void test('stored analysis can replace the second look only when it is there', () => {
   const without = ['story_model', 'editorial_repairs', 'video_director']
   const warm = this_run => verdict(local(without, { engine: [candidates(without)], study: null, better: null, video: { ...video, kind: 'draft' }, stored: { layers: layers.map(l => ({ ...l, this_run })), notes: [], calls: [] } }))

@@ -12,7 +12,7 @@ import { exportTerminal, type ExportJob } from '../../../src/shared/exportJob'
 import { VIDEO_EXTENSIONS } from '../../../src/shared/mediaExtensions'
 import type { VideoModel } from '../../../src/shared/video'
 import { proposalOf } from '../../lib/compare-authorization.mjs'
-import { faultsOf, manifestOf, measure } from '../../lib/compare-export.mjs'
+import { continuityOf, faultsOf, manifestOf, measure } from '../../lib/compare-export.mjs'
 import { copyProfile, type Mode } from '../../lib/compare-profile.mjs'
 import type { provenanceOf } from '../../lib/compare-verdict.mjs'
 import { invokeCmd, MAIN, summary, tmpDir } from './driver'
@@ -33,6 +33,7 @@ export interface CompareRun extends Pick<CreationVersion, 'direction' | 'story' 
   shots: Array<{ n: number; at_s: number; length_s: number }>
   engine: Array<Record<string, unknown>>
   /** Only for a video service. */
+  replayed?: { from_run: string; missing: string[]; adjusted: CreationVersion['adjusted'] }
   cloud?: { watches: string; directs: string; spent_usd: number; trouble: string | null; failed: string[]; idea: string | null }
 }
 
@@ -88,7 +89,8 @@ export async function exportAndCheck(page: Page, preview: string, out: string, {
   const [exported, small, loud, quiet] = [await measure(file), await measure(preview), await measurePreview(file, signal), await measurePreview(preview, signal)]
   const wanted = { width: root.width, height: root.height, fps: root.fps_num / root.fps_den, length_us: root.duration_us }
   const { width, height, fps, frames, length_us } = exported
-  return { width, height, fps, frames, length_s: length_us / 1e6, lufs: loud.lufs, peak_db: loud.peak_db, preview_lufs: quiet.lufs, faults: faultsOf({ exported, preview: small, sound: { exported: loud, preview: quiet }, wanted, shots: manifest.shots }) }
+  const continuity = { exported: continuityOf(loud.levels, length_us), preview: continuityOf(quiet.levels, small.length_us) }
+  return { width, height, fps, frames, length_s: length_us / 1e6, lufs: loud.lufs, peak_db: loud.peak_db, preview_lufs: quiet.lufs, continuity: continuity.exported, faults: faultsOf({ exported, preview: small, sound: { exported: loud, preview: quiet }, continuity, wanted, shots: manifest.shots }) }
 }
 
 /** Playwright starts Electron with a false keychain, so a key that the user saved cannot open. This starts the app as a user does and connects to it. */

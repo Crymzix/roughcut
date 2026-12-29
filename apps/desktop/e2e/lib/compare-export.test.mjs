@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { faultsOf, manifestOf, measure } from './compare-export.mjs'
+import { continuityOf, faultsOf, manifestOf, measure } from './compare-export.mjs'
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg'
 const none = spawnSync(FFMPEG, ['-version']).status !== 0 && 'ffmpeg is not here'
@@ -32,6 +32,16 @@ void test('each fault of an export is named', () => {
     [{ sound: { exported: { lufs: -20, peak_db: -3 }, preview: { lufs: -14 } } }, /loudness/],
     [{ exported: film(cut, { sound: false }) }, /has sound/],
   ]) assert.ok(faultsOf(facts(over)).some(f => fault.test(f)), String(fault))
+})
+
+void test('the silence of a file is measured, and a preview with another silence is a fault', () => {
+  const levels = [...Array(10).fill(-20), ...Array(20).fill(-90), ...Array(9).fill(-20), -80]
+  const heard = continuityOf(levels, 4_000_000)
+  assert.deepEqual([heard.silent_us, heard.longest_silence_us, heard.audible_share], [2_100_000, 2_000_000, 0.475])
+  assert.deepEqual(heard.silences, [{ start_us: 1_000_000, end_us: 3_000_000 }])
+  assert.equal(continuityOf(null, 3_000_000).audible_share, 0)
+  assert.deepEqual(faultsOf(facts({ continuity: { exported: heard, preview: heard } })), [])
+  assert.match(faultsOf(facts({ continuity: { exported: heard, preview: continuityOf(Array(40).fill(-20), 4_000_000) } }))[0], /silent/)
 })
 
 void test('a fade to black at the end is not a fault', () => {

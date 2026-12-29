@@ -35,7 +35,7 @@ export function storedIn(profile, engine, began) {
 export const spendingIn = profile => read(path.join(profile, 'data', 'assistant', 'assistant.db'), db => db.prepare('SELECT model, count(*) AS calls, sum(usd) AS usd FROM spending GROUP BY 1 ORDER BY 1').all())
 
 /**
- * @param {{ requested: { config: string, without: string[], cloud: { watches: string, directs: string } | null }, engine: Array<Record<string, any>>, stored: Stored,
+ * @param {{ requested: { config: string, without: string[], cloud: { watches: string, directs: string } | null, replay?: boolean }, engine: Array<Record<string, any>>, stored: Stored,
  *   study: { state: string, trouble: string | null } | null, better: string | null, failed: string[],
  *   video: { version: string | null, kind: string | null, directed: boolean, on_timeline: boolean, same_file: boolean, same_length: boolean } }} run
  */
@@ -49,6 +49,7 @@ export function provenanceOf({ requested, engine, stored, study, better, failed,
     parts_off: Array.isArray(chosen?.without) ? [...chosen.without].sort() : null,
     models: { layers: stored.layers, story: { asked: looks.some(e => e.story_asked), answered: looks.some(e => e.concept) } },
     director: requested.cloud && { calls: stored.calls, notes: stored.notes, asked: looks.some(e => e.director), planned: looks.some(e => e.plan), revisions: revisions.length, revisions_failed: revisions.filter(e => e.trouble).length },
+    ...(requested.replay ? { replay: { planned: looks.some(e => e.replayed && e.plan), optimized: engine.some(e => e.kind === 'hybrid') } } : {}),
     provider_errors: errors, second_look: study?.state ?? null,
     enhanced_made: better !== null, enhanced_selected: better !== null && video.version === better && video.kind === 'enhanced',
     video,
@@ -59,7 +60,7 @@ export function provenanceOf({ requested, engine, stored, study, better, failed,
 
 /** @returns {Verdict} */
 function verdictOf(p, calls) {
-  const { config, without, cloud } = p.requested
+  const { config, without, cloud, replay } = p.requested
   const broken = [
     !p.parts_off && 'The engine log does not say which parts were off.',
     p.parts_off && p.parts_off.join() !== [...without].sort().join() && `The engine had other parts off: ${p.parts_off.join(', ') || 'none'}.`,
@@ -78,7 +79,10 @@ function verdictOf(p, calls) {
     looks && !p.models.layers.some(l => l.layer === 'pictures') && 'The picture model gave no result for this footage.',
     looks && !cloud && !p.models.layers.some(l => l.layer === 'description') && 'The description model gave no result for this footage.',
     p.enhanced_made && !p.enhanced_selected && 'The better version is not the video of this run.',
-    looks && !cloud && !without.includes('story_model') && !p.models.story.answered && (p.models.story.asked ? 'The local story model gave no useful answer.' : 'The local story model did not run.'),
+    looks && !cloud && !replay && !without.includes('story_model') && !p.models.story.answered && (p.models.story.asked ? 'The local story model gave no useful answer.' : 'The local story model did not run.'),
+    replay && !p.replay.planned && 'The saved plan did not make this video.',
+    replay && !p.video.directed && 'The video is not the saved cut of the director.',
+    replay && !without.includes('hybrid') && !p.replay.optimized && 'The app did not optimize the saved cut.',
     ...(cloud ? [
       !p.director.calls.some(c => c.model === cloud.directs) && 'The director got no request.',
       !p.director.planned && 'The director gave no plan.',
@@ -88,5 +92,5 @@ function verdictOf(p, calls) {
     ] : []),
   ].filter(r => typeof r === 'string')
   if (weak.length) return { state: 'fallback', reasons: weak }
-  return { state: 'valid', reasons: [looks && stored && 'The first video used the stored analysis, so there was no second look.', p.second_look === 'nothing_better' && `Configuration ${config} found no better version, so this is the first video.`].filter(r => typeof r === 'string') }
+  return { state: 'valid', reasons: [looks && stored && 'The first video used the stored analysis, so there was no second look.', p.second_look === 'nothing_better' && `Configuration ${config} found no better version, so this is the first video.`, replay && 'The cut comes from an old answer of the video service. This run sent nothing.'].filter(r => typeof r === 'string') }
 }

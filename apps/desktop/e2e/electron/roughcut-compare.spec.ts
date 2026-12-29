@@ -18,24 +18,38 @@ import { hashOf } from './helpers/footage'
  * ROUGHCUT_COMPARE lists the configurations, for example A,B,E. ROUGHCUT_EVAL, ROUGHCUT_EVAL_PROFILE and ROUGHCUT_SHOTS_DIR are the same as for roughcut-real-footage.
  * docs/creative-evaluation.md lists all variables. After the runs, `node e2e/scripts/compare-viewer.mjs <results>` makes the page. Nothing goes into the repository.
  */
+/** The parts of Phase 4. A to F stay as they were, so an old result still has a partner. */
+const NEW = ['sound_beds', 'motivated_lengths', 'hybrid']
 const WITHOUT: Record<string, string[]> = {
-  A: ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization'],
-  B: ['second_look', 'story_model', 'video_director'],
-  C: ['story_model', 'editorial_repairs', 'video_director'],
-  D: ['editorial_repairs', 'video_director'],
-  E: ['video_director'],
-  F: [], F2: [], F3: [],
+  A: ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', ...NEW],
+  B: ['second_look', 'story_model', 'video_director', ...NEW],
+  C: ['story_model', 'editorial_repairs', 'video_director', ...NEW],
+  D: ['editorial_repairs', 'video_director', ...NEW],
+  E: ['video_director', ...NEW],
+  F: NEW, F2: NEW, F3: NEW,
+  // The improved local video.
+  L: ['video_director'],
+  // The story of a video service, and the exact cut of the app.
+  H: [], H2: [], H3: [],
+  // The same from a saved answer, without a request. R0 is the saved cut as it was.
+  H4: [], R0: NEW,
 }
+const REPLAYED = ['H4', 'R0']
 /** These send the footage to Google and cost money, so each one needs a file that the owner approved. ROUGHCUT_EVAL_KEYS is the key file of a profile with a Gemini key; the app encrypts it. */
 const CLOUD: Record<string, { watches: VideoModel['id']; directs: VideoModel['id']; limit_usd: number }> = {
   F: { watches: 'gemini-helium', directs: 'gemini-4-neon', limit_usd: 2.65 },
   F2: { watches: 'gemini-3.5-flash-lite', directs: 'gemini-4-neon', limit_usd: 1.9 },
   F3: { watches: 'gemini-helium', directs: 'gemini-helium', limit_usd: 1.83 },
+  H: { watches: 'gemini-helium', directs: 'gemini-4-neon', limit_usd: 2.65 },
+  H2: { watches: 'gemini-3.5-flash-lite', directs: 'gemini-4-neon', limit_usd: 1.9 },
+  H3: { watches: 'gemini-helium', directs: 'gemini-helium', limit_usd: 1.83 },
 }
 const WANTED = (process.env.ROUGHCUT_COMPARE ?? '').split(',').filter(c => WITHOUT[c])
 const FOOTAGE = process.env.ROUGHCUT_EVAL ?? ''
 const PROFILE = process.env.ROUGHCUT_EVAL_PROFILE ?? ''
 const OUT = process.env.ROUGHCUT_SHOTS_DIR ?? ''
+/** From e2e/scripts/replay-from-run.mjs. */
+const REPLAY = process.env.ROUGHCUT_COMPARE_REPLAY ?? ''
 const ASKED = { length_s: Number(process.env.ROUGHCUT_COMPARE_LENGTH) || undefined, shape: shapeInput(process.env.ROUGHCUT_COMPARE_SHAPE) }
 const PROPOSAL = process.env.ROUGHCUT_COMPARE_PROPOSE ?? ''
 const LEARNED = process.env.ROUGHCUT_COMPARE_LEARNED === '1'
@@ -46,7 +60,7 @@ test.skip(!WANTED.length || !FOOTAGE || !OUT, 'runs only on request: ROUGHCUT_CO
 test('a proposal for the owner', async () => {
   test.skip(!PROPOSAL, 'ROUGHCUT_COMPARE_PROPOSE names the new file')
   const runs = cloudIn(WANTED)
-  expect(Object.keys(runs), 'only F, F2 and F3 need an approval').not.toEqual([])
+  expect(Object.keys(runs), 'only the F and H runs of a video service need an approval').not.toEqual([])
   const { files, about_usd, budget_usd, seconds_of_video } = await writeProposal(PROPOSAL, { footage: FOOTAGE, runs, results: OUT, length_s: ASKED.length_s })
   console.log(`${files.length} files, ${seconds_of_video} s of video, about $${about_usd.toFixed(2)}, at most $${budget_usd.toFixed(2)}. The owner must read ${PROPOSAL} and approve it.`)
 })
@@ -62,6 +76,8 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
     const refusal = refusalOf(readPermit(process.env.ROUGHCUT_COMPARE_AUTHORIZATION), { hashes: before, runs: cloudIn(WANTED.slice(index)), spent_usd: readSpent(OUT), results: OUT })
     if (refusal) throw new Error(`Configuration ${config} does not start. ${refusal}`)
   }
+  const replay = REPLAYED.includes(config)
+  if (replay && !REPLAY) throw new Error(`Configuration ${config} needs ROUGHCUT_COMPARE_REPLAY, the file with the saved plan.`)
   const id = randomBytes(4).toString('hex')
   const out = path.join(OUT, id)
   mkdirSync(out, { recursive: true })
@@ -75,7 +91,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
     copyGeminiKey(process.env.ROUGHCUT_EVAL_KEYS ?? '', keys)
     writeLedger(OUT, { run: id, config, state: 'started', limit_usd: cloud.limit_usd })
   }
-  const env = { ...(cloud ? { ROUGHCUT_E2E_DIRECTOR: cloud.directs } : { ROUGHCUT_E2E_VIDEO_URL: 'http://127.0.0.1:9' }), ROUGHCUT_E2E_DOCUMENTS: tmpDir('roughcut-documents-'), ROUGHCUT_E2E_CREATION_LOG: log, ROUGHCUT_E2E_WITHOUT: WITHOUT[config]!.join(',') }
+  const env = { ...(cloud ? { ROUGHCUT_E2E_DIRECTOR: cloud.directs } : { ROUGHCUT_E2E_VIDEO_URL: 'http://127.0.0.1:9' }), ROUGHCUT_E2E_DOCUMENTS: tmpDir('roughcut-documents-'), ROUGHCUT_E2E_CREATION_LOG: log, ROUGHCUT_E2E_WITHOUT: WITHOUT[config]!.join(','), ...(replay ? { ROUGHCUT_E2E_REPLAY: REPLAY } : {}) }
   const settleCost = () => { if (cloud) writeLedger(OUT, { run: id, config, state: 'ended', usd: spendingIn(userDataDir).reduce((n, c) => n + c.usd, 0) }) }
   const { page, said, close, memoryOf } = cloud ? { ...await launchWithKeychain(userDataDir, env).catch((e: unknown) => { rmSync(keys, { force: true }); throw e }), memoryOf: async () => 0 } : await launchApp({ userDataDir, env }).then(({ app, page }) => {
     const said: string[] = []
@@ -127,7 +143,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
     const after = await state()
     const engine = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>) : []
     const provenance = provenanceOf({
-      requested: { config, without: WITHOUT[config]!, cloud: cloud ? { watches: cloud.watches, directs: cloud.directs } : null }, engine, stored: storedIn(userDataDir, engine, new Date(began).toISOString()),
+      requested: { config, without: WITHOUT[config]!, cloud: cloud ? { watches: cloud.watches, directs: cloud.directs } : null, replay }, engine, stored: storedIn(userDataDir, engine, new Date(began).toISOString()),
       study, better: better ?? null, failed,
       video: { version: shown.id, kind: shown.kind, directed: shown.directed !== null, on_timeline: after.current === shown.id && !after.edited, same_file: hashOf(video) === hashOf(shown.preview!), same_length: Math.abs(length_us - shown.length_us) <= 1e6 / fps },
     })
@@ -135,6 +151,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
       ...about, provenance, first_s, all_s, memory_mb: Math.round(memory / 1024), better_version: !!better, study: study?.state ?? null,
       length_s: shown.length_us / 1e6, width: shown.width, height: shown.height, direction: shown.direction, story: shown.story, review: shown.review, notes: shown.notes, options: now.options, originals_unchanged: false,
       shots: now.shots.map((s, i) => ({ n: i + 1, at_s: s.t_start_us / 1e6, length_s: s.length_us / 1e6 })), engine,
+      ...(replay ? { replayed: { ...(({ from_run, missing }: { from_run: string; missing: string[] }) => ({ from_run, missing }))(JSON.parse(readFileSync(REPLAY, 'utf8'))), adjusted: shown.adjusted } } : {}),
       ...(cloud ? { cloud: { watches: cloud.watches, directs: cloud.directs, spent_usd, trouble, failed, idea: shown.directed } } : {}),
     }
     if (EXPORT) run.export = await exportAndCheck(page, video, out, now)

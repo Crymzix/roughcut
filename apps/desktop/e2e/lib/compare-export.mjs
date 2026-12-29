@@ -14,6 +14,7 @@ const BLACK = 16
 const SAME = 10
 const MOST_PEAK_DB = -0.5
 const MOST_LEVEL_CHANGE = 1
+const MOST_SILENCE_CHANGE_US = 500_000
 
 /** Decodes the complete file one time. @param {string} file @returns {Promise<Measured>} */
 export async function measure(file) {
@@ -38,9 +39,10 @@ function difference(a, b, n) {
 /**
  * The faults of an export, or an empty list.
  * @param {{ exported: Measured, preview: Measured, sound: { exported: { lufs: number | null, peak_db: number | null }, preview: { lufs: number | null } },
+ *   continuity?: { exported: ReturnType<typeof continuityOf>, preview: ReturnType<typeof continuityOf> },
  *   wanted: { width: number, height: number, fps: number, length_us: number }, shots: Shot[] }} facts
  */
-export function faultsOf({ exported, preview, sound, wanted, shots }) {
+export function faultsOf({ exported, preview, sound, continuity, wanted, shots }) {
   const { fps } = wanted
   const frame_us = 1e6 / fps
   const at = us => Math.round(us / frame_us)
@@ -62,8 +64,30 @@ export function faultsOf({ exported, preview, sound, wanted, shots }) {
     exported.sound !== preview.sound && 'Only one of the preview and the export has sound.',
     (sound.exported.peak_db ?? -90) > MOST_PEAK_DB && `The true peak is ${sound.exported.peak_db} dBFS.`,
     Math.abs((sound.exported.lufs ?? -70) - (sound.preview.lufs ?? -70)) > MOST_LEVEL_CHANGE && 'The preview and the export do not have the same loudness.',
+    continuity && Math.abs(continuity.exported.silent_us - continuity.preview.silent_us) > MOST_SILENCE_CHANGE_US && 'The preview and the export are not silent for the same time.',
     other.length > 0 && `The preview and the export show different pictures at ${other.slice(0, 5).map(n => `${(n * frame_us / 1e6).toFixed(2)} s`).join(', ')}.`,
   ].filter(f => typeof f === 'string' && f !== '')
+}
+
+/** The level of 0.1 s that a person hears as silence. */
+const SILENT_DB = -45
+const LONG_SILENCE_US = 1_000_000
+
+/** How much of the finished file has sound. `levels` holds one value in dBFS for each 0.1 s.
+ * @param {number[] | null | undefined} levels @param {number} length_us */
+export function continuityOf(levels, length_us) {
+  if (!levels?.length) return { audible_share: 0, silent_us: length_us, longest_silence_us: length_us, silences: [{ start_us: 0, end_us: length_us }] }
+  const step = 100_000
+  const silences = []
+  levels.forEach((db, i) => {
+    if (db >= SILENT_DB) return
+    const last = silences.at(-1)
+    if (last && last.end_us === i * step) last.end_us += step; else silences.push({ start_us: i * step, end_us: (i + 1) * step })
+  })
+  for (const s of silences) s.end_us = Math.min(s.end_us, length_us)
+  const long = silences.filter(s => s.end_us - s.start_us >= LONG_SILENCE_US)
+  const silent_us = silences.reduce((n, s) => n + Math.max(0, s.end_us - s.start_us), 0)
+  return { audible_share: Math.round(1000 * (1 - silent_us / Math.max(1, length_us))) / 1000, silent_us, longest_silence_us: Math.max(0, ...silences.map(s => s.end_us - s.start_us)), silences: long }
 }
 
 /** Shots and source ranges by content, without a path or a file name.

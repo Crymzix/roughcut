@@ -58,8 +58,8 @@ export const directed = (blueprint: StoryBlueprint, d: Direction): StoryBlueprin
   ({ ...blueprint, sections: d.sections ?? SECTIONS[blueprint.type], chronological: d.chronological ?? blueprint.chronological })
 
 /** The best first, then the best of those that show mostly other footage, then the others. */
-export function diverse<T extends { sequence: { shots: ReadonlyArray<{ moment: { id: string } }> }; score: number }>(list: readonly T[], shared = 0.7): T[] {
-  const left = [...list].sort((a, b) => b.score - a.score)
+export function diverse<T extends { sequence: { shots: ReadonlyArray<{ moment: { id: string } }> }; score: number }>(list: readonly T[], shared = 0.7, rank = (c: T) => c.score): T[] {
+  const left = [...list].sort((a, b) => rank(b) - rank(a))
   const out: T[] = []
   const alike = (a: T, b: T) => {
     const ids = new Set(a.sequence.shots.map(x => x.moment.id))

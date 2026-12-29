@@ -4,6 +4,7 @@ import type { CaptionLine, Cut, Cutting, Swap } from '../assistant/adapter'
 import type { CoverageResult, Requirement } from './coverage'
 import type { Asked, Edits, Evidence } from './preferences'
 import type { Concept } from './director'
+import type { Change } from './narrativeOptimizer'
 import type { Plan } from './plan'
 import type { ProjectProfile } from './profile'
 import type { StyleFacts } from './reference'
@@ -76,6 +77,8 @@ export interface JobBody {
   concept?: Concept | null
   /** The exact cut from the video service. */
   plan?: Plan | null
+  hybrid?: { changes: Change[] } | null
+  replayed?: boolean
   /** A cut of the video service that is not in a version yet. It cost money, so a restart uses it again. */
   next_plan?: Plan | null
   /** The version that this job renders and checks, because nobody saw its video. */
@@ -99,6 +102,10 @@ export interface VersionInfo {
   story?: Requirement[]
   coverage?: CoverageResult
   plan?: Plan
+  /** The app made the exact cut from the story of the director. The list says what it changed. */
+  hybrid?: { changes: Change[] }
+  /** The plan is an old answer of the video service. */
+  replayed?: boolean
   asked?: Asked
   edits?: Edits
   direction?: DirectionId

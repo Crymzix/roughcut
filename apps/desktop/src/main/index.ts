@@ -153,7 +153,7 @@ const e2eFailingHardwareEncoder = process.env.WEFTCUT_E2E_BUILD === '1' && proce
 const e2eVideoUrl = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_VIDEO_URL?.startsWith('http://127.0.0.1:') ? process.env.ROUGHCUT_E2E_VIDEO_URL : null
 const e2eDirector = process.env.WEFTCUT_E2E_BUILD === '1' ? VideoModelId.safeParse(process.env.ROUGHCUT_E2E_DIRECTOR).data : undefined
 const e2eCreation = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_CREATION_LOG
-  ? { log: process.env.ROUGHCUT_E2E_CREATION_LOG, documents: process.env.ROUGHCUT_E2E_DOCUMENTS, without: (process.env.ROUGHCUT_E2E_WITHOUT ?? '').split(',') } : null
+  ? { log: process.env.ROUGHCUT_E2E_CREATION_LOG, documents: process.env.ROUGHCUT_E2E_DOCUMENTS, without: (process.env.ROUGHCUT_E2E_WITHOUT ?? '').split(','), ...(process.env.ROUGHCUT_E2E_REPLAY ? { replay: process.env.ROUGHCUT_E2E_REPLAY } : {}) } : null
 const useNativeViewer = !app.isPackaged && ['viewer', 'copy'].includes(process.env.WEFTCUT_NATIVE_VIDEO ?? '')
 const sharedViewer = process.platform === 'win32' && process.env.WEFTCUT_NATIVE_VIDEO === 'viewer'
 let mainWindow: BrowserWindow | null = null
