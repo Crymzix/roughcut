@@ -27,16 +27,29 @@ This page follows the Phase 3 work. It separates four things: what the code does
 | 4. Comparison tools | Complete | Local runs prove which parts ran, export the full video, and check it. A paid run needs a file that the owner approved | A person must rate |
 | 5. Sound level | Complete for level and peak | True-peak limiter in the export, tests in Rust, see [audio.md](audio.md) | Level match between clips, removal of noise, real songs |
 | 6. Sound over a cut | Long sounds work. **Early sound was built, tested and taken out**, because the timeline then refuses “delete and close the gap” | [decisions](decisions/README.md) | Early sound needs a change to the ripple rules of the timeline |
-| 7. Stabilization | Complete in code | `stabilize.test.ts` against a known movement, and 7 real clips | It corrects no turn of the camera. A real render with much shake |
+| 7. Stabilization | Complete | `stabilize.test.ts` against a known movement, 7 real clips, and 3 corrected shots in a real render | It corrects no turn of the camera |
 | 8. Picture finish | HDR footage is analyzed in the normal range | `normalRange.test.ts` | White balance, match between cameras, and slow motion. Slow motion needs a new field in the project format |
 | 9. Longer stories | No change in this phase | | Chapters for videos of 2 minutes and more |
 | 10. Work in the background | A version that the app made while the user was in the editor is rendered on return. A restart does not pay again for a finished plan | `engine.test.ts` | A render while the user edits. The export reads the live timeline, so it must wait |
 | 11. Personal style | No change in this phase | | Dissolves and HDR in a reference |
-| 12. Simpler screens | The result screen says which version is better and why | `roughcut-shots.spec.ts` | |
+| 12. Simpler screens | The start page says that Gemini is optional. The result screen says which version is better and why | `roughcut-shots.spec.ts` | |
 | 13. Everyday files | No change in this phase | `roughcut-linked-media.spec.ts` | A search for moved files. Real iPhone HEIC with HDR |
-| 14. Speed | See [creation-benchmarks.md](creation-benchmarks.md) | | Many real 4K files |
-| 15. Release | See [production-readiness.md](production-readiness.md) | | A signature and a notarization |
+| 14. Speed | Faster: 73 to 62 seconds for 50 real clips | [creation-benchmarks.md](creation-benchmarks.md) | Many real 4K files. The target of 60 seconds is close, but not met |
+| 15. Release | The package works on an empty profile, without a signature | [production-readiness.md](production-readiness.md) | A signature and a notarization |
 
 ## The central question
 
 **Would a person prefer this video and share it without a change? Not known.** No person has rated a video. The tools are ready, and the videos exist.
+
+## The one request to the owner for a paid test
+
+Nothing of this runs without a yes.
+
+| | |
+|---|---|
+| Purpose | See if the new inputs and checks of Gemini make a better video than the best local one |
+| Footage | The same 50 licensed clips, 314 s. No footage of the owner |
+| Sent to Google | Small copies with sound, notes about each shot, spoken words, and the draft |
+| Models | Helium watches, Neon directs (configuration F) |
+| Expected cost | $0.89 |
+| Most cost | $2.65, held by the app |

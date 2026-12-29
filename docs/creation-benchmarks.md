@@ -14,6 +14,19 @@ The time grows in step with the number of files, about one second for each file,
 
 With local models, the second look at 50 clips took 3 to 6 minutes in the background. See [creative-evaluation.md](creative-evaluation.md).
 
+## After Phase 3, 2026-12-29
+
+The app now analyzes two files at a time, and it measures the shake of each chosen shot.
+
+| Files | Before | After |
+|---|---|---|
+| 10 generated | 16.8 s | 14.2 s |
+| 50 generated | 53.2 s | 46.6 s |
+| 50 real clips, nothing analyzed before | 73.0 s | 62.1 s |
+| 50 real clips in the package | 71.8 s | 60.8 s |
+
+One run for each. The real clips give the same cut before and after. The target for 50 short clips is less than 60 seconds, and the real clips miss it by about 1 to 2 seconds. The correction of the shake costs about 4 seconds of that. The rows with 100 to 500 files in the first table are older than this change.
+
 **Not measured:** many 4K phone files, many long clips, other computers.
 
 Run it in `apps/desktop`, after `npm run build:e2e`:
