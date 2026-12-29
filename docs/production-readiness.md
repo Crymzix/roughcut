@@ -24,7 +24,7 @@ State of 2026-12-29. **The app is not ready for other people.** It has no signat
 | 50 real clips to a finished video | 61 s |
 | Full export, decoded with the `ffmpeg` of the package | 1,665 frames, 55.5 s |
 | Original files | The same hashes |
-| Subject detection of macOS inside the package | It ran, and the clips have labels |
+| Picture analysis of macOS (Vision) inside the package | It ran, and all 51 parts of the clips have labels |
 | Binaries load on macOS 14 with system libraries only | 32 of 32 |
 | License checks of the build | Pass |
 | Size | 695 MB |
