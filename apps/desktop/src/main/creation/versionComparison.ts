@@ -1,0 +1,107 @@
+import type { Comparison, ComparisonReason, EditorialFinding } from '../../shared/creation'
+import type { ReviewIssue } from '../../shared/assistant'
+import type { CoverageResult } from './coverage'
+import { burdenOf } from './editorial'
+import { TARGET_LUFS } from './review'
+
+export type VersionSource = 'baseline' | 'local' | 'gemini' | 'manual'
+
+/** What the app knows about one version. `rendered` is null when no finished video exists to measure. */
+export interface VersionFacts {
+  versionId: string
+  source: VersionSource
+  shots: number
+  score: number
+  issues: readonly ReviewIssue[]
+  findings: readonly EditorialFinding[]
+  coverage: Pick<CoverageResult, 'required' | 'represented' | 'missing'>
+  /** Clips, words and sounds of the user that this version changed or lost. */
+  lostEdits: number
+  openingScore: number | null
+  endingScore: number | null
+  subjectRetention: number | null
+  frames: number
+  /** The length that the user asked for. Null when the app chose it. */
+  askedFrames: number | null
+  fps: number
+  rendered: { lufs: number | null; peak_db: number | null } | null
+}
+
+export interface CandidateAssessment {
+  versionId: string
+  source: VersionSource
+  technicalValidity: boolean
+  technicalScore: number
+  editorialScore: number
+  coverage: { required: number; represented: number; missing: string[] }
+  protectedEditsPreserved: boolean
+  openingScore: number | null
+  endingScore: number | null
+  subjectRetention: number | null
+  durationErrorFrames: number
+  audioMeasurements: { integratedLufs: number | null; truePeakDbtp: number | null } | null
+  confidence: Comparison['confidence']
+  reasons: ComparisonReason[]
+}
+
+/** A smaller difference of the measurements says nothing about which video a person prefers. */
+const CLEAR_GAIN = 8
+const LEAST_GAIN = 1
+/** The encoder can add some tenths to a limited peak. */
+const CLIPPED_DB = 0.5
+const LOUD_ENOUGH_DB = 3
+const DIFFERENT = 0.12
+
+export function assess(f: VersionFacts): CandidateAssessment {
+  const reasons: ComparisonReason[] = []
+  const durationErrorFrames = f.askedFrames === null ? 0 : f.frames - f.askedFrames
+  if (!f.shots || f.issues.some(i => i.code === 'empty')) reasons.push('empty')
+  if (f.issues.some(i => i.code === 'black' || i.code === 'gap')) reasons.push('black')
+  if (f.lostEdits) reasons.push('lost_edits')
+  if (Math.abs(durationErrorFrames) > f.fps) reasons.push('wrong_length')
+  if ((f.rendered?.peak_db ?? -90) > CLIPPED_DB) reasons.push('clipped')
+  const validity = !reasons.length
+  if (!f.rendered) reasons.push('not_measured')
+  return {
+    versionId: f.versionId, source: f.source, technicalValidity: validity, technicalScore: f.score,
+    editorialScore: Math.round(100 / (1 + burdenOf(f.findings) / Math.max(1, f.shots))),
+    coverage: { required: f.coverage.required.length, represented: f.coverage.represented.length, missing: [...f.coverage.missing] },
+    protectedEditsPreserved: !f.lostEdits, openingScore: f.openingScore, endingScore: f.endingScore, subjectRetention: f.subjectRetention, durationErrorFrames,
+    audioMeasurements: f.rendered && { integratedLufs: f.rendered.lufs, truePeakDbtp: f.rendered.peak_db },
+    confidence: f.rendered ? 'medium' : 'low', reasons,
+  }
+}
+
+/**
+ * Which version the app recommends. The source of a version is no argument for it.
+ * The measurements can show a fault. They cannot show that a creative choice is wrong, so a valid plan of a director with a lower value stays a choice for the user.
+ */
+export function compare(first: CandidateAssessment, next: CandidateAssessment): Comparison {
+  const { versionId: a } = first
+  const { versionId: b } = next
+  if (!next.technicalValidity) {
+    const own = next.reasons.filter(r => r !== 'not_measured' && !first.reasons.includes(r))
+    return own.length || first.technicalValidity ? { recommended: a, confidence: 'high', reasons: own.length ? own : next.reasons } : { recommended: null, confidence: 'low', reasons: next.reasons }
+  }
+  if (next.audioMeasurements && first.audioMeasurements && next.audioMeasurements.integratedLufs === null && first.audioMeasurements.integratedLufs !== null) return { recommended: a, confidence: 'high', reasons: ['silent'] }
+  if (!first.technicalValidity) return next.audioMeasurements ? { recommended: b, confidence: 'high', reasons: ['repairs_first'] } : { recommended: null, confidence: 'low', reasons: ['not_measured', 'repairs_first'] }
+
+  const better: ComparisonReason[] = []
+  const worse: ComparisonReason[] = []
+  const side = (d: number, up: ComparisonReason, down: ComparisonReason) => { if (d > 0) better.push(up); else if (d < 0) worse.push(down) }
+  const clear = (x: number | null, y: number | null, least = DIFFERENT) => x === null || y === null || Math.abs(y - x) < least ? 0 : y - x
+  side(first.coverage.missing.length - next.coverage.missing.length, 'more_story', 'less_story')
+  side(clear(first.editorialScore, next.editorialScore, 5), 'cleaner_cuts', 'rougher_cuts')
+  side(clear(first.openingScore, next.openingScore), 'stronger_opening', 'weaker_opening')
+  side(clear(first.endingScore, next.endingScore), 'stronger_ending', 'weaker_ending')
+  side(clear(first.subjectRetention, next.subjectRetention, 0.05), 'keeps_subject', 'loses_subject')
+  const off = (v: CandidateAssessment) => Math.max(LOUD_ENOUGH_DB, Math.abs((v.audioMeasurements?.integratedLufs ?? TARGET_LUFS) - TARGET_LUFS))
+  side(off(first) - off(next), 'better_level', 'worse_level')
+
+  const gain = next.technicalScore - first.technicalScore
+  const reasons = [...better, ...worse]
+  if (!next.audioMeasurements) return { recommended: null, confidence: 'low', reasons: ['not_measured', ...reasons] }
+  if (gain >= LEAST_GAIN && !worse.length) return { recommended: b, confidence: gain >= CLEAR_GAIN && better.length > 0 ? 'high' : 'medium', reasons }
+  if (gain < 0 && !better.length && next.source !== 'gemini') return { recommended: a, confidence: gain <= -CLEAR_GAIN ? 'high' : 'medium', reasons }
+  return { recommended: null, confidence: 'low', reasons: reasons.length ? reasons : ['too_close'] }
+}

@@ -138,7 +138,7 @@ const rootOf = (p: Project): Composition => p.compositions[p.root_id]!
 export const isMusic = (l: Layer) => l.params.kind === 'Audio' && l.params.role === 'music'
 const isVisual = (l: Layer) => l.params.kind === 'VideoClip' || l.params.kind === 'ImageOverlay'
 export const visuals = (t: Track) => t.layers.filter(isVisual).sort((a, b) => a.t_start_us - b.t_start_us)
-const everyLayer = (c: Composition) => c.tracks.flatMap(track => track.layers.map(layer => ({ layer, track })))
+export const everyLayer = (c: Composition) => c.tracks.flatMap(track => track.layers.map(layer => ({ layer, track })))
 
 /** The track that tells the story: the one with the most video clips and pictures. */
 export function storyTrack(c: Composition): Track | undefined {

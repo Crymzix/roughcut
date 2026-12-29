@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
   CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, LOOKS, PathInput, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
-  type CreationJobView, type CreationNote, type DirectionId, type StudyStep, type StudyView, type WatchedReport, type CreationStage, type CreationState, type CreationVersion,
+  type Comparison, type CreationJobView, type CreationNote, type CreationReview, type DirectionId, type StudyStep, type StudyView, type WatchedReport, type CreationStage, type CreationState, type CreationVersion,
 } from '../../shared/creation'
-import type { CaptionLine, Cut, CutShot, EditOutcome, EditorAdapter, Look, Swap } from '../assistant/adapter'
+import { everyLayer, fingerprint, type CaptionLine, type Cut, type CutShot, type Cutting, type EditOutcome, type EditorAdapter, type Look, type Swap } from '../assistant/adapter'
 import type { VideoChange } from '../assistant/assistant'
 import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
@@ -30,6 +30,7 @@ import { burdenOf, findingsOf, type OnTimeline } from './editorial'
 import { openingsFor } from './opening'
 import { conceptFrom, Footage, PLAN_SCHEMA, planPrompt, REVISION_SCHEMA, revisionPrompt, sequenceOf, wishOf, type Director, type Plan } from './plan'
 import type { Placed } from './placed'
+import { assess, compare, type CandidateAssessment, type VersionSource } from './versionComparison'
 import { MAX_ATTEMPTS, type CreationJob, type CreationStore, type JobBody } from './store'
 import { blueprintOf, sectionsFor, SECTIONS, type Role, type Section } from './story'
 
@@ -114,6 +115,7 @@ export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editor
 export type EnginePart = (typeof ENGINE_PARTS)[number]
 
 interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
+type Timeline = ReturnType<EditorAdapter['getClips']>
 interface Study { job: CreationJob; abort: AbortController; step: StudyStep; progress: StudyView['progress']; done: Promise<void> }
 
 const skippedFiles = (files: readonly string[]) => files.map(file => ({ file, reason: 'The app cannot open this file type.' }))
@@ -500,11 +502,11 @@ export class CreationEngine {
 
   private studyView(job: CreationJob | null): StudyView | null {
     const trouble = job?.body.trouble ?? null
-    if (this.study) return { state: 'running', step: this.study.step, progress: this.study.progress, version: null, trouble }
+    if (this.study) return { state: 'running', step: this.study.step, progress: this.study.progress, version: null, comparison: null, trouble }
     if (!job) return null
-    if (this.active?.job === job && inBackground(job.body)) return { state: 'running', step: job.stage === 'rendering' || job.stage === 'reviewing' || job.stage === 'finishing' ? 'reviewing' : 'improving', progress: null, version: null, trouble }
+    if (this.active?.job === job && inBackground(job.body)) return { state: 'running', step: job.stage === 'rendering' || job.stage === 'reviewing' || job.stage === 'finishing' ? 'reviewing' : 'improving', progress: null, version: null, comparison: null, trouble }
     const { study } = job.body
-    return job.state !== 'ready' && job.state !== 'cancelled' || !study || study === 'wait' || study === 'running' ? null : { state: study, step: null, progress: null, version: job.body.better ?? null, trouble }
+    return job.state !== 'ready' && job.state !== 'cancelled' || !study || study === 'wait' || study === 'running' ? null : { state: study, step: null, progress: null, version: job.body.better ?? null, comparison: job.body.comparison ?? null, trouble }
   }
 
   /** The first video never waits for a model. After it is ready, the models of this computer look at the best files, and the app tries to make a better version. */
@@ -512,8 +514,8 @@ export class CreationEngine {
     if (this.deps.without?.has('second_look') || this.closed || this.study || this.active || job.state !== 'ready' || !stillLooks(job.body) || job.project_id !== this.deps.project()?.project_id) return
     const abort = new AbortController()
     const study: Study = this.study = { job, abort, step: 'looking', progress: null, done: Promise.resolve() }
-    const end = (state: NonNullable<JobBody['study']> | undefined, better: string | null = null) => {
-      Object.assign(job.body, { study: state, better })
+    const end = (state: NonNullable<JobBody['study']> | undefined, better: string | null = null, comparison: Comparison | null = null) => {
+      Object.assign(job.body, { study: state, better, comparison })
       this.record(job)
     }
     let next: Parameters<CreationEngine['begin']>[0] | null = null
@@ -535,7 +537,7 @@ export class CreationEngine {
     return [...new Set([...this.deps.editor.getClips().map(c => media_pool[c.media_id]?.file_hash_blake3 ?? ''), ...best])].filter(h => HASH.test(h)).slice(0, MOST_DEEP_FILES)
   }
 
-  private async improve(study: Study, end: (state: NonNullable<JobBody['study']> | undefined, better?: string | null) => void): Promise<Parameters<CreationEngine['begin']>[0] | null> {
+  private async improve(study: Study, end: (state: NonNullable<JobBody['study']> | undefined, better?: string | null, comparison?: Comparison | null) => void): Promise<Parameters<CreationEngine['begin']>[0] | null> {
     const { job, abort: { signal } } = study
     const library = this.deps.library()
     const show = (step: StudyStep, progress: StudyView['progress'] = null) => {
@@ -599,7 +601,7 @@ export class CreationEngine {
       if (!best || (!plan && best.score < now + BETTER_VERSION) || this.isLike(best.sequence)) { end('nothing_better'); return null }
       const versions = this.deps.store.versions(project.project_id)
       if (this.screen && versions.some(v => v.kind !== 'yours' && v.info.fingerprint === mark)) {
-        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options: withLook, refine: { kind: 'enhance' }, study: 'running', trouble, ...(plan ? { plan, revisions: 0 } : { concept, must_beat: now }) }) }
+        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options: withLook, refine: { kind: 'enhance' }, study: 'running', trouble, ...(plan ? { plan, revisions: 0 } : { concept }) }) }
       }
       this.planned = plan
       const cut = await this.cutOf(best.sequence, canvas, music, options.captions, signal, () => {}).finally(() => { this.planned = null })
@@ -608,7 +610,8 @@ export class CreationEngine {
       const id = randomUUID()
       const story = requirementsOf(best.sequence.coverage, material.events)
       this.keep({ ...project, ...cutting }, 'enhanced', { id, name: plan?.title || concept?.title || null, body: { ...this.newBody({ paths: [], name: '' }), plan, options: withLook, story, profile: canvas, direction: best.direction, directions: directionsFor(canvas, material).map(d => d.id), media: this.pictures(project).map(m => m.file_hash_blake3) }, clips: cut.shots.map(s => ({ media_id: s.media_id, src_in_us: s.src_in_us, t_start_us: 0, t_end_us: s.length_us })) })
-      end('ready', id)
+      const drafted = this.drafted(cut.shots)
+      end('ready', id, this.judge(this.assessed(id, plan ? 'gemini' : 'local', cutting, drafted, material, null), material))
       return null
     }
     end('nothing_better')
@@ -627,11 +630,14 @@ export class CreationEngine {
 
   /** The value of the video on the timeline, from the plan and from the checks that need no finished video. */
   private valueNow(material: Material): number {
-    const { fps } = rootOf(this.needProject())
-    const shots = this.onTimeline(material.moments, material.clips).map((s, i, all) => ({ moment: s.moment, src_in_us: s.src_in_us, frames: usToFrames(s.length_us, fps), role: (i === 0 ? 'opening' : i === all.length - 1 ? 'closing' : 'build') as Role, keep: null }))
+    const clips = this.deps.editor.getClips()
+    return this.valueOf(this.onTimeline(material.moments, material.clips), material, reviewTimeline(this.needProject(), id => this.deps.library()!.segments(id)), this.covers(this.storyNow(this.needProject().project_id), clips).missing.length, rootOf(this.needProject()).fps)
+  }
+
+  private valueOf(placed: readonly Placed[], material: Material, issues: ReturnType<typeof reviewTimeline>, missing: number, fps: ProjectProfile['fps']): number {
+    const shots = placed.map((s, i, all) => ({ moment: s.moment, src_in_us: s.src_in_us, frames: usToFrames(s.length_us, fps), role: (i === 0 ? 'opening' : i === all.length - 1 ? 'closing' : 'build') as Role, keep: null }))
     const frames = shots.reduce((n, s) => n + s.frames, 0)
-    const missing = this.covers(this.storyNow(this.needProject().project_id), this.deps.editor.getClips()).missing.map((_, i) => i)
-    return scoreOf({ shots, frames, target: frames, coverage: [], missing_events: missing, value: 0 }, new Set(material.moments.filter(m => m.usable).map(m => m.media_id)).size, reviewTimeline(this.needProject(), id => this.deps.library()!.segments(id)))
+    return scoreOf({ shots, frames, target: frames, coverage: [], missing_events: Array.from({ length: missing }, (_, i) => i), value: 0 }, new Set(material.moments.filter(m => m.usable).map(m => m.media_id)).size, issues)
   }
 
   private learn(id: string, source: keyof typeof SOURCE_WEIGHT): void {
@@ -791,7 +797,7 @@ export class CreationEngine {
       if (body.version_id && timelineMark(this.needProject()) === body.base) this.deps.store.removeVersion(project.project_id, body.version_id)
     }
     Object.assign(job, { state: study === 'nothing_better' || study === 'running' ? 'ready' : 'cancelled' })
-    Object.assign(body, { study, better: null })
+    Object.assign(body, { study, better: null, comparison: null })
     this.record(job)
   }
 
@@ -1487,10 +1493,59 @@ export class CreationEngine {
     const version = this.deps.store.versions(project_id).find(v => v.id === body.version_id)
     if (version) this.deps.store.setInfo(project_id, version.id, { ...version.info, preview: body.preview, review: body.review, notes: body.notes })
     if (!inBackground(body)) return
-    if ((body.review?.score ?? 0) < (body.must_beat ?? 0)) { this.putBack(job, 'nothing_better'); return }
+    const material = this.material()
+    const made = timelineMark(this.needProject()) === body.laid ? { cutting: this.needProject(), clips: this.deps.editor.getClips() } : null
     // The user knows the first video, so it stays on the timeline until the user takes the new one.
     if (timelineMark(this.needProject()) === body.laid) this.backTo(body.base)
-    Object.assign(body, { study: 'ready', better: body.version_id })
+    const comparison = version && made && timelineMark(this.needProject()) === body.base ? this.judge(this.assessed(version.id, body.plan ? 'gemini' : 'local', made.cutting, made.clips, material, body.review), material) : null
+    if (comparison && comparison.recommended !== null && comparison.recommended !== body.version_id && !body.plan) { this.putBack(job, 'nothing_better'); return }
+    Object.assign(body, { study: 'ready', better: body.version_id, comparison })
+  }
+
+  /** The new version next to the video on the timeline, both with what the app knows now about the footage. */
+  private judge(made: CandidateAssessment, material: Material): Comparison {
+    const project = this.needProject()
+    const version = this.deps.store.versions(project.project_id).find(v => v.info.fingerprint === timelineMark(project))
+    const source = !version || version.kind === 'yours' ? 'manual' : version.info.plan ? 'gemini' : version.kind === 'enhanced' ? 'local' : 'baseline'
+    const first = this.assessed(version?.id ?? '', source, project, this.deps.editor.getClips(), material, version?.info.review ?? null)
+    const comparison = compare(first, made)
+    this.deps.record?.({ kind: 'comparison', first, next: made, ...comparison })
+    return comparison
+  }
+
+  private drafted(shots: Cut['shots']): Timeline {
+    let at = 0
+    return shots.map((s, i) => ({ id: `${i}`, media_id: s.media_id, still: false, src_in_us: s.src_in_us, t_start_us: at, t_end_us: at += s.length_us, mine: true, locked: false, placed: false }))
+  }
+
+  private assessed(versionId: string, source: VersionSource, cutting: Cutting, clips: Timeline, material: Material, review: CreationReview | null): CandidateAssessment {
+    const now = this.needProject()
+    const project = { ...now, compositions: cutting.compositions, root_id: cutting.root_id }
+    const { fps } = rootOf(project)
+    const shots = this.placed(clips, material.moments, material.clips).map((p, i) => ({ ...p, id: clips[i]!.id, t_start_us: clips[i]!.t_start_us }))
+    const coverage = this.covers(this.storyNow(now.project_id), clips)
+    const kept = new Map(clips.flatMap(c => { const n = this.keeps.get(keepKey({ ...c, length_us: c.t_end_us - c.t_start_us }, rootOf(project))); return n === undefined ? [] : [[c.id, n] as const] }))
+    const issues = reviewTimeline(project, id => this.deps.library()!.segments(id))
+    const known = this.deps.store.versions(now.project_id).find(v => v.info.fingerprint === timelineMark(now))
+    const asked = this.optionsNow(this.deps.store.versions(now.project_id), known?.id ?? null).length_s
+    const frames = usToFrames(Math.max(0, ...clips.map(c => c.t_end_us)), fps)
+    return assess({
+      versionId, source, shots: shots.length, frames, askedFrames: asked === undefined ? null : usToFrames(asked * 1e6, fps), fps: fps.num / fps.den,
+      score: this.valueOf(shots, material, issues, coverage.missing.length, fps),
+      issues: [...issues, ...(review?.issues.filter(i => i.code === 'black') ?? [])],
+      findings: findingsOf(shots, { missing: coverage.missing.length, scenes: material.scenes, kept }), coverage,
+      lostEdits: this.lostFrom(now, project),
+      openingScore: shots[0]?.moment.scores.hook ?? null, endingScore: shots.at(-1)?.moment.scores.closing ?? null,
+      subjectRetention: kept.size ? Math.min(...kept.values()) : null,
+      rendered: review && { lufs: review.lufs, peak_db: review.peak_db },
+    })
+  }
+
+  /** How many layers of the user are not the same in the other version. */
+  private lostFrom(now: Project, other: Project): number {
+    const edited = this.deps.editor.getEdited()
+    const there = new Map(everyLayer(rootOf(other)).map(({ layer }) => [layer.id, fingerprint(layer)]))
+    return everyLayer(rootOf(now)).filter(({ layer }) => edited.has(layer.id) && there.get(layer.id) !== fingerprint(layer)).length
   }
 
   /** Save the edits of the user as a version of their own before the app changes the timeline. */

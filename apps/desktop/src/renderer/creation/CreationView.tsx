@@ -277,7 +277,7 @@ function TitleField({ title, disabled, onUse }: { title: string; disabled: boole
   );
 }
 
-function Study({ study, first, looked, current, onLook }: { study: StudyView; first: boolean; looked: string | null; current: string | null; onLook: (id: string) => void }) {
+function Study({ study, first, looked, current, onLook }: { study: StudyView; first: boolean; looked: string | null; current: string | null; onLook: (id: string | null) => void }) {
   const { t } = useTranslation();
   const { run } = useCreationStore();
   if (study.state === "running") {
@@ -294,10 +294,15 @@ function Study({ study, first, looked, current, onLook }: { study: StudyView; fi
   }
   if (study.state === "ready" && study.version && study.version !== current) {
     const id = study.version;
+    const { comparison } = study;
+    const verdict = !comparison || comparison.recommended === id ? "ready" : comparison.recommended === null ? "either" : "first";
     return (
       <div className="creation-notice" role="status">
-        <span>{t("creation.study.ready")}</span>
-        {looked !== id && <Button size="sm" onClick={() => onLook(id)}>{t("creation.study.look")}</Button>}
+        <span>
+          {t(`creation.study.${verdict}`)}
+          {comparison?.reasons.slice(0, 4).map((r) => ` ${t(`creation.study.why.${r}`)}`)}
+        </span>
+        {looked !== id ? <Button size="sm" onClick={() => onLook(id)}>{t("creation.study.look")}</Button> : <Button size="sm" onClick={() => onLook(null)}>{t("creation.study.look_first")}</Button>}
       </div>
     );
   }

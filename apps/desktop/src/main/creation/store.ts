@@ -1,5 +1,5 @@
 import type { DatabaseSync as Database } from 'node:sqlite'
-import { CreationOptions, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type DirectionId, type LookId, type ProjectType, type RefineInput, type StudyView, type WatchedReport } from '../../shared/creation'
+import { CreationOptions, type Comparison, type CreationJobState, type CreationNote, type CreationReview, type CreationStage, type CreationVersion, type DirectionId, type LookId, type ProjectType, type RefineInput, type StudyView, type WatchedReport } from '../../shared/creation'
 import type { CaptionLine, Cut, Cutting, Swap } from '../assistant/adapter'
 import type { CoverageResult, Requirement } from './coverage'
 import type { Asked, Edits, Evidence } from './preferences'
@@ -80,8 +80,8 @@ export interface JobBody {
   revisions?: number
   /** Why the video service did not direct the video, when it should have. */
   trouble?: string | null
-  /** The value that the version from the second look must reach. */
-  must_beat?: number
+  /** The version from the second look next to the video that the user knows. */
+  comparison?: Comparison | null
   took_ms: Partial<Record<CreationStage, number>>
 }
 export interface CreationJob {

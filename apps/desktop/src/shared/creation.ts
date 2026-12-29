@@ -150,14 +150,20 @@ export interface CreationJobView {
   background: boolean
 }
 
+export const COMPARISON_REASONS = ['empty', 'black', 'silent', 'clipped', 'lost_edits', 'wrong_length', 'not_measured', 'repairs_first', 'more_story', 'less_story', 'cleaner_cuts', 'rougher_cuts', 'stronger_opening', 'weaker_opening', 'stronger_ending', 'weaker_ending', 'keeps_subject', 'loses_subject', 'better_level', 'worse_level', 'too_close'] as const
+export type ComparisonReason = (typeof COMPARISON_REASONS)[number]
+/** What the measurements say about the version from the second look next to the video of the user. Null: they do not show which one is better. */
+export interface Comparison { recommended: string | null; confidence: 'low' | 'medium' | 'high'; reasons: ComparisonReason[] }
+
 export type StudyStep = 'looking' | 'watching' | 'directing' | 'story' | 'improving' | 'reviewing'
 /** The second look at the footage, after the first video is ready. */
 export interface StudyView {
   state: 'running' | 'ready' | 'nothing_better' | 'failed' | 'cancelled'
   step: StudyStep | null
   progress: { done: number; total: number } | null
-  /** The version that the app recommends now. */
+  /** The version from this look. */
   version: string | null
+  comparison: Comparison | null
   /** Why the video service did not direct this version, although the user allows it. */
   trouble: string | null
 }
