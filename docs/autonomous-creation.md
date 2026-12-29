@@ -27,6 +27,7 @@ The chat assistant uses the same engine through the tool `refine_video`. A small
 - **Length:** 10 to 20 seconds for at most 5 different views, 15 to 45 seconds for at most 25, and 30 to 90 seconds for more. It never exceeds the footage that is usable.
 - **Style:** one of eleven types from the labels, such as sports, food or event. An unclear mix is `mixed`.
 - **Crop:** the app looks at five pictures for each second of a shot and finds faces, people and objects. The crop rests when a fixed crop keeps the subject. Otherwise it moves slowly with normal keyframes on the clip, or the shot starts at a different time of the same take.
+- **Shake:** the app measures the camera in each frame of a shot. When a hand shakes the camera, the picture moves against the shake with normal keyframes, and the app enlarges it by 8% at most. A pan stays. A still shot, a rapid movement, a photo and a shot that the app cannot measure well do not change. **Keep the camera shake** shows the shots as they are.
 - **Music:** only a sound file that the user gave. The app does not get or invent music.
 
 - **Sound:** the music gets lower under each spoken phrase and rises again in long pauses. In a few places, the natural sound of a shot continues for 0.7 seconds under the next shot.
@@ -71,11 +72,12 @@ A style changes the usual shot length, the difference between shots, the opening
 
 - **Captions need the speech model** from Settings. The speech model gives the time of each word, and those times can be wrong by a part of a second.
 - **The subject finder can fail.** When it finds no clear subject, the crop stays at the point that a viewer looks at first. It needs macOS. A subject or a group that is wider than the crop cannot be in the picture in full.
+- **The shake correction moves the picture, and does not turn it.** It leaves a shot alone when near and far things move in different ways, such as in a walk behind people.
 - **HEIC photos work on a Mac only.** The app makes an upright JPEG copy in the project folder. A photo that macOS cannot decode is in the list of files that the app did not use.
 - **An import copies the files** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file must stay where it is, and its drive must be connected.
 - **The score of a version** compares versions of one project. It is not a grade of the art.
 
-Not built: stabilization, speed changes, sound that starts before its picture, and a warm or cold look. [creative-intelligence.md](creative-intelligence.md) gives the reasons. [roadmap.md](roadmap.md) has the order.
+Not built: speed changes, sound that starts before its picture, and a warm or cold look. [creative-intelligence.md](creative-intelligence.md) gives the reasons. [roadmap.md](roadmap.md) has the order.
 
 ## Gemini as the director
 

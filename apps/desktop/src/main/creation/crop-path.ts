@@ -167,6 +167,13 @@ function placeAt({ ease, keys }: Track, t_us: number): number {
   return a.at + (b.at - a.at) * (ease === 'linear' ? part : sine(part))
 }
 
+/** The middle of the crop at a time of the shot. */
+export function centreAt({ focus, path }: Pick<CropPlan, 'focus' | 'path'>, t_us: number): { x: number; y: number } {
+  if (!path) return focus
+  const at = (axis: 'x' | 'y') => placeAt({ ease: path.ease, keys: path.keys.map(k => ({ t_us: k.t_us, at: k[axis] })) }, t_us)
+  return { x: at('x'), y: at('y') }
+}
+
 const kept = (goals: readonly Goal[], track: Track, share: number) => mean(goals.map(g => shown(g.aim, placeAt(track, g.t_us), share) >= INSIDE ? 1 : 0))
 
 function still(goals: readonly Goal[], share: number): Track {
@@ -257,6 +264,15 @@ function planOf(cast: Cast, size: Size, canvas: Size, from: number, length_us: n
 export function planCrop(frames: readonly SubjectFrame[], size: Size, canvas: Size, start_us: number, length_us: number): CropPlan | null {
   const cast = castOf(frames.filter(f => f.t_us >= start_us && f.t_us < start_us + length_us))
   return cast && planOf(cast, size, canvas, start_us, length_us)
+}
+
+/** The part of the picture that shows the subject over time, for a small move of the crop. The times start with the shot. */
+export function aimsOf(frames: readonly SubjectFrame[], size: Size, canvas: Size, start_us: number, length_us: number): Array<{ t_us: number; x: readonly [number, number]; y: readonly [number, number] }> {
+  const cast = castOf(frames.filter(f => f.t_us >= start_us && f.t_us < start_us + length_us))
+  if (!cast) return []
+  const { axis, share } = cropOf(size, canvas)
+  const [x, y] = (['x', 'y'] as const).map(a => goalsOf(cast, a, a === axis ? share : 1, start_us, start_us + length_us))
+  return x!.map((g, i) => ({ t_us: g.t_us, x: g.aim, y: y![i]!.aim }))
 }
 
 /** The nearest start in `frames` from which a crop keeps the same subject for the whole shot. */

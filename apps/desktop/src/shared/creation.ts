@@ -43,6 +43,8 @@ export const CreationOptions = z.strictObject({
   people: z.boolean().default(false),
   music: z.boolean().default(true),
   captions: z.boolean().default(false),
+  /** Correct the shake of the camera. */
+  steady: z.boolean().default(true),
   direction: z.enum(DIRECTIONS).optional(),
   look: z.enum(LOOK_IDS).optional(),
   /** The words of the user. The app never writes a title. */
@@ -61,6 +63,7 @@ export const RefineInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('direction'), direction: z.enum(DIRECTIONS) }),
   z.strictObject({ kind: z.literal('music'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('captions'), on: z.boolean() }),
+  z.strictObject({ kind: z.literal('steady'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('look'), look: z.enum(LOOK_IDS) }),
   z.strictObject({ kind: z.literal('title'), text: z.string().trim().max(LONGEST_TITLE) }),
   z.strictObject({ kind: z.literal('replace'), clip: z.string().min(1).max(64) }),
@@ -210,6 +213,8 @@ export interface CreationState {
   has_speech: boolean
   /** The clips on the timeline. Empty while the app works. */
   shots: CreationShot[]
+  /** The app corrected the shake of the camera in this video. */
+  steadied: boolean
   /** The current version uses a style, also when that style is deleted now. */
   styled: boolean
   styles: StyleView[]

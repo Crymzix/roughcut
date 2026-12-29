@@ -10,6 +10,7 @@ import type { MediaItem } from '../state/model'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { capturedAt } from './capture'
 import type { VideoWatcher } from '../video/watcher'
+import { measureCamera, remembered } from './camera-motion'
 import type { Think } from './director'
 import { CreationEngine, ENGINE_PARTS } from './engine'
 import { measureReference } from './reference'
@@ -35,6 +36,12 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
 }): CreationEngine {
   mkdirSync(dir, { recursive: true })
   mkdirSync(previews, { recursive: true })
+  const pool = () => host.openedProject() ? host.actor.snapshot().media_pool : null
+  const smallOf = async (item: MediaItem, signal: AbortSignal) => {
+    const { path_abs, metadata, decode_route: r } = await withSmallCopy(item, pool, signal)
+    const small = r.route === 'bypass' ? null : r.quick_proxy
+    return { path_abs, metadata, picture: small && existsSync(small) ? small : path_abs }
+  }
   const locked = () => host.exportJobs!.isActive() || !!host.projectOperationPending?.()
   return new CreationEngine({
     store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked, think,
@@ -58,10 +65,10 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
     },
     importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: true })).mediaId,
     measure: async (item, signal) => {
-      const { path_abs, metadata, decode_route: r } = await withSmallCopy(item, () => host.openedProject() ? host.actor.snapshot().media_pool : null, signal)
-      const small = r.route === 'bypass' ? null : r.quick_proxy
-      return measureVideo(small && existsSync(small) ? small : path_abs, metadata.audio ? path_abs : null, signal)
+      const { path_abs, metadata, picture } = await smallOf(item, signal)
+      return measureVideo(picture, metadata.audio ? path_abs : null, signal)
     },
+    camera: remembered(async (item, size, start_us, length_us, fps, signal) => measureCamera((await smallOf(item, signal)).picture, size, start_us, length_us, fps, signal)),
     measureReference: (file, signal) => measureReference(file, {
       probe: async f => JSON.parse(await backend.probeMedia(f)) as MediaItem, hash: f => backend.hashMediaSource(f), shots: item => findShots(backend, item, SHORTEST_REFERENCE_SHOT_US),
     }, signal),

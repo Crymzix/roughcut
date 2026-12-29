@@ -92,7 +92,7 @@ Your replies are short, plain text without Markdown. Say what you did, and what 
 export const SYSTEM_PROMPT = systemPrompt(true)
 const LOCAL_PROMPT = systemPrompt(false)
 
-const VIDEO_CHANGES = ['opening', 'replace', 'shorter', 'longer', 'length', 'faster', 'calmer', 'people', 'variation', 'shape', 'music_on', 'music_off', 'captions_on', 'captions_off', 'look', 'title'] as const
+const VIDEO_CHANGES = ['opening', 'replace', 'shorter', 'longer', 'length', 'faster', 'calmer', 'people', 'variation', 'shape', 'music_on', 'music_off', 'captions_on', 'captions_off', 'steady_on', 'steady_off', 'look', 'title'] as const
 
 const TOOL_INPUTS = {
   read_timeline: z.strictObject({}),
@@ -115,7 +115,7 @@ const TOOL_INPUTS = {
   suggest_stories: z.strictObject({ stories: z.array(Story).min(2).max(5) }),
   propose_plan: CreativePlan,
   refine_video: z.strictObject({
-    change: z.enum(VIDEO_CHANGES).describe('"opening": a stronger first shot. "replace": another shot for the clip in "clip". "length" needs length_s. "shape" needs shape. "look" needs look. "title" needs title, which is text over the start of the video. An empty title takes it away.'),
+    change: z.enum(VIDEO_CHANGES).describe('"opening": a stronger first shot. "replace": another shot for the clip in "clip". "length" needs length_s. "shape" needs shape. "look" needs look. "steady_on" corrects the shake of the camera, and "steady_off" shows the shots as they are. "title" needs title, which is text over the start of the video. An empty title takes it away.'),
     clip: z.string().min(1).max(64).optional().describe('A clip id from read_timeline.'),
     length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S).optional(),
     shape: z.enum(SHAPES).optional(),
@@ -160,6 +160,7 @@ function refinementOf({ change, clip, length_s, shape, look, title }: z.infer<ty
     case 'shape': return { kind: 'shape', shape: need(shape, 'shape') }
     case 'music_on': case 'music_off': return { kind: 'music', on: change === 'music_on' }
     case 'captions_on': case 'captions_off': return { kind: 'captions', on: change === 'captions_on' }
+    case 'steady_on': case 'steady_off': return { kind: 'steady', on: change === 'steady_on' }
     case 'look': return { kind: 'look', look: need(look, 'look') }
     case 'title': return { kind: 'title', text: need(title, 'title') }
     default: return { kind: change }
@@ -167,7 +168,7 @@ function refinementOf({ change, clip, length_s, shape, look, title }: z.infer<ty
 }
 const CHANGE_TITLES: Record<RefineInput['kind'], string> = {
   opening: 'A stronger opening', replace: 'A different shot', shorter: 'A shorter video', longer: 'A longer video', length: 'A new length', faster: 'A faster video', calmer: 'A calmer video',
-  people: 'More people', variation: 'A variation', shape: 'A new shape', direction: 'A different story', ending: 'A better ending', music: 'Music', captions: 'Captions', style: 'A new style', look: 'A new look', title: 'A title',
+  people: 'More people', variation: 'A variation', shape: 'A new shape', direction: 'A different story', ending: 'A better ending', music: 'Music', captions: 'Captions', steady: 'Steady picture', style: 'A new style', look: 'A new look', title: 'A title',
 }
 
 const LOOKS = ['look_at_footage', 'look_at_video', 'watch_video']

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { layerEditLock } from '../../shared/layerLocks'
 import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
 import type { CropPath, Retention } from '../creation/crop-path'
+import type { Steady } from '../creation/stabilize'
 import type { ActorHandle } from '../state/actor'
 import type { Composition, Layer, MediaItem, Project, Track } from '../state/model'
 import { frameGrid, snapOnGrid } from '../state/snap'
@@ -56,6 +57,8 @@ export interface CutShot {
   focus?: { x: number; y: number }
   /** The same point over time, for a subject that moves. */
   path?: CropPath
+  /** The way of the crop against the shake of the camera. It contains `focus` and `path`. */
+  steady?: Steady
   /** How much of the subject the crop keeps. No value means that the app does not know the subject. */
   kept?: Retention
   /** A slow enlargement, for a photo. */
@@ -580,11 +583,29 @@ class Rehearsal {
     }
   }
 
+  /** Moves the picture against the shake of the camera, with keys that the user can change. */
+  private hold(id: string, { zoom, ...ways }: Steady): void {
+    const l = this.layer(id)
+    const size = l.params.kind === 'VideoClip' ? this.project().media_pool[l.params.media]?.metadata.video : undefined
+    if (!size?.width || !size.height) return
+    const { width, height } = this.root()
+    const scale = Math.max(width / size.width, height / size.height) * zoom
+    this.call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', scale_x: scale, scale_y: scale } })
+    const end = this.lastFrame(l)
+    for (const [axis, canvas, picture] of [['x', width, size.width * scale], ['y', height, size.height * scale]] as const) {
+      const keys = new Map(ways[axis].map(k => [Math.min(end, this.grid(l.t_start_us + k.t_us)), Math.round((canvas / 2 + (0.5 - k.at) * picture) * 100) / 100]))
+      const value = [...keys].map(([t_us, v]) => ({ t_us, value: v }))
+      if (value.some(k => k.value !== value[0]!.value)) this.call('set_param_track', { layer_id: id, param_key: axis, track: { mode: 'Keyframed', value } })
+      else this.call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', [axis]: value[0]!.value } })
+    }
+  }
+
   private lastFrame(l: Layer): number { return this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num) }
 
   private dress(id: string, shot: CutShot): void {
     if (shot.focus) this.reframe(id, shot.focus)
-    if (shot.path) this.pan(id, shot.path)
+    if (shot.steady) this.hold(id, shot.steady)
+    else if (shot.path) this.pan(id, shot.path)
     const l = this.layer(id)
     if (shot.zoom && l.params.kind === 'ImageOverlay' && l.params.transform.scale_x.mode === 'Static') {
       const scale = l.params.transform.scale_x.value

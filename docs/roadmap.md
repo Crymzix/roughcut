@@ -18,7 +18,7 @@
 | 2. Choice of moments and story | Complete in code. Open: the judgment of a person on real footage |
 | Second look with local models | Built: directions, events by picture, a story model, a better version in the background |
 | 3. Review, repair, versions | Complete. The review measures faults and does not judge the art |
-| 4. Finish | Music choice, sound level, lower music under speech, a crop that follows the subject, light correction, looks, a title, dissolves, long sounds and captions work. Open: stabilization, speed, sound that starts before its picture |
+| 4. Finish | Music choice, sound level, lower music under speech, a crop that follows the subject, light correction, looks, a title, dissolves, long sounds and captions work. Stabilization works for the shift of the picture. Open: speed, sound that starts before its picture |
 | 5. Personal style | The app follows the rhythm of a reference video,, uses a little of its colors, and learns from repeated changes of the user. Open: proof with real use |
 | 6. Production | Recovery and import without a copy work. Open: a signature |
 
@@ -27,7 +27,7 @@
 1. A person rates the blind comparison in [creative-evaluation.md](creative-evaluation.md). The weights in `sequence.ts` change only from that.
 2. A test with more footage of the owner, with their approval.
 3. Sound that starts before its picture. The timeline needs a join that does not move the picture.
-4. Stabilization, when the bundled `ffmpeg` gets `vidstab`.
+4. Stabilization of the turn of the camera, and of a walk with near and far things.
 5. A signature for the app package.
 
 ## First end-to-end milestone

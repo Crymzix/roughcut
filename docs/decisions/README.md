@@ -60,7 +60,7 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Move the crop with normal keyframes | The user can change them in the editor, and the preview and the export use the same path. |
 | Let a sound go on under the next shot, but never start early | Built and tested one time, then taken out. The timeline refuses “delete and close the gap” on the clip before an early sound, and that is a basic edit of the user. |
 | Offer looks without a warm or cold tone | The renderer has no effect for color temperature. A tint would also change the skin. |
-| Leave stabilization out | The bundled `ffmpeg` has only `deshake`, which moves the edges into the picture. The engine picks steady parts instead. |
+| Correct the shake with position keys on the clip | The bundled `ffmpeg` has only `deshake`, which moves the edges into the picture. The app measures the camera itself, enlarges the shot by 8% at most, and writes normal keys, so the preview, the export and the user see the same thing. An unsure measurement changes nothing. |
 | Leave speed changes out | They change the sound and the time of the words. The fast and calm versions change the length of the shots. |
 | Show no news window on a new installation | It covered the place to drop footage, and it spoke of older projects that a new user does not have. |
 | Make the comparison page a local file | The videos can be private. The page has no server and sends nothing. |

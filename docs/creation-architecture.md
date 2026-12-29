@@ -25,6 +25,7 @@ The job is saved before and after each stage. A job has one state: `running`, `p
 | `opening.ts` | Plans for the first shots |
 | `editorial.ts` | Findings about the edit itself, each with a repair or a reason |
 | `crop-path.ts`, `framing.ts` | The crop that follows a subject |
+| `camera-motion.ts`, `stabilize.ts` | The movement of the camera, and the correction of the shake |
 | `placed.ts` | The clips of the user and their places |
 | `sequence.ts` | The search for the best order of shots, and the search for another shot in one place |
 | `frames.ts` | Whole-frame arithmetic, also for 23.976 and 29.97 |
@@ -52,7 +53,7 @@ The engine renders a small preview and measures that file: black parts, loudness
 
 After the first version, `improve` runs the deep layers of the library in the background and asks the local language model for a direction. It builds a version with kind `enhance` on the side, renders it and compares the scores. The timeline of the user comes back before the comparison ends. An edit during this work stops the switch, not the study, and a new version keeps the edited clips.
 
-`ENGINE_PARTS` names the four parts that a test build can turn off with `ROUGHCUT_E2E_WITHOUT`. `ROUGHCUT_E2E_CREATION_LOG` writes the candidates and repairs to a file. A normal build has neither.
+`ENGINE_PARTS` names the parts that a test build can turn off with `ROUGHCUT_E2E_WITHOUT`. `ROUGHCUT_E2E_CREATION_LOG` writes the candidates and repairs to a file. A normal build has neither.
 
 ## Recovery
 

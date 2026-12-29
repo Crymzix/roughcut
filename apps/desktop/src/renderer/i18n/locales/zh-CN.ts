@@ -1044,6 +1044,8 @@ const zhCN: Resources = {
       captions_off: "移除字幕",
       music_on: "添加音乐",
       music_off: "移除音乐",
+      steady_on: "稳定画面",
+      steady_off: "保留镜头抖动",
     },
     seconds: "{{value}} 秒",
     shots_one: "1 个镜头",
