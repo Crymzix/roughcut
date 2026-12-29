@@ -380,6 +380,8 @@ describe("library package actions", () => {
     const user = userEvent.setup();
     await renderPicker({ project: [], library: [lib({ status: "builtin" })] });
     await menuItem(cardOf("badge", "Library"), "Export Motif ZIP");
+    // The popup takes focus a frame after it mounts; until then Escape goes to the dialog.
+    await waitFor(() => expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true));
     // Chromium can emit a scroll when popup focus scrolls into view without
     // moving the card. Reproduce it before the user's Escape.
     fireEvent.scroll(document.querySelector(".motif-picker-list")!);
