@@ -22,12 +22,13 @@ export function watchProjectFonts(fontsDir: string, onChange: () => void): Fonts
   let folder: FSWatcher | null = null
   let closed = false
   const detach = () => { folder?.close(); folder = null }
-  const attach = () => {
+  const attach = (): boolean => {
     // Checked, not left to `watch` to throw, as in watchProjectMotifs.
-    if (folder || closed || !existsSync(fontsDir)) return
-    try { folder = watch(canonicalDir(fontsDir)) } catch { return }
+    if (folder || closed || !existsSync(fontsDir)) return false
+    try { folder = watch(canonicalDir(fontsDir)) } catch { return false }
     folder.on('change', () => deb.signal())
     folder.on('error', () => { detach(); attach(); deb.signal() })
+    return true
   }
   let parent: FSWatcher | null = null
   try {
@@ -42,9 +43,12 @@ export function watchProjectFonts(fontsDir: string, onChange: () => void): Fonts
     parent.on('error', () => { parent?.close(); parent = null })
   } catch { /* the project folder is gone */ }
   attach()
+  // LANDMINE: a folder made while the watch starts goes unreported, as in watchProjectMotifs.
+  const lookAgain = setTimeout(() => { if (attach()) deb.signal() }, DEBOUNCE_QUIET_MS)
   return {
     close() {
       closed = true
+      clearTimeout(lookAgain)
       deb.cancel()
       detach()
       parent?.close()

@@ -70,4 +70,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Look for `cargo` in the Homebrew folder of `rustup` too | Homebrew does not put it on the path, so `npm run dev` stopped on a Mac with this installation. |
 | Ask for the Gemini key on the start screen | A user who has a key wants to use it from the first video. A wrong key shows before the footage, not after it. |
 | Gemini 4 Neon as the director, not Carbon | It has the same or better published scores and costs 25% less. [frontier-models.md](../frontier-models.md) has the comparison. |
-| Look for the `Motifs/` folder one more time after the watch starts | macOS does not report a folder that appears while a watch starts, so the app ignored it until the project opened again. |
+| Look for the `Motifs/` and `Fonts/` folders one more time after the watch starts | macOS does not report a folder that appears while a watch starts, so the app ignored it until the project opened again. |
