@@ -40,7 +40,10 @@ pub fn piece_secs(backend: SpeechBackend) -> Option<usize> {
     match backend {
         SpeechBackend::ElevenLabs => Some(3 * 8 * 60),
         SpeechBackend::OpenAi | SpeechBackend::ByoEndpoint => Some(600),
-        SpeechBackend::WhisperCpp | SpeechBackend::FunAsr => None,
+        SpeechBackend::Gemini
+        | SpeechBackend::Qwen
+        | SpeechBackend::WhisperCpp
+        | SpeechBackend::FunAsr => None,
     }
 }
 /// How far either side of a piece boundary a cut may move to find a pause.

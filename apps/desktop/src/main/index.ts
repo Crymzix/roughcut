@@ -1832,7 +1832,8 @@ void app.whenReady().then(async () => {
   // imported at module top so `backend:invoke` closes over both without pulling
   // the MCP SDK into the entry chunk.
   const { callClipComputeTool, readMediaFrameDataUrl, readMediaDescription } = await import('./mcp/server.js')
-  const { AUDIO_FX_CHANNELS, CLIP_COMPUTE_CHANNELS } = await import('./state/router.js')
+  const { AUDIO_FX_CHANNELS, CLIP_COMPUTE_CHANNELS, VOICE_CHANNELS } = await import('./state/router.js')
+  const { voiceAction } = await import('./voices.js')
 
   const motifNative = loadMotifNative(motifTuning)
   const motifFrames = new MotifFrameStore(async () => JSON.parse(await backend!.invoke('workspace_dir', '{}')) as string | null)
@@ -2280,6 +2281,7 @@ void app.whenReady().then(async () => {
     // The Voiceover dialog's provider facts and voices: the `list_voices` tool's
     // answer, from the same selection and key.
     if (channel === 'list_voices') return JSON.parse(await backend!.listVoicesCompute(JSON.stringify(getVoiceover())))
+    if (VOICE_CHANNELS.has(channel)) return voiceAction(backend!, channel, (args ?? {}) as Record<string, unknown>, getVoiceover())
     // The detection defaults, straight off the addon. The review Panel seeds its
     // threshold from these rather than from a literal of its own, so a default
     // apply and the rows the user reviewed cannot name different cuts.

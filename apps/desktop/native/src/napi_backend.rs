@@ -740,6 +740,45 @@ impl Backend {
             .map_err(|e| Error::from_reason(e.message))?;
         serde_json::to_string(&list).map_err(|e| Error::from_reason(e.to_string()))
     }
+
+    /// Speak a script for the ear only: the request cache holds the audio, and
+    /// no project changes. The same script placed later is not paid again.
+    /// Returns JSON `{ path, cached }`.
+    #[napi]
+    pub async fn preview_voice_compute(&self, args_json: String) -> napi::Result<String> {
+        let args: crate::mcp::SynthesizeSpeechArgs =
+            serde_json::from_str(&args_json).map_err(|e| Error::from_reason(e.to_string()))?;
+        let (path, _, cached) = crate::mcp::voiceover_in_cache(self, &args)
+            .await
+            .map_err(|e| Error::from_reason(e.message))?;
+        Ok(serde_json::json!({ "path": path, "cached": cached }).to_string())
+    }
+
+    /// Make a voice on the selected provider's account from a recording, any
+    /// audio or video file's bytes. Returns the voice as `list_voices` has it.
+    #[napi]
+    pub async fn clone_voice_compute(
+        &self,
+        args_json: String,
+        sample: napi::bindgen_prelude::Buffer,
+        consent: Option<napi::bindgen_prelude::Buffer>,
+    ) -> napi::Result<String> {
+        let args: crate::mcp::CloneVoiceArgs =
+            serde_json::from_str(&args_json).map_err(|e| Error::from_reason(e.to_string()))?;
+        let voice = crate::mcp::clone_voice_of(args, &sample, consent.as_deref())
+            .await
+            .map_err(|e| Error::from_reason(e.message))?;
+        serde_json::to_string(&voice).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    #[napi]
+    pub async fn delete_voice_compute(&self, args_json: String) -> napi::Result<()> {
+        let args: crate::mcp::DeleteVoiceArgs =
+            serde_json::from_str(&args_json).map_err(|e| Error::from_reason(e.to_string()))?;
+        crate::mcp::delete_voice_of(&args)
+            .await
+            .map_err(|e| Error::from_reason(e.message))
+    }
 }
 
 #[cfg(feature = "mcp")]

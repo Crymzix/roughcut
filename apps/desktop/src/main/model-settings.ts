@@ -60,6 +60,8 @@ export function freshModelSettings(): ModelSettings {
  * the one the vision endpoint sends, or the reverse. `vlm_endpoint` predates
  * the speech endpoint and stays what it was. */
 export function builtinKeyTag(family: ModelFamily, backend: ModelBackend): string | undefined {
+  // The start screen and the assistant already ask for the Gemini key.
+  if (backend === "gemini") return "assistant:gemini";
   if (isCloudBackend(backend)) return backend;
   if (backend === "byo_endpoint") return family === "vlm" ? "vlm_endpoint" : "speech_endpoint";
   return undefined;

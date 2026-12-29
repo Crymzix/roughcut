@@ -8,6 +8,8 @@
 pub mod elevenlabs;
 pub mod endpoint;
 pub mod funasr;
+pub mod gemini;
 pub mod openai;
+pub mod qwen;
 pub mod sidecar;
 pub mod whisper_cpp;

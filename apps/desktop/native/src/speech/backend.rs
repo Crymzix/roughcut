@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Speech engines WeftCut can drive. `OpenAi` and `ElevenLabs` are cloud HTTP
-/// APIs; `WhisperCpp` and `FunAsr` are local one-shot CLI sidecars (transcription only, needing a
+/// Speech engines WeftCut can drive. `OpenAi`, `ElevenLabs`, `Gemini` and `Qwen`
+/// are cloud HTTP APIs, the last two for voiceover only; `WhisperCpp` and `FunAsr` are local one-shot CLI sidecars (transcription only, needing a
 /// binary + model on disk); `ByoEndpoint` is any OpenAI-compatible
 /// `/v1/audio/transcriptions` server the user points us at.
 ///
@@ -24,6 +24,10 @@ pub enum SpeechBackend {
     OpenAi,
     /// ElevenLabs cloud API: Scribe transcription and text-to-speech.
     ElevenLabs,
+    /// Google Gemini API: text-to-speech only.
+    Gemini,
+    /// Alibaba Cloud Model Studio, Qwen-Audio: text-to-speech only.
+    Qwen,
     /// whisper.cpp — local offline transcription CLI (STT only).
     WhisperCpp,
     /// FunASR Paraformer via the sherpa-onnx offline CLI (STT only).
@@ -65,6 +69,8 @@ impl std::fmt::Display for SpeechBackend {
             SpeechBackend::FunAsr => "FunASR",
             SpeechBackend::ByoEndpoint => "The transcription endpoint",
             SpeechBackend::ElevenLabs => "ElevenLabs",
+            SpeechBackend::Gemini => "Google Gemini",
+            SpeechBackend::Qwen => "Qwen-Audio",
         })
     }
 }
@@ -76,6 +82,8 @@ impl SpeechBackend {
     pub const ALL: &'static [SpeechBackend] = &[
         SpeechBackend::OpenAi,
         SpeechBackend::ElevenLabs,
+        SpeechBackend::Gemini,
+        SpeechBackend::Qwen,
         SpeechBackend::WhisperCpp,
         SpeechBackend::FunAsr,
         SpeechBackend::ByoEndpoint,
@@ -95,6 +103,8 @@ impl SpeechBackend {
         match self {
             SpeechBackend::OpenAi => "openai",
             SpeechBackend::ElevenLabs => "elevenlabs",
+            SpeechBackend::Gemini => "gemini",
+            SpeechBackend::Qwen => "qwen",
             SpeechBackend::WhisperCpp => "whisper_cpp",
             SpeechBackend::FunAsr => "funasr",
             SpeechBackend::ByoEndpoint => "byo_endpoint",
@@ -105,7 +115,10 @@ impl SpeechBackend {
     /// (HTTP, URL-gated).
     pub fn locality(self) -> Locality {
         match self {
-            SpeechBackend::OpenAi | SpeechBackend::ElevenLabs => Locality::Cloud,
+            SpeechBackend::OpenAi
+            | SpeechBackend::ElevenLabs
+            | SpeechBackend::Gemini
+            | SpeechBackend::Qwen => Locality::Cloud,
             SpeechBackend::WhisperCpp | SpeechBackend::FunAsr => Locality::Local,
             SpeechBackend::ByoEndpoint => Locality::Endpoint,
         }
@@ -126,6 +139,11 @@ impl SpeechBackend {
                 transcription: true,
                 tts: true,
                 exact_word_timing: true, // Scribe per-word start/end
+            },
+            SpeechBackend::Gemini | SpeechBackend::Qwen => Capabilities {
+                transcription: false,
+                tts: true,
+                exact_word_timing: false,
             },
             SpeechBackend::WhisperCpp => Capabilities {
                 transcription: true,
@@ -193,7 +211,9 @@ mod tests {
         let next = |b: Option<SpeechBackend>| match b {
             None => Some(OpenAi),
             Some(OpenAi) => Some(ElevenLabs),
-            Some(ElevenLabs) => Some(WhisperCpp),
+            Some(ElevenLabs) => Some(Gemini),
+            Some(Gemini) => Some(Qwen),
+            Some(Qwen) => Some(WhisperCpp),
             Some(WhisperCpp) => Some(FunAsr),
             Some(FunAsr) => Some(ByoEndpoint),
             Some(ByoEndpoint) => None,

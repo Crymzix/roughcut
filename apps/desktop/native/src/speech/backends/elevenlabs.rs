@@ -18,25 +18,44 @@ use crate::speech::backends::openai::trim_body;
 use crate::speech::error::SpeechError;
 use crate::speech::parse::{RawTranscript, TranscriptFormat};
 use crate::speech::synthesizer::{
-    check_request, AudioFormat, SynthesizeRequest, SynthesizeResponse, Synthesizer, Voice,
-    VoiceoverFacts,
+    check_request, pick_model, AudioFormat, CloneFacts, CloneVoiceRequest, ModelRow,
+    SynthesizeRequest, SynthesizeResponse, Synthesizer, Voice, VoiceoverFacts,
 };
 use crate::speech::transcriber::{TranscribeRequest, Transcriber};
 
 const PROVIDER: SpeechBackend = SpeechBackend::ElevenLabs;
 const API_BASE: &str = "https://api.elevenlabs.io";
 
-/// The text-to-speech models a voiceover profile may name, `(model id,
-/// per-request character cap)`. Settings → Voiceover offers these as the
+/// The text-to-speech models a voiceover profile may name. Settings → Voiceover offers these as the
 /// ElevenLabs profile's Model (`ELEVENLABS_VOICEOVER_MODELS` in
 /// `shared/inference-models.ts`, which must list the same ids) and the host
 /// injects the chosen id as `voiceover_model`; an id outside this table is
 /// refused.
-pub(crate) const TTS_MODELS: &[(&str, usize)] = &[
-    ("eleven_v4", 100_000),
-    ("eleven_multilingual_v2", 10_000),
-    ("eleven_flash_v2_5", 40_000),
+pub(crate) const TTS_MODELS: &[ModelRow] = &[
+    ModelRow {
+        id: "eleven_v4",
+        max_chars: 100_000,
+        usd_per_million_chars: 80.0,
+    },
+    ModelRow {
+        id: "eleven_multilingual_v2",
+        max_chars: 10_000,
+        usd_per_million_chars: 100.0,
+    },
+    ModelRow {
+        id: "eleven_flash_v2_5",
+        max_chars: 40_000,
+        usd_per_million_chars: 50.0,
+    },
 ];
+/// An instant clone. The voice wants one to two minutes of speech.
+const CLONE: CloneFacts = CloneFacts {
+    min_secs: 10,
+    max_secs: 120,
+    host: "ElevenLabs",
+    languages: &[],
+    consent_statements: &[],
+};
 const TTS_FORMAT: AudioFormat = AudioFormat::Mp3;
 /// Must name the same container as `TTS_FORMAT`: the cache path's extension
 /// is chosen from the facts before the audio exists.
@@ -48,6 +67,7 @@ const STT_MODEL: &str = "scribe_v3";
 /// much, well over what synthesizing them takes.
 const TTS_TIMEOUT_PER_10K_CHARS: Duration = Duration::from_secs(300);
 const VOICES_TIMEOUT: Duration = Duration::from_secs(30);
+const CLONE_TIMEOUT: Duration = Duration::from_secs(180);
 /// Bounds the `/v2/voices` walk (100 a page) against a server that keeps
 /// answering `has_more`.
 const MAX_VOICE_PAGES: usize = 50;
@@ -194,25 +214,17 @@ impl ElevenLabsTts {
     /// `model` is the injected `voiceover_model`, one of [`TTS_MODELS`];
     /// anything else, or none, is refused naming the setting that chooses it.
     pub fn new(api: ElevenLabs, model: Option<&str>) -> Result<Self, String> {
-        let model = model.ok_or(
-            "No ElevenLabs voiceover model is selected. Choose one under ElevenLabs in Settings → Voiceover.",
-        )?;
-        let (model, max_chars) = TTS_MODELS
-            .iter()
-            .copied()
-            .find(|(id, _)| *id == model)
-            .ok_or_else(|| {
-                format!(
-                    "ElevenLabs voiceover model {model:?} is unknown. Choose another under ElevenLabs in Settings → Voiceover."
-                )
-            })?;
+        let row = pick_model(PROVIDER, TTS_MODELS, model)?;
         Ok(Self {
             api,
             facts: VoiceoverFacts {
                 provider: PROVIDER,
-                model,
-                max_chars,
+                model: row.id,
+                max_chars: row.max_chars,
                 format: TTS_FORMAT,
+                max_style_chars: None,
+                usd_per_million_chars: row.usd_per_million_chars,
+                clone: Some(CLONE),
             },
         })
     }
@@ -278,6 +290,7 @@ impl From<WireVoice> for Voice {
             .into_iter()
             .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
             .collect();
+        let cloned = w.category.as_deref() == Some("cloned");
         if let Some(c) = w.category {
             labels.entry("category".into()).or_insert(c);
         }
@@ -286,6 +299,7 @@ impl From<WireVoice> for Voice {
             id: w.voice_id,
             labels,
             preview_url: w.preview_url.filter(|u| !u.is_empty()),
+            cloned,
         }
     }
 }
@@ -374,6 +388,69 @@ impl Synthesizer for ElevenLabsTts {
             audio: response.bytes().await?.to_vec(),
             format: self.facts.format,
         })
+    }
+
+    async fn clone_voice(&self, req: CloneVoiceRequest) -> Result<Voice, SpeechError> {
+        let api = &self.api;
+        let url = api.url(&["v1", "voices", "add"])?;
+        let make = || {
+            let sample = Part::bytes(req.sample_wav.clone())
+                .file_name("sample.wav")
+                .mime_str("audio/wav")
+                .expect("audio/wav is a valid mime");
+            shared_client()
+                .post(url.clone())
+                .header("xi-api-key", &api.key)
+                .multipart(
+                    Form::new()
+                        .text("name", req.name.clone())
+                        .part("files", sample),
+                )
+        };
+        let response = api
+            .send(make, CLONE_TIMEOUT, "ElevenLabs clone", None)
+            .await?;
+        let failed = |message: String| SpeechError::Provider {
+            provider: PROVIDER,
+            message,
+        };
+        let made: serde_json::Value = serde_json::from_str(&response.text().await?)
+            .map_err(|e| failed(format!("unreadable answer: {e}")))?;
+        if made["requires_verification"] == true {
+            return Err(failed(
+                "ElevenLabs must first verify the speaker of this voice; do that on its website"
+                    .into(),
+            ));
+        }
+        let id = made["voice_id"]
+            .as_str()
+            .ok_or_else(|| failed("the answer has no voice id".into()))?;
+        Ok(Voice {
+            id: id.to_string(),
+            name: req.name,
+            labels: BTreeMap::new(),
+            preview_url: None,
+            cloned: true,
+        })
+    }
+
+    async fn delete_voice(&self, id: &str) -> Result<(), SpeechError> {
+        if matches!(id.trim(), "" | "." | "..") {
+            return Err(SpeechError::InvalidInput {
+                provider: PROVIDER,
+                message: format!("{id:?} is not an ElevenLabs voice id"),
+            });
+        }
+        let api = &self.api;
+        let url = api.url(&["v1", "voices", id])?;
+        let make = || {
+            shared_client()
+                .delete(url.clone())
+                .header("xi-api-key", &api.key)
+        };
+        api.send(make, VOICES_TIMEOUT, "ElevenLabs delete voice", Some(id))
+            .await
+            .map(|_| ())
     }
 }
 
@@ -504,7 +581,7 @@ mod tests {
 
     /// A voiceover client on the first listed model.
     fn speaker(server: &TestServer) -> ElevenLabsTts {
-        ElevenLabsTts::new(client(server), Some(TTS_MODELS[0].0)).unwrap()
+        ElevenLabsTts::new(client(server), Some(TTS_MODELS[0].id)).unwrap()
     }
 
     fn tts(voice: &str) -> SynthesizeRequest {
@@ -515,6 +592,7 @@ mod tests {
         SynthesizeRequest {
             text: text.into(),
             voice: voice.into(),
+            style: None,
         }
     }
 
@@ -523,7 +601,8 @@ mod tests {
     #[tokio::test]
     async fn tts_posts_the_profiles_model_and_voice_with_the_key_header() {
         let server = serve(TTS_MODELS.iter().map(|_| ok("fake-mp3")).collect()).await;
-        for (i, (model, _)) in TTS_MODELS.iter().enumerate() {
+        for (i, row) in TTS_MODELS.iter().enumerate() {
+            let model = &row.id;
             let speaker = ElevenLabsTts::new(client(&server), Some(model)).unwrap();
             assert_eq!(speaker.facts().model, *model);
             let resp = speaker.synthesize(tts("voice-a1")).await.unwrap();
@@ -558,7 +637,12 @@ mod tests {
     #[tokio::test]
     async fn text_over_the_models_cap_is_refused_before_sending() {
         let server = serve(TTS_MODELS.iter().map(|_| ok("fake-mp3")).collect()).await;
-        for (model, cap) in TTS_MODELS {
+        for ModelRow {
+            id: model,
+            max_chars: cap,
+            ..
+        } in TTS_MODELS
+        {
             let speaker = ElevenLabsTts::new(client(&server), Some(model)).unwrap();
             assert_eq!(speaker.facts().max_chars, *cap);
             let err = speaker
@@ -888,5 +972,27 @@ mod tests {
             err(429, "{}", None),
             SpeechError::RateLimited { .. }
         ));
+    }
+
+    #[tokio::test]
+    async fn a_clone_uploads_the_sample_and_waits_for_no_unverified_voice() {
+        let server = serve(vec![
+            ok(r#"{"voice_id":"v-new","requires_verification":false}"#),
+            ok(r#"{"voice_id":"v-new","requires_verification":true}"#),
+        ])
+        .await;
+        let speaker = ElevenLabsTts::new(client(&server), Some(TTS_MODELS[0].id)).unwrap();
+        let request = || CloneVoiceRequest {
+            name: "Mine".into(),
+            sample_wav: b"sample-bytes".to_vec(),
+            consent_wav: None,
+            language: None,
+        };
+        let voice = speaker.clone_voice(request()).await.unwrap();
+        assert_eq!((voice.id.as_str(), voice.cloned), ("v-new", true));
+        let sent = &server.requests()[0];
+        assert!(sent.contains("/v1/voices/add"), "{sent}");
+        assert!(sent.contains("sample-bytes") && sent.contains("Mine"));
+        assert!(speaker.clone_voice(request()).await.is_err());
     }
 }

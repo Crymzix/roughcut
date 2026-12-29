@@ -32,6 +32,7 @@ pub mod split;
 pub mod synthesizer;
 pub mod transcriber;
 pub mod transcript;
+pub mod voice_sample;
 
 pub use backend::SpeechBackend;
 pub use config::{availability, Availability, BackendConfig};
@@ -311,6 +312,12 @@ fn construct_synthesizer(
                 model,
             )?))
         }
+        (SpeechBackend::Gemini, Some(BackendConfig::ApiKey(key))) => Ok(Box::new(
+            backends::gemini::GeminiTts::new(key.clone(), model)?,
+        )),
+        (SpeechBackend::Qwen, Some(BackendConfig::ApiKey(key))) => {
+            Ok(Box::new(backends::qwen::QwenTts::new(key.clone(), model)?))
+        }
         _ => Err(format!(
             "{} is configured but could not be constructed",
             b.as_str()
@@ -353,7 +360,7 @@ mod tests {
 
     /// An ElevenLabs model the provider's table lists, for the resolutions
     /// that are not about the model.
-    const ELEVEN_MODEL: Option<&str> = Some(backends::elevenlabs::TTS_MODELS[0].0);
+    const ELEVEN_MODEL: Option<&str> = Some(backends::elevenlabs::TTS_MODELS[0].id);
 
     fn synth_provider(
         selected: Option<SpeechBackend>,
@@ -370,7 +377,8 @@ mod tests {
             ("openai", BackendConfig::ApiKey("sk-x".into())),
             ("elevenlabs", BackendConfig::ApiKey("xi-x".into())),
         ]);
-        for (model, cap) in backends::elevenlabs::TTS_MODELS {
+        for row in backends::elevenlabs::TTS_MODELS {
+            let (model, cap) = (&row.id, &row.max_chars);
             let facts = resolve_synthesizer(Some(SpeechBackend::ElevenLabs), Some(model), &cfg)
                 .unwrap_or_else(|e| panic!("{e}"))
                 .facts();

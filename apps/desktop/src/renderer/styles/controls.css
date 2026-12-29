@@ -64,6 +64,37 @@
 .voice-select-popup {
   max-height: min(calc(360 * var(--ui-px)), var(--available-height));
 }
+.voice-service,
+.voice-sample-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8 * var(--ui-px));
+}
+.voice-service {
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-body);
+}
+.voice-sample-row audio {
+  height: calc(28 * var(--ui-px));
+  flex: 1 1 calc(180 * var(--ui-px));
+  min-width: 0;
+}
+.voice-allowed {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--ui-px));
+  color: var(--foreground);
+  font-size: var(--font-size-body);
+}
+.voice-consent {
+  margin: 0;
+  padding-left: calc(10 * var(--ui-px));
+  border-left: 2px solid var(--selection);
+  color: var(--foreground);
+  font-size: var(--font-size-body);
+}
 .font-select small { display: block; color: var(--muted-foreground); }
 .font-select-popup {
   max-height: min(calc(360 * var(--ui-px)), var(--available-height));

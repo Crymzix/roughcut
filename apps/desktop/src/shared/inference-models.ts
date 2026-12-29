@@ -1,13 +1,13 @@
 /** Model identity is independent of its execution backend and downloaded artifacts. */
 export type ModelFamily = "speech" | "vlm" | "voiceover" | "search";
 export const MODEL_FAMILIES: readonly ModelFamily[] = ["speech", "vlm", "voiceover", "search"];
-export type ModelBackend = "onnx" | "whisper_cpp" | "funasr" | "openai" | "elevenlabs" | "qwen3_vl" | "minicpm_v" | "byo_endpoint";
+export type ModelBackend = "onnx" | "whisper_cpp" | "funasr" | "openai" | "elevenlabs" | "gemini" | "qwen" | "qwen3_vl" | "minicpm_v" | "byo_endpoint";
 /** A provider's own service, reached with only an API key: no address, no
  *  files. One key per provider, under the provider's tag, serves every family
  *  it runs (ADR 0184). */
-export type CloudBackend = "openai" | "elevenlabs";
+export type CloudBackend = "openai" | "elevenlabs" | "gemini" | "qwen";
 export function isCloudBackend(backend: ModelBackend): backend is CloudBackend {
-  return backend === "openai" || backend === "elevenlabs";
+  return backend === "openai" || backend === "elevenlabs" || backend === "gemini" || backend === "qwen";
 }
 export interface ModelLocalConfig {
   binary: string;
@@ -87,10 +87,23 @@ export const ELEVENLABS_VOICEOVER_MODELS: readonly VoiceoverModel[] = [
   { id: "eleven_multilingual_v2", label: "Eleven Multilingual v2" },
   { id: "eleven_flash_v2_5", label: "Eleven Flash v2.5" },
 ];
+/** As above, for `speech::backends::gemini::TTS_MODELS`. */
+export const GEMINI_VOICEOVER_MODELS: readonly VoiceoverModel[] = [
+  { id: "gemini-3.8-flash-tts", label: "Gemini 3.8 Flash TTS" },
+  { id: "gemini-3.8-flash-lite-tts", label: "Gemini 3.8 Flash-Lite TTS" },
+];
+/** As above, for `speech::backends::qwen::TTS_MODELS`. */
+export const QWEN_VOICEOVER_MODELS: readonly VoiceoverModel[] = [
+  { id: "qwen-audio-3.1-tts-flash", label: "Qwen-Audio 3.1 Flash" },
+  { id: "qwen-audio-3.1-tts-plus", label: "Qwen-Audio 3.1 Plus" },
+];
+const VOICEOVER_MODELS: Partial<Record<ModelBackend, readonly VoiceoverModel[]>> = {
+  elevenlabs: ELEVENLABS_VOICEOVER_MODELS, gemini: GEMINI_VOICEOVER_MODELS, qwen: QWEN_VOICEOVER_MODELS,
+};
 /** The models a voiceover profile chooses from; empty for one that runs a
  *  single model. */
 export function voiceoverModels(p: Pick<ModelDefinition, "family" | "backend">): readonly VoiceoverModel[] {
-  return p.family === "voiceover" && p.backend === "elevenlabs" ? ELEVENLABS_VOICEOVER_MODELS : [];
+  return (p.family === "voiceover" && VOICEOVER_MODELS[p.backend]) || [];
 }
 /** Whether `v` is a model the profile `p` may run. */
 export function isVoiceoverModel(p: Pick<ModelDefinition, "family" | "backend">, v: unknown): v is string {
@@ -118,8 +131,10 @@ export const MODEL_DEFINITIONS: readonly ModelDefinition[] = [
   { id: "vlm-online", name: "Online model", family: "vlm", backend: "byo_endpoint", locality: "online", artifacts: [] },
   // Voiceover runs only these: no custom profiles, no local engine. Each
   // provider declares its voices and limits (`list_voices`).
-  { id: "openai-tts", name: "OpenAI", family: "voiceover", backend: "openai", locality: "online", artifacts: [] },
+  { id: "gemini-tts", name: "Google Gemini", family: "voiceover", backend: "gemini", locality: "online", artifacts: [], ttsModel: GEMINI_VOICEOVER_MODELS[0]!.id },
+  { id: "qwen-tts", name: "Qwen-Audio", family: "voiceover", backend: "qwen", locality: "online", artifacts: [], ttsModel: QWEN_VOICEOVER_MODELS[0]!.id },
   { id: "elevenlabs-tts", name: "ElevenLabs", family: "voiceover", backend: "elevenlabs", locality: "online", artifacts: [], ttsModel: ELEVENLABS_VOICEOVER_MODELS[0]!.id },
+  { id: "openai-tts", name: "OpenAI", family: "voiceover", backend: "openai", locality: "online", artifacts: [] },
 ];
 export interface ModelProfile extends ModelDefinition {
   custom?: boolean;

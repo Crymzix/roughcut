@@ -328,8 +328,9 @@ export function registerRecording(deps: RecordingDependencies): void {
     return status !== 'restricted' && status !== 'denied';
   };
   let checking: Promise<{ microphone: boolean; camera: boolean }> | null = null;
-  ipcMain.handle('recording:permissions', async e => {
+  ipcMain.handle('recording:permissions', async (e, only?: unknown) => {
     if (!owned(e)) throw new Error('No recording window');
+    if (only === 'microphone') return { microphone: await allowed('microphone').catch(() => false), camera: false };
     // macOS owns the prompts. Serialize them and share an outstanding check across dialog mounts.
     checking ??= (async () => ({
       microphone: await allowed('microphone').catch(() => false),

@@ -348,7 +348,7 @@ describe("voiceover providers", () => {
     await openPicker(user, "Current provider");
     // Each option reads its name, then its locality and state.
     const offered = screen.getAllByRole("menuitemradio").map(item => (item.textContent ?? "").replace(/Online.*$/, ""));
-    expect(offered).toEqual(["None", "OpenAI", "ElevenLabs"]);
+    expect(offered).toEqual(["None", "Google Gemini", "Qwen-Audio", "ElevenLabs", "OpenAI"]);
     expect(screen.queryByRole("menuitem", { name: "Add custom model…" })).toBeNull();
     await user.click(screen.getByRole("menuitemradio", { name: /^ElevenLabs/ }));
     expect(screen.getByText(/serves transcription and voiceover/)).toBeTruthy();

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import {
   routeChannel,
   HYBRID_CHANNELS, SLICE_INJECTED_READS, PURE_NATIVE, PERSISTENCE, MOTIF_CHANNELS,
-  CLIP_COMPUTE_CHANNELS, DIRECT_NAPI_READS, AUDIO_FX_CHANNELS, EXPORT_JOB_CHANNELS,
+  CLIP_COMPUTE_CHANNELS, DIRECT_NAPI_READS, VOICE_CHANNELS, AUDIO_FX_CHANNELS, EXPORT_JOB_CHANNELS,
 } from './router'
 import { PRODUCTION_OPS } from './commands'
 import { SAVE_STATUS_CHANNEL } from '../../shared/save-status'
@@ -61,7 +61,7 @@ const ALL_CHANNELS: readonly string[] = [
   'analyze_shots', 'analyze_shots_floor', 'shot_floor_report_cached',
   'shot_floor_sensitivity', 'shot_default_opts', 'reduce_shot_report',
   'attach_shot_stats', 'get_media_frame',
-  'get_media_description', 'list_voices',
+  'get_media_description', 'list_voices', 'preview_voice', 'clone_voice', 'delete_voice',
   // slice-injected native reads (receive their state slice as a call argument)
   'export_project_audio_only', 'ensure_export_audio_conform', 'ensure_conform', 'ensure_full_proxy',
   'generate_quick_proxy',
@@ -149,7 +149,7 @@ describe('router partition gate', () => {
   })
   it('every renderer channel is classified; no project-touching channel routes to rust', () => {
     const exported = [PRODUCTION_OPS, HYBRID_CHANNELS, CLIP_COMPUTE_CHANNELS, AUDIO_FX_CHANNELS, MOTIF_CHANNELS,
-      PURE_NATIVE, PERSISTENCE, SLICE_INJECTED_READS, DIRECT_NAPI_READS]
+      PURE_NATIVE, PERSISTENCE, SLICE_INJECTED_READS, DIRECT_NAPI_READS, VOICE_CHANNELS]
     for (const ch of new Set([...ALL_CHANNELS, ...exported.flatMap((s) => [...s])])) {
       // A 'reject' here means a channel hit the unclassified default.
       expect(routeChannel(ch).kind, `${ch} unclassified (reject default)`).not.toBe('reject')
@@ -194,6 +194,7 @@ describe('router partition gate', () => {
       ['PURE_NATIVE', PURE_NATIVE], ['PERSISTENCE', PERSISTENCE],
       ['SLICE_INJECTED_READS', SLICE_INJECTED_READS],
       ['DIRECT_NAPI_READS', DIRECT_NAPI_READS],
+      ['VOICE_CHANNELS', VOICE_CHANNELS],
       ['HYBRID_CHANNELS', HYBRID_CHANNELS],
       ['CLIP_COMPUTE_CHANNELS', CLIP_COMPUTE_CHANNELS],
       ['AUDIO_FX_CHANNELS', AUDIO_FX_CHANNELS],

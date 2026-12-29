@@ -126,6 +126,9 @@ const TTS_FACTS: VoiceoverFacts = VoiceoverFacts {
     model: "tts-1",
     max_chars: 4096,
     format: AudioFormat::Mp3,
+    max_style_chars: None,
+    usd_per_million_chars: 15.0,
+    clone: None,
 };
 
 /// tts-1's voices, `(id, display name)`. Static: OpenAI documents them and
@@ -173,6 +176,7 @@ impl Synthesizer for OpenAiTts {
                 name: (*name).to_string(),
                 labels: Default::default(),
                 preview_url: None,
+                cloned: false,
             })
             .collect())
     }
@@ -337,6 +341,7 @@ mod tests {
         SynthesizeRequest {
             text: text.into(),
             voice: voice.into(),
+            style: None,
         }
     }
 

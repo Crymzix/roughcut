@@ -936,7 +936,9 @@ mod tests {
             let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
             std::fs::write(&input, bytes).unwrap();
             let done = std::process::Command::new(crate::ffmpeg::ffmpeg_path())
-                .args(["-v", "error", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i"])
+                .args([
+                    "-v", "error", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i",
+                ])
                 .arg(&input)
                 .args(filter)
                 .args(["-f", "f32le"])
@@ -946,8 +948,10 @@ mod tests {
             assert!(done.status.success());
             let bytes = std::fs::read(&output).unwrap();
             bytes
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect::<Vec<_>>()
         };
         let between: Vec<f32> = (0..48_000)

@@ -15,7 +15,7 @@ type Props = {
   onUse(request: ModelUseRequest): Promise<void>; onError(message: string): void; onCancel(): void;
 };
 const adapterNames: Record<ModelBackend, string> = {
-  whisper_cpp: "Whisper · whisper.cpp", funasr: "FunASR · sherpa-onnx", openai: "OpenAI Whisper · whisper-1", elevenlabs: "ElevenLabs",
+  whisper_cpp: "Whisper · whisper.cpp", funasr: "FunASR · sherpa-onnx", openai: "OpenAI Whisper · whisper-1", elevenlabs: "ElevenLabs", gemini: "Google Gemini", qwen: "Qwen-Audio",
   qwen3_vl: "Qwen3-VL · llama-mtmd", minicpm_v: "MiniCPM-V · llama-mtmd", byo_endpoint: "OpenAI-compatible", onnx: "ONNX Runtime",
 };
 export function ModelEditor({ model, name: displayName, mode, backendOverride, operation, submittingRequest, onUse, onError, onCancel, draft }: Props) {
@@ -119,7 +119,7 @@ export function ModelEditor({ model, name: displayName, mode, backendOverride, o
         {ttsModels.length > 0 && <div className="settings-key-input-row"><span className="settings-slider-label">{t("models.voiceover_model")}</span>
           <AppSelect value={ttsModel} ariaLabel={t("models.voiceover_model")} disabled={busy}
             options={ttsModels.map(m => ({ value: m.id, label: m.label }))} onValueChange={setTtsModel} /></div>}
-        <p className="settings-toggle-hint">{t(backend === "elevenlabs" ? "models.elevenlabs_hint" : model.family === "voiceover" ? "models.openai_voiceover_hint" : "models.openai_speech_hint")}</p>
+        <p className="settings-toggle-hint">{t(backend === "gemini" ? "models.gemini_voiceover_hint" : backend === "qwen" ? "models.qwen_voiceover_hint" : backend === "elevenlabs" ? "models.elevenlabs_hint" : model.family === "voiceover" ? "models.openai_voiceover_hint" : "models.openai_speech_hint")}</p>
       </>}
       <div className="settings-key-input-row"><span className="settings-slider-label">API Key</span>
         <AppInput type="password" value={apiKey} autoComplete="off" spellCheck={false} ariaLabel="API Key" disabled={busy}

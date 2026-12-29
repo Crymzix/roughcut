@@ -1186,8 +1186,8 @@ Transcription (no model, no API key) the command opens it. Cues are edited in
 `CaptionsPanel`.
 
 **Voiceover…** — Edit menu and palette only (it acts on no clip). It speaks with
-the provider selected in Settings → Voiceover (OpenAI or an ElevenLabs model;
-None until one is chosen, ADR 0184). On opening, the dialog asks that provider
+the provider selected in Settings → Voiceover (Google Gemini, Qwen-Audio,
+ElevenLabs or OpenAI; None until one is chosen, ADR 0184). On opening, the dialog asks that provider
 for its voices and limits (`list_voices`) and holds script, voice, and where it
 lands: after everything (the tool's default) or at the playhead, each shown as a
 timecode. Voices are the provider's (ElevenLabs: the account's own, shown with
@@ -1195,13 +1195,29 @@ their accent and gender); the first is the default. The script cap is the
 model's and is enforced in the field. There is no speed field: the placed clip
 is retimed like any other, pitch kept. The destination track is shown and sent
 explicitly. Generate stays off until the provider answers; with
-no provider selected the dialog shows the refusal naming Settings → Voiceover.
-A cost line sits above the button (the one per-use paid action); the
-content-addressed cache makes re-runs free. Tool refusals stay inline with the
+no provider selected the dialog shows the refusal and a *Choose a voice service*
+button; the script stays while Settings is open. A cost line sits above the
+button, with an estimate from the provider's list price; the
+content-addressed cache makes re-runs free. **Listen** speaks the start of the
+script with the selected voice before anything is placed,
+a paid request like the voiceover itself. **Delivery** is a short instruction
+such as "calm and slow", shown only for a provider that takes one (Gemini,
+Qwen-Audio). Tool refusals stay inline with the
 dialog open.
 
-Settings → Voiceover lists OpenAI, then ElevenLabs, each set up with the
-provider's API key and a short test synthesis. ElevenLabs also takes a Model:
+**Clone a voice…** — in the same dialog, with Gemini, Qwen-Audio or ElevenLabs.
+The user records with the microphone or picks a file, hears it, names the voice
+and confirms that it is their voice or that the speaker gave permission; without
+that the button stays off and main refuses. Gemini also needs the speaker to
+read its consent sentence aloud. The app cuts silence, makes a mono WAV in a
+private temporary folder, sends it to the provider and keeps no copy. The voice
+lives in the user's account there and appears first in the voice list, marked
+*My voice*; *Delete this voice* removes it there after a second click. OpenAI
+does not clone. Agents cannot clone or delete a voice.
+
+Settings → Voiceover lists Google Gemini, Qwen-Audio, ElevenLabs, then OpenAI,
+each set up with the provider's API key and a short test synthesis. Gemini uses
+the same key as the start screen. Gemini, Qwen-Audio and ElevenLabs take a Model. ElevenLabs has
 Eleven v4 (the default), Eleven Multilingual v2 or Eleven Flash v2.5. A new
 model is tested before it replaces the one in use, and the card names the
 model in use. One key per provider serves its transcription and voiceover

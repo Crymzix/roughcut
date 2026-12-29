@@ -2637,6 +2637,8 @@ export interface SynthesizeSpeechArgs {
   text: string;
   /// A voice `id` from `listVoices`, as listed.
   voice: string;
+  /// How to say it, for a provider with `max_style_chars`.
+  style?: string;
   /// The Audio track the layer lands on. Passed explicitly by the dialog even
   /// when it matches the default the hybrid would have picked, so where the
   /// audio goes is never a hidden decision.
@@ -2679,6 +2681,19 @@ export interface Voice {
   name: string;
   labels: Record<string, string>;
   preview_url: string | null;
+  /// Made from a recording on this account; only these can be deleted here.
+  cloned: boolean;
+}
+
+/// What a cloned voice needs with the selected provider.
+export interface CloneFacts {
+  min_secs: number;
+  max_secs: number;
+  /// Who receives the recording.
+  host: string;
+  languages: string[];
+  /// `[locale, sentence]`; empty when the provider asks for no consent recording.
+  consent_statements: [string, string][];
 }
 
 /// The voiceover provider selected in Settings → Voiceover and what a request
@@ -2688,13 +2703,38 @@ export interface VoiceList {
   model: string;
   max_chars: number;
   format: string;
+  max_style_chars?: number;
+  usd_per_million_chars: number;
   voices: Voice[];
+  clone?: CloneFacts;
 }
 
 /// Rejects with the provider's message, or one naming Settings → Voiceover
 /// when none is selected.
 export async function listVoices(): Promise<VoiceList> {
   return invoke<VoiceList>("list_voices", {});
+}
+
+/// Speak a text without a change to the project. The same text, voice and
+/// style placed later is not paid again.
+export async function previewVoice(args: { text: string; voice: string; style?: string }): Promise<{ audio: Uint8Array<ArrayBuffer>; cached: boolean }> {
+  return invoke("preview_voice", args);
+}
+
+export interface CloneVoiceArgs {
+  name: string;
+  language?: string;
+  sample: Uint8Array;
+  consent?: Uint8Array;
+}
+
+/// Call only after the user confirmed the permission of the speaker.
+export async function cloneVoice(args: CloneVoiceArgs): Promise<Voice> {
+  return invoke<Voice>("clone_voice", { ...args, allowed: true });
+}
+
+export async function deleteVoice(voice: string): Promise<void> {
+  await invoke("delete_voice", { voice });
 }
 
 // ============================================================

@@ -165,7 +165,8 @@ export type RecordingFinishReply =
   | { kind: 'error'; reason: RecordingError; detail: string; kept: string | null };
 
 export interface RecordingApi {
-  permissions(): Promise<{ microphone: boolean; camera: boolean }>;
+  /** `only` leaves the camera unasked and answers false for it. */
+  permissions(only?: 'microphone'): Promise<{ microphone: boolean; camera: boolean }>;
   /** Names only; the prompt previews the picked source through `preview`. */
   sources(): Promise<RecordingSourcesReply>;
   /** Allows this window's next display capture request, for `sourceId` of the last list only: the prompt's preview. False when refused. */

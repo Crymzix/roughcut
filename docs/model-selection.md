@@ -15,6 +15,8 @@ The list of models is `apps/desktop/src/shared/content-catalog.ts` (files) and `
 | Used for | Find a shot by its meaning, in many languages | Text and language of speech, for search and plans | What a shot shows, its shot size, and its value as a first or last shot |
 | Main limit | It cannot count or read. A subject that is not there can still get a weak match | The time of single words is not reliable, so the app stores phrases | It guesses names of places. The app tells it not to give them |
 
+The voiceover voices are online only. [frontier-models.md](frontier-models.md#voices-for-voiceover) has the comparison.
+
 Speaker labels, object detection and a separate taste model are not in the app.
 
 ## Why these
@@ -31,6 +33,7 @@ Speaker labels, object detection and a separate taste model are not in the app.
 | Qwen3-VL 8B or 30B | Not measured. The 30B size does not fit in 16 GB |
 | Speaker diarization | Not necessary for travel search. Later |
 | A vector database | The search reads all vectors in memory in less than 0.1 seconds for this library. A database is necessary only for much larger libraries |
+| A local voice model, such as Chatterbox | Its cloned voices have the lowest score in the comparison (934 against 1221), and no engine without Python is verified |
 | A picture-taste model | Apple Vision gives a picture score, and the description gives a value for a first shot |
 
 ## Change a model

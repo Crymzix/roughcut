@@ -7,6 +7,9 @@ import "../i18n";
 const mocks = vi.hoisted(() => ({
   synthesizeSpeech: vi.fn(),
   listVoices: vi.fn(),
+  previewVoice: vi.fn(),
+  cloneVoice: vi.fn(),
+  deleteVoice: vi.fn(),
   logEmit: vi.fn(),
 }));
 
@@ -16,11 +19,15 @@ vi.mock("../ipc", async (importActual) => {
     ...actual,
     synthesizeSpeech: mocks.synthesizeSpeech,
     listVoices: mocks.listVoices,
+    previewVoice: mocks.previewVoice,
+    cloneVoice: mocks.cloneVoice,
+    deleteVoice: mocks.deleteVoice,
     logEmit: mocks.logEmit,
   };
 });
 
-import type { TrackSummary, VoiceList } from "../ipc";
+import type { CloneFacts, TrackSummary, VoiceList } from "../ipc";
+import { useSettingsRequest } from "../settings/settingsRequest";
 import { setPlayheadTimeUs } from "../state/playheadStore";
 import { useProjectStore } from "../state/projectStore";
 import { summaryFixture } from "../testing/summaryFixture";
@@ -41,9 +48,10 @@ function voiceList(over: Partial<VoiceList> = {}): VoiceList {
     model: "model-a",
     max_chars: 64,
     format: "mp3",
+    usd_per_million_chars: 30,
     voices: [
-      { id: "voice-a1", name: "Narrator A", labels: {}, preview_url: null },
-      { id: "voice-b2", name: "Narrator B", labels: { accent: "accent-x", gender: "gender-y" }, preview_url: null },
+      { id: "voice-a1", name: "Narrator A", labels: {}, preview_url: null, cloned: false },
+      { id: "voice-b2", name: "Narrator B", labels: { accent: "accent-x", gender: "gender-y" }, preview_url: null, cloned: false },
     ],
     ...over,
   };
@@ -371,5 +379,110 @@ describe("VoiceoverDialog", () => {
     fireEvent.change(script(), { target: { value: SCRIPT } });
     await user.click(document.querySelector('[data-slot="dialog-overlay"]')!);
     expect(script().value).toBe(SCRIPT);
+  });
+
+  // The dialog that asks for a service leads to it, and the script waits.
+  it("leads to the voice service in Settings and keeps the script for the return", async () => {
+    mocks.listVoices.mockRejectedValue(ipcError("No voiceover provider is selected."));
+    openVoiceoverPrompt();
+    const view = render(<VoiceoverDialog />);
+    fireEvent.change(script(), { target: { value: SCRIPT } });
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a voice service" }));
+    expect(useSettingsRequest.getState().request?.category).toBe("voiceover");
+    expect(useVoiceoverPromptStore.getState().open).toBe(false);
+    openVoiceoverPrompt();
+    view.rerender(<VoiceoverDialog />);
+    expect(script().value).toBe(SCRIPT);
+  });
+
+  it("sends a style only for a provider that takes one", async () => {
+    let view = await opened();
+    expect(screen.queryByLabelText("Delivery (optional)")).toBeNull();
+    view.unmount();
+    mocks.listVoices.mockResolvedValue(voiceList({ max_style_chars: 20 }));
+    view = await opened();
+    fireEvent.change(script(), { target: { value: SCRIPT } });
+    fireEvent.change(screen.getByLabelText("Delivery (optional)"), { target: { value: " calm " } });
+    fireEvent.click(generate());
+    await waitFor(() => expect(mocks.synthesizeSpeech).toHaveBeenCalled());
+    expect(mocks.synthesizeSpeech.mock.calls[0]![0]).toMatchObject({ style: "calm" });
+  });
+
+  it("speaks the script without a change to the project", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }));
+    mocks.previewVoice.mockResolvedValue({ audio: new Uint8Array(4), cached: false });
+    await opened();
+    fireEvent.change(script(), { target: { value: SCRIPT } });
+    fireEvent.click(screen.getByRole("button", { name: "Listen" }));
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    expect(mocks.previewVoice).toHaveBeenCalledWith({ text: SCRIPT, voice: "voice-a1" });
+    expect(play).toHaveBeenCalled();
+    expect(mocks.synthesizeSpeech).not.toHaveBeenCalled();
+    fireEvent.click(stop);
+    expect(pause).toHaveBeenCalled();
+    await screen.findByRole("button", { name: "Listen" });
+  });
+
+  describe("cloned voices", () => {
+    const facts: CloneFacts = {
+      min_secs: 10, max_secs: 30, host: "Host A", languages: [],
+      consent_statements: [["en-US", "I agree."], ["zh-CN", "我同意。"]],
+    };
+    const mine = { id: "voice-mine", name: "Mine", labels: {}, preview_url: null, cloned: true };
+    const cloneButton = () => screen.queryByRole("button", { name: "Clone a voice…" });
+    const make = () => screen.getByRole("button", { name: "Make the voice" }) as HTMLButtonElement;
+    const sampleFile = () => {
+      vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }));
+      fireEvent.change(document.querySelector('input[type="file"]')!, {
+        target: { files: [new File([new Uint8Array([1, 2])], "me.wav", { type: "audio/wav" })] },
+      });
+    };
+
+    it("offers no clone when the provider makes none", async () => {
+      await opened();
+      expect(cloneButton()).toBeNull();
+    });
+
+    it("makes a voice only after the permission, then selects it", async () => {
+      mocks.listVoices.mockResolvedValue(voiceList({ clone: { ...facts, consent_statements: [] } }));
+      mocks.cloneVoice.mockResolvedValue(mine);
+      await opened();
+      fireEvent.click(cloneButton()!);
+      fireEvent.change(screen.getByLabelText("Name of the voice"), { target: { value: "Mine" } });
+      sampleFile();
+      expect(screen.getByText(/The recording goes to Host A/)).toBeTruthy();
+      expect(make().disabled).toBe(true);
+      fireEvent.click(screen.getByRole("checkbox"));
+      expect(make().disabled).toBe(false);
+      fireEvent.click(make());
+      await waitFor(() => expect(mocks.cloneVoice).toHaveBeenCalled());
+      expect(mocks.cloneVoice.mock.calls[0]![0]).toEqual({ name: "Mine", sample: new Uint8Array([1, 2]) });
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Voice" }).textContent).toContain("Mine · My voice"));
+    });
+
+    it("shows the consent sentence and waits for its recording", async () => {
+      mocks.listVoices.mockResolvedValue(voiceList({ clone: facts }));
+      await opened();
+      fireEvent.click(cloneButton()!);
+      expect(screen.getByText("I agree.")).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Name of the voice"), { target: { value: "Mine" } });
+      sampleFile();
+      fireEvent.click(screen.getByRole("checkbox"));
+      expect(make().disabled).toBe(true);
+    });
+
+    it("deletes a clone only after a second click, and offers no other voice for it", async () => {
+      mocks.deleteVoice.mockResolvedValue(undefined);
+      mocks.listVoices.mockResolvedValue(voiceList({ clone: facts, voices: [mine, ...voiceList().voices] }));
+      await opened();
+      fireEvent.click(screen.getByRole("button", { name: "Delete this voice" }));
+      expect(mocks.deleteVoice).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(mocks.deleteVoice).toHaveBeenCalledWith("voice-mine"));
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Voice" }).textContent).toContain("Narrator A"));
+      expect(screen.queryByRole("button", { name: "Delete this voice" })).toBeNull();
+    });
   });
 });

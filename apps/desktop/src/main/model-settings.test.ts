@@ -142,6 +142,8 @@ describe("model settings migration", () => {
     expect(tagOf("openai-tts")).toBe(tagOf("openai-whisper"));
     expect(tagOf("elevenlabs-tts")).toBe(tagOf("elevenlabs-scribe"));
     expect(tagOf("elevenlabs-tts")).not.toBe(tagOf("openai-tts"));
+    // The key that the start screen stores already.
+    expect(tagOf("gemini-tts")).toBe("assistant:gemini");
   });
   // Fingerprints stored for profiles without a model keep matching; the model
   // is vouched for where a profile has one.

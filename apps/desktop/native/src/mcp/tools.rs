@@ -1969,6 +1969,9 @@ pub(crate) struct SynthesizeSpeechArgs {
     /// A voice `id` from `list_voices`, exactly as listed (ids are
     /// case-sensitive). With OpenAI: alloy, echo, fable, onyx, nova or shimmer.
     pub voice: String,
+    /// How to say it, if the provider has `max_style_chars`.
+    #[serde(default)]
+    pub style: Option<String>,
     /// A Group's composition to place in; omit for the root.
     #[cfg_attr(
         not(feature = "test-noop"),
@@ -2071,18 +2074,20 @@ pub(crate) struct VoiceList {
     model: &'static str,
     max_chars: usize,
     format: speech::synthesizer::AudioFormat,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_style_chars: Option<usize>,
+    usd_per_million_chars: f64,
     voices: Vec<speech::synthesizer::Voice>,
+    /// The dialog's only: an agent makes no voices (ADR 0184).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clone: Option<speech::synthesizer::CloneFacts>,
 }
 
 /// Compute half of `list_voices`, shared with the host's Voiceover dialog
 /// (`list_voices_compute`).
 #[cfg(feature = "speech")]
 pub(crate) async fn list_voices_of(args: &ListVoicesArgs) -> Result<VoiceList, McpToolError> {
-    let synthesizer = voiceover_synthesizer(
-        args.voiceover_backend.as_deref(),
-        args.voiceover_model.as_deref(),
-        &args.speech_config,
-    )?;
+    let synthesizer = args.synthesizer()?;
     let facts = synthesizer.facts();
     let voices = synthesizer.voices().await.map_err(map_speech_error)?;
     Ok(VoiceList {
@@ -2090,8 +2095,106 @@ pub(crate) async fn list_voices_of(args: &ListVoicesArgs) -> Result<VoiceList, M
         model: facts.model,
         max_chars: facts.max_chars,
         format: facts.format,
+        max_style_chars: facts.max_style_chars,
+        usd_per_million_chars: facts.usd_per_million_chars,
         voices,
+        clone: facts.clone,
     })
+}
+
+/// The host's own actions on the voices of the selected provider. No tool
+/// reaches these: a voice belongs to a person, and only the user can say that
+/// the person agreed (ADR 0184).
+#[cfg(feature = "speech")]
+#[derive(Debug, Deserialize)]
+pub(crate) struct CloneVoiceArgs {
+    pub name: String,
+    #[serde(default)]
+    pub language: Option<String>,
+    #[serde(flatten)]
+    pub provider: ListVoicesArgs,
+}
+
+#[cfg(feature = "speech")]
+#[derive(Debug, Deserialize)]
+pub(crate) struct DeleteVoiceArgs {
+    pub voice: String,
+    #[serde(flatten)]
+    pub provider: ListVoicesArgs,
+}
+
+#[cfg(feature = "speech")]
+impl ListVoicesArgs {
+    fn synthesizer(&self) -> Result<Box<dyn speech::Synthesizer>, McpToolError> {
+        voiceover_synthesizer(
+            self.voiceover_backend.as_deref(),
+            self.voiceover_model.as_deref(),
+            &self.speech_config,
+        )
+    }
+}
+
+#[cfg(feature = "speech")]
+pub(crate) async fn clone_voice_of(
+    args: CloneVoiceArgs,
+    sample: &[u8],
+    consent: Option<&[u8]>,
+) -> Result<speech::synthesizer::Voice, McpToolError> {
+    const MAX_NAME_CHARS: usize = 60;
+    let refuse = |m: String| McpToolError::invalid_params(m, None);
+    let synthesizer = args.provider.synthesizer()?;
+    let facts = synthesizer.facts();
+    let clone = facts
+        .clone
+        .ok_or_else(|| refuse(format!("{} does not clone voices here", facts.provider)))?;
+    let name = args.name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+        return Err(refuse("Give the voice a short name.".into()));
+    }
+    if !clone.consent_statements.is_empty() && consent.is_none() {
+        return Err(refuse(format!(
+            "{} needs a recording of the consent sentence.",
+            clone.host
+        )));
+    }
+    let prepare = |bytes, min, max| speech::voice_sample::prepare(bytes, min, max);
+    let sample_wav = prepare(sample, clone.min_secs, clone.max_secs)
+        .await
+        .map_err(|e| refuse(format!("{e}")))?;
+    let consent_wav = match consent {
+        Some(bytes) if !clone.consent_statements.is_empty() => Some(
+            prepare(bytes, 2, 30)
+                .await
+                .map_err(|e| refuse(format!("The consent sentence: {e}")))?,
+        ),
+        _ => None,
+    };
+    synthesizer
+        .clone_voice(speech::synthesizer::CloneVoiceRequest {
+            name: name.to_string(),
+            sample_wav,
+            consent_wav,
+            language: args.language,
+        })
+        .await
+        .map_err(map_speech_error)
+}
+
+/// Deletes only a voice that the account's own list marks as a clone.
+#[cfg(feature = "speech")]
+pub(crate) async fn delete_voice_of(args: &DeleteVoiceArgs) -> Result<(), McpToolError> {
+    let synthesizer = args.provider.synthesizer()?;
+    let voices = synthesizer.voices().await.map_err(map_speech_error)?;
+    if !voices.iter().any(|v| v.cloned && v.id == args.voice) {
+        return Err(McpToolError::invalid_params(
+            "This voice is not a cloned voice of your account.".to_string(),
+            None,
+        ));
+    }
+    synthesizer
+        .delete_voice(&args.voice)
+        .await
+        .map_err(map_speech_error)
 }
 
 #[cfg(feature = "speech")]
@@ -2099,7 +2202,10 @@ pub(super) async fn list_voices(
     _b: &Backend,
     args: ListVoicesArgs,
 ) -> Result<ToolResult, McpToolError> {
-    ToolResult::json(&list_voices_of(&args).await?)
+    ToolResult::json(&VoiceList {
+        clone: None,
+        ..list_voices_of(&args).await?
+    })
 }
 
 /// Shared source-audio coordinates for transcription and model-free extraction.
@@ -2914,29 +3020,16 @@ async fn describe_clip_job(
     })
 }
 
-/// TTS compute half of the `synthesize_speech` hybrid. Does NOT write to the
-/// project actor — that is the TS host's job. Returns `(MediaItem, cached)`:
-/// the item is the voiceover's copy in the project's `Media/Voiceover/`
-/// (`place_voiceover`); `cached` says the request cache answered.
+/// The request's audio in the voiceover cache: `(file, extension, cached)`.
+/// `cached` says the file was there already, so nothing was paid.
 #[cfg(feature = "speech")]
-pub(crate) async fn synthesize_speech_audio(
+pub(crate) async fn voiceover_in_cache(
     b: &Backend,
     args: &SynthesizeSpeechArgs,
-) -> Result<(crate::state::MediaItem, bool), McpToolError> {
-    use crate::cache::cached_ok;
-    use crate::io::probe;
-    use crate::state::{new_id, DecodeRoute, MediaItem, MediaKind};
-
+) -> Result<(std::path::PathBuf, &'static str, bool), McpToolError> {
     if args.text.trim().is_empty() {
         return Err(McpToolError::invalid_params("text is empty", None));
     }
-    let workspace = b.workspace.current().ok_or_else(|| {
-        McpToolError::invalid_request(
-            "no project is open: the voiceover is saved in the project's Media/Voiceover folder",
-            None,
-        )
-    })?;
-
     let synthesizer = voiceover_synthesizer(
         args.voiceover_backend.as_deref(),
         args.voiceover_model.as_deref(),
@@ -2946,6 +3039,12 @@ pub(crate) async fn synthesize_speech_audio(
     let request = speech::SynthesizeRequest {
         text: args.text.clone(),
         voice: args.voice.clone(),
+        style: args
+            .style
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
     };
     // The path is chosen before the audio exists, so its extension is the
     // format the provider declares; an answer in another one is refused rather
@@ -2954,7 +3053,7 @@ pub(crate) async fn synthesize_speech_audio(
     let dest = b
         .cache
         .voiceover(&speech::synthesizer::cache_key(&facts, &request), ext);
-    let cached = cached_ok(&dest);
+    let cached = crate::cache::cached_ok(&dest);
     if !cached {
         let resp = synthesizer
             .synthesize(request)
@@ -2974,6 +3073,32 @@ pub(crate) async fn synthesize_speech_audio(
             .await
             .map_err(|e| McpToolError::internal_error(format!("write voiceover: {e:#}"), None))?;
     }
+    Ok((dest, ext, cached))
+}
+
+/// TTS compute half of the `synthesize_speech` hybrid. Does NOT write to the
+/// project actor — that is the TS host's job. Returns `(MediaItem, cached)`:
+/// the item is the voiceover's copy in the project's `Media/Voiceover/`
+/// (`place_voiceover`); `cached` says the request cache answered.
+#[cfg(feature = "speech")]
+pub(crate) async fn synthesize_speech_audio(
+    b: &Backend,
+    args: &SynthesizeSpeechArgs,
+) -> Result<(crate::state::MediaItem, bool), McpToolError> {
+    use crate::io::probe;
+    use crate::state::{new_id, DecodeRoute, MediaItem, MediaKind};
+
+    if args.text.trim().is_empty() {
+        return Err(McpToolError::invalid_params("text is empty", None));
+    }
+    let workspace = b.workspace.current().ok_or_else(|| {
+        McpToolError::invalid_request(
+            "no project is open: the voiceover is saved in the project's Media/Voiceover folder",
+            None,
+        )
+    })?;
+
+    let (dest, ext, cached) = voiceover_in_cache(b, args).await?;
 
     // Place the copy and probe it on a blocking thread. ffprobe is required
     // here — without duration we can't size the Audio layer correctly.
@@ -3756,11 +3881,62 @@ mod voiceover_placement_tests {
             .map(String::as_str)
             .collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["format", "max_chars", "model", "provider", "voices"]);
+        assert_eq!(
+            keys,
+            [
+                "format",
+                "max_chars",
+                "model",
+                "provider",
+                "usd_per_million_chars",
+                "voices"
+            ]
+        );
         assert_eq!(body["voices"][0]["id"], "alloy");
         assert_eq!(body["voices"][0]["name"], "Alloy");
         assert_eq!(body["voices"].as_array().map(Vec::len), Some(6));
         assert!(!text.contains("sk-x"), "the key never comes back");
+    }
+
+    fn voice_args(backend: &str, model: &str, extra: serde_json::Value) -> serde_json::Value {
+        let mut args = serde_json::json!({
+            "speech_config": { backend: { "kind": "api_key", "key": "k" } },
+            "voiceover_backend": backend, "voiceover_model": model,
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            args[k] = v.clone();
+        }
+        args
+    }
+
+    /// Each refusal comes before any request.
+    #[tokio::test]
+    async fn a_clone_needs_a_name_a_provider_that_clones_and_its_consent_sentence() {
+        let model = speech::backends::gemini::TTS_MODELS[0].id;
+        for (backend, model, name, says) in [
+            ("openai", "", "Mine", "does not clone"),
+            ("gemini", model, "  ", "name"),
+            ("gemini", model, "Mine", "consent sentence"),
+        ] {
+            let args = voice_args(backend, model, serde_json::json!({ "name": name }));
+            let err = clone_voice_of(serde_json::from_value(args).unwrap(), b"x", None)
+                .await
+                .expect_err("refused");
+            assert!(err.message.contains(says), "{}", err.message);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_voice_that_is_no_clone_is_not_deleted() {
+        let args = voice_args("openai", "", serde_json::json!({ "voice": "alloy" }));
+        let err = delete_voice_of(&serde_json::from_value(args).unwrap())
+            .await
+            .unwrap_err();
+        assert!(
+            err.message.contains("not a cloned voice"),
+            "{}",
+            err.message
+        );
     }
 
     #[tokio::test]

@@ -102,6 +102,11 @@ export const DIRECT_NAPI_READS: ReadonlySet<string> = new Set([
   'get_media_description', 'list_voices',
 ])
 
+/** The Voiceover dialog's actions on the selected provider's account and on the
+ *  request cache: listen, make a voice, delete a voice. `index.ts` serves each
+ *  from its own intercept. No actor write, and no MCP tool (ADR 0184). */
+export const VOICE_CHANNELS: ReadonlySet<string> = new Set(['preview_voice', 'clone_voice', 'delete_voice'])
+
 /** Native clip read/compute channels: no actor write, but the stateless Rust
  *  handler needs the layer + its MediaItem injected, which only the actor can
  *  resolve. Served in index.ts by `callClipComputeTool` — the SAME function the
@@ -251,7 +256,7 @@ export function routeChannel(channel: string): Route {
     case 'recents_most_recent':
     case 'recents_last_new_project_parent': return { kind: 'recents' }
   }
-  if (PURE_NATIVE.has(channel) || PERSISTENCE.has(channel) || SLICE_INJECTED_READS.has(channel) || DIRECT_NAPI_READS.has(channel))
+  if (PURE_NATIVE.has(channel) || PERSISTENCE.has(channel) || SLICE_INJECTED_READS.has(channel) || DIRECT_NAPI_READS.has(channel) || VOICE_CHANNELS.has(channel))
     return { kind: 'rust' }
   return { kind: 'reject', reason: 'unclassified channel — classify in router.ts' }
 }

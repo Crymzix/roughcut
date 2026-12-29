@@ -30,6 +30,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | Second look with local models, with an edit of the user during the work | `roughcut-enhancement.spec.ts`, on request |
 | Blind comparison of versions, with proof of the parts that ran and a check of the full export | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. No person has rated yet. See [creative-evaluation.md](creative-evaluation.md) |
 | Loudness at -14 LUFS with a true peak of -1.5 dBTP at most | Rust tests of the export, and two full exports of real clips |
+| Voiceover: choose a service from the dialog, listen first, and clone a voice from the microphone with a confirmation | `roughcut-voice.spec.ts`, with a stand-in service, and Rust tests of each request. No real voice request has run |
 | Similar shots | `roughcut-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
 
@@ -37,7 +38,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,097 pass, 10 skip, 0 fail |
+| Unit | 15,111 pass, 10 skip, 0 fail |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -46,8 +47,9 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | End to end, after the second look and the finish | Not a full run. 14 tests pass: the automatic video, recovery, linked files, reference style, crop, second look, the assistant, the library, the screens, Gemini and the foundation |
 | End to end, after Gemini as the director | Not a full run. 10 tests pass: Gemini as the director, the automatic video, recovery, the second look with real local models, the assistant, the library, the screens and Gemini |
 | End to end, after the key on the start screen | Not a full run. 5 tests pass: Gemini as the director, the automatic video, recovery, the screens and Gemini |
+| End to end, after the new voices | Not a full run. 10 tests pass: the voices, the model settings, the assistant, Gemini as the director, the foundation and the screens |
 | Go command | Pass |
-| Rust, main library | 913 pass, 9 ignored, 0 fail |
+| Rust, main library | 931 pass, 9 ignored, 0 fail |
 | Scripts | 417 pass, 1 skip, 0 fail |
 
 **Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known.
@@ -59,6 +61,9 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 ## Known limits
 
 - **The app package has no real signature.** `electron-builder --mac dir` makes `Roughcut.app`, and it opens on this Mac with macOS 14 as the minimum. The seal is local only, so another Mac can refuse the app.
+- **No real request has tested the new voices or the cloned voices.** The requests follow the documents of Google, Alibaba and ElevenLabs. The address of Qwen-Audio is the most uncertain part. See [frontier-models.md](frontier-models.md#voices-for-voiceover).
+- **The cost of a voiceover is not in the month limit** of the assistant. The dialog shows an estimate.
+- **The automatic video does not speak.** The user adds a voiceover in the editor.
 - **The assistant on this computer is experimental.** It makes plans, and it replaces one named shot through the creation engine.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.
 - **Gemini directed four real videos from licensed clips.** They cost $0.47 to $0.71 each and took 6 to 11 minutes. No person has rated them, so the quality is not known. See [creative-evaluation.md](creative-evaluation.md).

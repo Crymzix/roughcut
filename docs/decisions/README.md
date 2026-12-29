@@ -75,3 +75,8 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Recommend a second version only with a clear reason | A score that differs by 2 points says nothing. An equal result says that both are good, and the first video stays. |
 | Correct the camera shake with normal keyframes, measured in the app | The user can change them, the preview and the export agree, and no new library comes in. |
 | Let a comparison run use a paid service only with a file that the owner approved | A saved key is not a permission to spend. The file names the footage, the models, the budget and an end date. |
+| Add Gemini and Qwen-Audio as voice services, and put OpenAI last | The old voice sounded poor. Gemini uses the key that is already there, and Qwen-Audio has the best cloned voices for its price. [frontier-models.md](../frontier-models.md#voices-for-voiceover) has the comparison. |
+| Clone voices with an online service, not on the computer | The local model has the lowest score, and no engine without Python is verified. |
+| Clone only after a confirmation, and never from an agent | A voice belongs to a person. The app and its main process both refuse without the confirmation, and no agent tool can clone or delete a voice. |
+| Keep no copy of a voice recording | The voice is in the account of the user at the service, so a copy here adds only risk. |
+| Send the style only when the user writes one | The key of the voice cache then stays the same for old voiceovers, and nobody pays for them again. |

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
@@ -8,10 +8,15 @@ import { AppDialog } from "../components/AppDialog";
 import { AppSelect } from "../components/AppSelect";
 import { logMutationFailure, refusalText } from "../errors/tryMutate";
 import { formatTimecode } from "../frames";
-import { listVoices, logEmit, synthesizeSpeech, type Voice, type VoiceList } from "../ipc";
+import { AppInput } from "../components/AppInput";
+import { deleteVoice, listVoices, logEmit, previewVoice, synthesizeSpeech, type Voice, type VoiceList } from "../ipc";
 import { trackDisplayName } from "../lib/trackName";
 import { usePlayheadTimeUs } from "../state/playheadStore";
 import { useProjectSummary } from "../state/projectStore";
+import { requestSettings } from "../settings/settingsRequest";
+import { MODEL_DEFINITIONS, voiceoverModels } from "../../shared/inference-models";
+import { CloneVoiceDialog } from "./CloneVoiceDialog";
+import { formatCost, previewText, speechCostUsd } from "./voicePreview";
 import {
   defaultVoiceoverTrackId,
   rootOrNull,
@@ -19,14 +24,21 @@ import {
   voiceoverTrackOptions,
   type VoiceoverPlacement,
 } from "./voiceoverPlacement";
-import { closeVoiceoverPrompt, useVoiceoverPromptStore } from "./voiceoverPrompt";
+import { closeVoiceoverPrompt, leaveVoiceoverPrompt, useVoiceoverPromptStore } from "./voiceoverPrompt";
+
+/// The service and model as Settings names them.
+function serviceNames(list: VoiceList): { provider: string; model: string } {
+  const definition = MODEL_DEFINITIONS.find((d) => d.family === "voiceover" && d.backend === list.provider);
+  const model = definition && voiceoverModels(definition).find((m) => m.id === list.model);
+  return { provider: definition?.name ?? list.provider, model: model?.label ?? list.model };
+}
 
 const PLACEMENTS: readonly VoiceoverPlacement[] = ["append", "playhead"];
 
-/// A voice's name, with the accent and gender the provider labels it with when
-/// it does (ElevenLabs), so voices with similar names can be told apart.
-function voiceLabel(voice: Voice): string {
-  const traits = [voice.labels.accent, voice.labels.gender].filter(Boolean);
+/// A voice's name, with the traits the provider labels it with when it does, so
+/// voices with similar names can be told apart. `own` marks the user's clones.
+function voiceLabel(voice: Voice, own: string): string {
+  const traits = [voice.cloned ? own : "", voice.labels.character, voice.labels.accent, voice.labels.gender].filter(Boolean);
   return traits.length > 0 ? `${voice.name} · ${traits.join(", ")}` : voice.name;
 }
 
@@ -79,7 +91,13 @@ function VoiceoverDialogInner() {
   // gate above), so playback pays for it only when the placement preview needs
   // it.
   const playheadUs = usePlayheadTimeUs();
-  const [script, setScript] = useState("");
+  const [script, setScript] = useState(() => useVoiceoverPromptStore.getState().kept);
+  const [style, setStyle] = useState("");
+  const [listening, setListening] = useState<"making" | "playing" | null>(null);
+  const [cloning, setCloning] = useState(false);
+  const [deleting, setDeleting] = useState<"ask" | "running" | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const mounted = useRef(true);
   const [list, setList] = useState<VoiceList | null>(null);
   const [loadError, setLoadError] = useState("");
   const [voice, setVoice] = useState("");
@@ -126,6 +144,23 @@ function VoiceoverDialogInner() {
     };
   }, []);
 
+  const stopListening = () => {
+    if (player.current) {
+      player.current.pause();
+      URL.revokeObjectURL(player.current.src);
+      player.current = null;
+    }
+    if (mounted.current) setListening(null);
+  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stopListening();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const trackOptions = useMemo(
     () =>
       tracks.map((track) => ({
@@ -147,7 +182,49 @@ function VoiceoverDialogInner() {
         ? t("voiceover.script_too_long", { over: overBy, max: maxChars })
         : null;
   const noVoices = list !== null && list.voices.length === 0;
-  const canConfirm = list !== null && voice !== "" && refusal === null && !generating;
+  const busy = generating || listening === "making" || deleting === "running";
+  const canConfirm = list !== null && voice !== "" && refusal === null && !busy;
+  const maxStyle = list?.max_style_chars ?? 0;
+  const styleArg = maxStyle > 0 && style.trim() !== "" ? { style: style.trim() } : {};
+  const chosen = list?.voices.find((v) => v.id === voice);
+  const names = list && serviceNames(list);
+
+  const toSettings = () => {
+    leaveVoiceoverPrompt(script);
+    requestSettings("voiceover");
+  };
+
+  const listen = async () => {
+    if (!canConfirm) return;
+    setError("");
+    setListening("making");
+    try {
+      const { audio } = await previewVoice({ text: previewText(script), voice, ...styleArg });
+      if (!mounted.current) return;
+      const next = new Audio(URL.createObjectURL(new Blob([audio])));
+      player.current = next;
+      next.onended = stopListening;
+      setListening("playing");
+      await next.play();
+    } catch (err) {
+      stopListening();
+      if (mounted.current) setError(refusalText(err));
+    }
+  };
+
+  const removeVoice = async () => {
+    setError("");
+    setDeleting("running");
+    try {
+      await deleteVoice(voice);
+      const left = list!.voices.filter((v) => v.id !== voice);
+      setList({ ...list!, voices: left });
+      setVoice(left[0]?.id ?? "");
+    } catch (err) {
+      setError(refusalText(err));
+    }
+    setDeleting(null);
+  };
 
   const startUs = voiceoverStartUs(placement, root, playheadUs);
   const timeAt = (p: VoiceoverPlacement): string =>
@@ -159,6 +236,7 @@ function VoiceoverDialogInner() {
 
   const submit = async () => {
     if (!canConfirm) return;
+    stopListening();
     setError("");
     setGenerating(true);
     const opId = crypto.randomUUID();
@@ -179,6 +257,7 @@ function VoiceoverDialogInner() {
       const result = await synthesizeSpeech({
         text: script,
         voice,
+        ...styleArg,
         // Explicit even when it equals the arm's own default — see the note on
         // stating the destination above. Omitted only when the project has no
         // track at all, which is the one case the arm has to answer itself.
@@ -213,7 +292,7 @@ function VoiceoverDialogInner() {
   return (
     <AppDialog
       title={t("voiceover.title")}
-      onClose={generating ? undefined : closeVoiceoverPrompt}
+      onClose={busy ? undefined : closeVoiceoverPrompt}
       dismissOnPointerOutside={false}
       panelClassName="new-project-panel"
     >
@@ -243,18 +322,66 @@ function VoiceoverDialogInner() {
           </span>
         )}
       </label>
+      {names && (
+        <div className="voice-service">
+          <span>{t("voiceover.service", names)}</span>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={toSettings}>{t("voiceover.change_service")}</Button>
+        </div>
+      )}
       <label className="new-project-row">
         <span>{t("voiceover.voice")}</span>
         <AppSelect
           value={voice}
-          onValueChange={setVoice}
-          disabled={generating || list === null || noVoices}
+          onValueChange={(next) => {
+            stopListening();
+            setDeleting(null);
+            setVoice(next);
+          }}
+          disabled={busy || list === null || noVoices}
           ariaLabel={t("voiceover.voice")}
           className="voice-select"
           popupClassName="voice-select-popup"
-          options={(list?.voices ?? []).map((v) => ({ value: v.id, label: voiceLabel(v) }))}
+          options={(list?.voices ?? []).map((v) => ({ value: v.id, label: voiceLabel(v, t("voiceover.my_voice")) }))}
         />
       </label>
+      <div className="voice-sample-row">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={listening !== "playing" && !canConfirm}
+          onClick={() => (listening === "playing" ? stopListening() : void listen())}
+        >
+          {t(listening === "playing" ? "voiceover.stop" : listening === "making" ? "voiceover.listening" : "voiceover.listen")}
+        </Button>
+        {list?.clone && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setCloning(true)}>{t("voiceover.clone")}</Button>
+        )}
+        {chosen?.cloned && deleting === null && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDeleting("ask")}>{t("voiceover.delete")}</Button>
+        )}
+      </div>
+      {chosen?.cloned && deleting !== null && (
+        <div role="alertdialog" aria-label={t("voiceover.delete")}>
+          <p className="settings-toggle-hint">{t("voiceover.delete_ask", { name: chosen.name })}</p>
+          <div className="voice-sample-row">
+            <Button size="sm" variant="destructive" disabled={deleting === "running"} onClick={() => void removeVoice()}>{t("voiceover.delete_yes")}</Button>
+            <Button size="sm" variant="outline" disabled={deleting === "running"} onClick={() => setDeleting(null)}>{t("voiceover.delete_no")}</Button>
+          </div>
+        </div>
+      )}
+      {maxStyle > 0 && (
+        <label className="new-project-row">
+          <span>{t("voiceover.style")}</span>
+          <AppInput
+            value={style}
+            maxLength={maxStyle}
+            placeholder={t("voiceover.style_placeholder")}
+            ariaLabel={t("voiceover.style")}
+            disabled={busy}
+            onValueChange={setStyle}
+          />
+        </label>
+      )}
       {trackOptions.length > 0 && (
         <label className="new-project-row">
           <span>{t("voiceover.track")}</span>
@@ -297,13 +424,29 @@ function VoiceoverDialogInner() {
           ))}
         </RadioGroup>
       </div>
-      <p className="settings-toggle-hint">{t("voiceover.cost")}</p>
+      <p className="settings-toggle-hint">{list && names && refusal === null ? `${t("voiceover.estimate", { cost: formatCost(speechCostUsd(chars, list.usd_per_million_chars)), provider: names.provider })} ` : ""}{t("voiceover.cost")}</p>
       {noVoices && <p className="new-project-error">{t("voiceover.no_voices")}</p>}
       {(error || loadError) !== "" && (
         <p className="new-project-error">{error || loadError}</p>
       )}
+      {loadError !== "" && (
+        <div className="voice-sample-row">
+          <Button size="sm" variant="outline" onClick={toSettings}>{t("voiceover.choose_service")}</Button>
+        </div>
+      )}
+      {cloning && list?.clone && (
+        <CloneVoiceDialog
+          facts={list.clone}
+          onClose={() => setCloning(false)}
+          onCloned={(made) => {
+            setList({ ...list, voices: [made, ...list.voices.filter((v) => v.id !== made.id)] });
+            setVoice(made.id);
+            setCloning(false);
+          }}
+        />
+      )}
       <footer className="new-project-actions">
-        <Button size="lg" disabled={generating} onClick={closeVoiceoverPrompt}>
+        <Button size="lg" disabled={busy} onClick={closeVoiceoverPrompt}>
           {t("voiceover.cancel")}
         </Button>
         <Button

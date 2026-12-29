@@ -125,7 +125,7 @@ const api: WeftcutApi = {
     },
   },
   recording: {
-    permissions: () => ipcRenderer.invoke('recording:permissions'),
+    permissions: only => ipcRenderer.invoke('recording:permissions', only),
     sources: () => ipcRenderer.invoke('recording:sources'),
     preview: sourceId => ipcRenderer.invoke('recording:preview', sourceId),
     begin: request => ipcRenderer.invoke('recording:begin', request),

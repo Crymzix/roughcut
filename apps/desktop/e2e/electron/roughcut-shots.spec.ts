@@ -45,7 +45,7 @@ test('the dashboard and the editor keep their look', async () => {
   try {
     await expect(first.page.locator('.startup-screen')).toBeVisible({ timeout: 20_000 })
     await expect(first.page.locator('.splash-screen')).toHaveCount(0, { timeout: 20_000 })
-    await resize(first.app, 1440, 860)
+    await resize(first.app, 1440, 840)
     await shoot(first.page, 'dashboard-empty')
     await first.page.locator('.startup-format').nth(1).click()
     await expect(first.page.getByRole('radio', { name: /Vertical/ })).toBeChecked()

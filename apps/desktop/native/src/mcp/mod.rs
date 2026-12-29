@@ -39,5 +39,6 @@ pub(crate) use prompts::{catalog as list_prompts, expand as get_prompt};
 pub(crate) use resources::read_resource;
 #[cfg(feature = "speech")]
 pub(crate) use tools::{
-    list_voices_of, synthesize_speech_audio, ListVoicesArgs, SynthesizeSpeechArgs,
+    clone_voice_of, delete_voice_of, list_voices_of, synthesize_speech_audio, voiceover_in_cache,
+    CloneVoiceArgs, DeleteVoiceArgs, ListVoicesArgs, SynthesizeSpeechArgs,
 };

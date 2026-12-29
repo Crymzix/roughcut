@@ -9,6 +9,10 @@ Date: 2026-11-27
 Replaces the TTS part of ADR 0036 (the `DEFAULT_ORDER` fallback). Its
 transcription decisions stand; ElevenLabs Scribe joins them as a backend.
 
+Roughcut adds Google Gemini and Qwen-Audio, a `style` argument, a listen button
+and voice cloning. The reasons are in [decisions/](../decisions/README.md), and
+[features.md](../features.md) has the present provider order.
+
 ## Context
 
 Voiceover had one provider, OpenAI `tts-1`, and every layer assumed it: the

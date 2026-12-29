@@ -278,6 +278,7 @@ async fn verify_voiceover(synthesizer: &dyn crate::speech::Synthesizer) -> Resul
         .synthesize(crate::speech::SynthesizeRequest {
             text: "OK".into(),
             voice: voice.id,
+            style: None,
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -347,7 +348,7 @@ mod tests {
     }
 
     fn eleven(server: &crate::inference::http::test_server::TestServer) -> ElevenLabsTts {
-        eleven_on(server, TTS_MODELS[0].0)
+        eleven_on(server, TTS_MODELS[0].id)
     }
 
     /// The profile's model rides in the verify request: none is refused as

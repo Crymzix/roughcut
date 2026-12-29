@@ -97,7 +97,33 @@ General scores do not show who cuts a better video. The test uses the same licen
 
 **Result:** the three runs cost $0.61, $0.70 and $0.47, together $1.78. A person must still rate the videos. The numbers are in [creative-evaluation.md](creative-evaluation.md). The cheapest run wins when the person sees no difference.
 
+## Voices for voiceover
+
+Listeners compare two voices without the names, and the score goes up for each win. A higher score is better. Source: Artificial Analysis, read on 2026-12-29. The app has not measured these voices.
+
+| Model | Ready voices | Cloned voices | Price for 1 million characters | In the app |
+|---|---|---|---|---|
+| Qwen-Audio 3.1 TTS Plus | 1365 | 1214 | $30 | Yes |
+| Qwen-Audio 3.1 TTS Flash | not read | 1221 | $1.60 | Yes, the default of Qwen-Audio |
+| Eleven v4 | 1343 | 1159 | $80 | Yes, the default of ElevenLabs |
+| Gemini 3.8 Flash TTS | 1288 | 1054 | about $30 | Yes, the default of Gemini |
+| Gemini 3.8 Flash-Lite TTS | 1271 | 1058 | about $20 | Yes |
+| Eleven Multilingual v2 | 1092 | not read | $100 | Yes |
+| OpenAI TTS-1, the old default | 1091 | no cloning | $15 | Yes |
+| Voxtral 3.1 | 1348 | not read | not read | No |
+| Fish S3 Pro | 1345 | 1172 | not read | No |
+| MOSS | 1309 | 1245 | not read | No |
+| Chatterbox, on the computer | not read | 934 | none | No |
+
+- **For a cloned voice, use Qwen-Audio 3.1 TTS Flash.** It has the second score of the table, 24 points below MOSS, at a very low price.
+- **For the shortest setup, use Gemini.** It has a much better score than TTS-1, and it uses the key that the start screen already has. Its cloned voices have a low score.
+- Google puts an inaudible mark in the sound, needs a paid account for cloned voices, and deletes a cloned voice one year after its last use.
+- Qwen-Audio goes to the Singapore region of Alibaba Cloud. **The app uses the shared address of that service, and no real request has tested it.** New documents of Alibaba name only an address for each workspace.
+- Eleven v4 Turbo (1344) is not in the app, because the service gives it only as a live dialogue connection.
+
 ## Not known
+
+- The sound of each new voice in this app. No real voice request has run.
 
 - The quality of any online model in this app, with this footage.
 - The support of GPT-6.3 Astra for tools together with thought in the chat protocol that the app uses. The pages do not state it.
