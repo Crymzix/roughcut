@@ -101,6 +101,8 @@ export interface VersionInfo {
   /** The directions that the footage of this version supports. */
   directions?: DirectionId[]
   watched?: WatchedReport
+  /** The app corrected the shake of a shot. */
+  steady?: boolean
 }
 export interface SavedStyle { id: string; name: string; facts: StyleFacts }
 

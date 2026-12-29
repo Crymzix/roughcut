@@ -116,6 +116,50 @@ describe('the automatic video', () => {
     expect(places).toContain('Keyframed')
   })
 
+  describe('the shake of the camera', () => {
+    const shaky = vi.fn<NonNullable<EngineDeps['camera']>>(async (_item, _size, _start, length_us, fps) => {
+      const t = Array.from({ length: Math.round(length_us * fps.num / fps.den / S) }, (_, i) => i * fps.den / fps.num)
+      return { step_us: S * fps.den / fps.num, x: t.map(v => 0.004 * Math.sin(17 * v)), y: t.map(v => 0.003 * Math.sin(20 * v)), turn: t.map(() => 0), sure: 1 }
+    })
+    const held = () => editor.getClips().map(c => {
+      const { params } = layers().find(l => l.id === c.id)!
+      return params.kind === 'VideoClip' && params.transform.position.y?.mode === 'Keyframed'
+    })
+
+    it('goes away without a wish of the user, and comes back on request with the same shots', async () => {
+      const e = engine({ camera: shaky })
+      expect(await make(e)).toMatchObject({ job: { state: 'ready' }, options: { steady: true }, steadied: true })
+      expect(held()).not.toContain(false)
+      const shots = () => editor.getClips().map(c => [c.media_id, c.src_in_us, c.t_start_us, c.t_end_us])
+      const before = shots()
+      await e.refine({ kind: 'steady', on: false })
+      await e.settled()
+      expect(e.state()).toMatchObject({ job: { state: 'ready' }, options: { steady: false }, steadied: false })
+      expect(held()).not.toContain(true)
+      expect(shots()).toEqual(before)
+    })
+
+    it('stays in a clip that the user edited, in a part that an evaluation turns off, and in a shot that the app cannot measure', async () => {
+      shaky.mockClear()
+      const e = engine({ camera: shaky, without: new Set(['stabilization']) })
+      expect((await make(e)).steadied).toBe(false)
+      expect(shaky).not.toHaveBeenCalled()
+      const { id } = editor.getClips()[1]!
+      call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', opacity: 0.5 } })
+      const mine = structuredClone(layers().find(l => l.id === id)!.params)
+      e.close()
+      const next = engine({ camera: shaky })
+      await next.refine({ kind: 'music', on: false })
+      await next.settled()
+      expect(next.state()).toMatchObject({ job: { state: 'ready' }, steadied: true })
+      expect(layers().find(l => l.id === id)!.params).toEqual(mine)
+      const fails = engine({ camera: async () => { throw new Error('no picture') } })
+      await fails.refine({ kind: 'steady', on: true })
+      await fails.settled()
+      expect(fails.state()).toMatchObject({ job: { state: 'ready', error: null }, steadied: false })
+    })
+  })
+
   it('says so when the app cannot look for the subject, and still makes a video', async () => {
     const wide = (file: string) => {
       const id = put(file)

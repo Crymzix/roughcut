@@ -209,6 +209,9 @@ function Results({ state }: { state: CreationState }) {
               {state.has_music && (
                 <Button size="sm" disabled={busy} onClick={() => void refine({ kind: "music", on: !state.options.music })}>{t(state.options.music ? "creation.refine.music_off" : "creation.refine.music_on")}</Button>
               )}
+              {(state.steadied || !state.options.steady) && (
+                <Button size="sm" disabled={busy} onClick={() => void refine({ kind: "steady", on: !state.options.steady })}>{t(state.options.steady ? "creation.refine.steady_off" : "creation.refine.steady_on")}</Button>
+              )}
             </div>
             <div className="creation-chips">
               {LENGTHS.map((length_s) => (

@@ -15,7 +15,7 @@ import { eventsOf, type Grouping } from './events'
 import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
-import { frameShot } from './framing'
+import { frameShot, holdShot } from './framing'
 import { bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { fitOf, loudnessOf, musicStart } from './music'
 import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type Edits, type SOURCE_WEIGHT } from './preferences'
@@ -24,6 +24,8 @@ import type { AppliedStyle, StyleFacts } from './reference'
 import { levelChange, scoreOf, type PreviewFacts } from './review'
 import { makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
+import type { CameraPath } from './camera-motion'
+import type { Size } from './crop-path'
 import { conceptOf, type Concept, type Think } from './director'
 import { directed, directionsFor, diverse } from './directions'
 import { burdenOf, findingsOf, type OnTimeline } from './editorial'
@@ -55,6 +57,7 @@ const MOST_REPAIRS = 4
 const MOST_REVISIONS = 2
 const SHORT_PAUSE_US = 1_200_000
 const MOST_MUSIC = 6
+const LONGEST_MEASURE_MS = 20_000
 const LINGER_US = 700_000
 /** A longer sound can be in the way of a manual trim, so only some cuts have it. */
 const CUTS_BETWEEN_LINGERS = 3
@@ -85,6 +88,8 @@ export interface EngineDeps {
   setCanvas: (patch: { width: number; height: number; fps: { num: number; den: number } }) => void
   importFile: (file: string) => Promise<string>
   measure: (item: MediaItem, signal: AbortSignal) => Promise<Signals>
+  /** The movement of the camera in one part of a video. Without it, no shot gets a correction. */
+  camera?: (item: MediaItem, size: Size, start_us: number, length_us: number, fps: Project['compositions'][string]['fps'], signal: AbortSignal) => Promise<CameraPath>
   /** Measures a video that the user likes. The file does not enter the project. */
   measureReference: (file: string, signal: AbortSignal) => Promise<StyleFacts>
   captured: (file: string, image: boolean) => Promise<number | null>
@@ -110,7 +115,7 @@ export interface EngineDeps {
   /** An evaluation can turn off parts of the engine, to compare them. */
   without?: ReadonlySet<EnginePart>
 }
-export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director'] as const
+export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization'] as const
 export type EnginePart = (typeof ENGINE_PARTS)[number]
 
 interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
@@ -143,7 +148,7 @@ const previewHeight = (p: Project) => { const { width, height } = rootOf(p); ret
 /** A change of one part, so the app does not choose all shots again. */
 const PARTS_ONLY: ReadonlyArray<RefineInput['kind']> = ['opening', 'ending', 'replace', 'captions', 'look', 'title']
 /** A change of the frame or the sound. The cut of the director stays. */
-const KEEPS_PLAN: ReadonlyArray<RefineInput['kind']> = ['shape', 'music']
+const KEEPS_PLAN: ReadonlyArray<RefineInput['kind']> = ['shape', 'music', 'steady']
 const keepsCut = ({ refine }: JobBody) => !!refine && (PARTS_ONLY as readonly string[]).includes(refine.kind)
 const keepKey = (s: Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>, c: { width: number; height: number }) => [s.media_id, Math.round(s.src_in_us / 100_000), Math.round(s.length_us / 100_000), c.width, c.height].join(':')
 const hasContent = (p: Project) => rootOf(p).tracks.some(t => t.layers.length)
@@ -194,6 +199,7 @@ export class CreationEngine {
       has_music: !!project && Object.values(project.media_pool).some(m => m.kind === 'Audio'),
       has_speech: clips.some(c => { const hash = project!.media_pool[c.media_id]?.file_hash_blake3; return !!hash && !!this.deps.library()?.notesOf(hash).speech.length }),
       shots: clips.map(c => ({ id: c.id, label: nameOf(project!.media_pool[c.media_id]), t_start_us: c.t_start_us, length_us: c.t_end_us - c.t_start_us, edited: !c.mine, locked: c.locked })),
+      steadied: this.latest(versions, current)?.info.steady ?? false,
       styled: this.latest(versions, current)?.info.options.style !== undefined,
       styles: store.styles().map(({ id, name, facts }) => ({ id, name, shots: facts.shots, shot_us: facts.shot_us, opening_us: facts.opening_us })),
       learning: { on: store.learning(), changes: store.evidence().length, facts: store.learning() ? learnedFrom(store.evidence(), Date.now()) : [] },
@@ -250,6 +256,7 @@ export class CreationEngine {
     if (change.kind === 'shape') options.shape = change.shape
     if (change.kind === 'music') options.music = change.on
     if (change.kind === 'captions') options.captions = change.on
+    if (change.kind === 'steady') options.steady = change.on
     if (change.kind === 'look') options.look = change.look
     if (change.kind === 'title') options.title = change.text
     if (change.kind === 'style') { delete options.style; if (change.id) options.style = { id: change.id, intensity: change.intensity } }
@@ -1170,11 +1177,12 @@ export class CreationEngine {
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4 + (profile.music_db ?? 0), duck } }
   }
 
-  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: { width: number; height: number }, underMusic: boolean, keep: string | null, captions: boolean, others?: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<CutShot> {
+  private async shotOf(m: EditorialMoment, src_in_us: number, length_us: number, canvas: Pick<ProjectProfile, 'width' | 'height' | 'fps'>, underMusic: boolean, keep: string | null, captions: boolean, others?: ReadonlyArray<Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>>): Promise<CutShot> {
     const shot: CutShot = { keep, media_id: m.media_id, src_in_us: m.still ? 0 : src_in_us, length_us }
     if (!keep) await this.cropFor(shot, m, canvas, others ?? this.deps.editor.getClips().map(c => ({ ...c, length_us: c.t_end_us - c.t_start_us })))
     if (captions) shot.captions = this.linesIn(m.media_id, shot.src_in_us, length_us)
     if (keep) return shot
+    if (!m.still) await this.holdStill(shot, canvas)
     if (m.still) shot.zoom = STILL_ZOOM
     shot.look = this.lookNow()
     if (m.light !== null && !m.still) {
@@ -1201,6 +1209,21 @@ export class CreationEngine {
     const points = (await library.focus(m.media_id, times).catch(e => this.unseen(m, e) ?? [])).flatMap(p => p ? [p] : [])
     const middle = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!
     if (points.length) shot.focus = { x: middle(points.map(p => p.x)), y: middle(points.map(p => p.y)) }
+  }
+
+  /** A shot that the app cannot measure in time stays as it is. */
+  private async holdStill(shot: CutShot, canvas: Pick<ProjectProfile, 'width' | 'height' | 'fps'>): Promise<void> {
+    const work = (this.active ?? this.study)!
+    const item = this.needProject().media_pool[shot.media_id]
+    const { width, height } = item?.metadata.video ?? {}
+    if (!item || !this.deps.camera || this.deps.without?.has('stabilization') || work.job.body.options.steady === false || !width || !height) return
+    const { src_in_us, length_us } = shot
+    try {
+      const camera = await this.deps.camera(item, { width, height }, src_in_us, length_us, canvas.fps, AbortSignal.any([work.abort.signal, AbortSignal.timeout(LONGEST_MEASURE_MS)]))
+      const { steady, ...found } = await holdShot(shot, { width, height }, canvas, camera, () => this.deps.library()!.subjects(shot.media_id, src_in_us, length_us))
+      if (steady) shot.steady = steady
+      this.deps.record?.({ kind: 'steady', media_id: shot.media_id, src_in_us, length_us, ...found, zoom: steady?.zoom ?? null })
+    } catch (e) { if (!work.abort.signal.aborted) console.warn('[creation] the app could not measure the camera', e) }
   }
 
   /** The files whose subject the app could not look for. Their crop stays in the middle. */
@@ -1503,7 +1526,9 @@ export class CreationEngine {
     const root = rootOf(project)
     const notes: CreationNote[] = body?.notes ?? []
     const { current } = this.state()
-    const options = body?.options ?? this.optionsNow(this.deps.store.versions(project.project_id), current)
+    const versions = this.deps.store.versions(project.project_id)
+    const options = body?.options ?? this.optionsNow(versions, current)
+    const steady = body?.cut ? body.cut.shots.some(s => s.steady) : !!this.latest(versions, current)?.info.steady || !!body?.swap?.some(s => s.shots.some(x => x.steady))
     const story = body?.story ?? this.storyNow(project.project_id)
     const edits = kind === 'yours' && this.deps.store.learning() ? this.editsNow(project) : undefined
     const directions: DirectionId[] = body?.directions ?? this.state().directions
@@ -1513,7 +1538,7 @@ export class CreationEngine {
         length_us: Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))), width: root.width, height: root.height, clips: clips.length,
         preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [], story, coverage: this.covers(story, clips),
         ...(body?.plan ? { plan: body.plan } : {}), ...(body?.direction ? { direction: body.direction } : {}), ...(directions.length ? { directions } : {}),
-        asked: body ? body.asked ?? {} : this.askedNow(), ...(edits ? { edits } : {}),
+        ...(steady ? { steady } : {}), asked: body ? body.asked ?? {} : this.askedNow(), ...(edits ? { edits } : {}),
       },
     })
     return id

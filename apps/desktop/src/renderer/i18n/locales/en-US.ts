@@ -1117,6 +1117,8 @@ const enUS = {
       captions_off: "Remove captions",
       music_on: "Add music",
       music_off: "Remove music",
+      steady_on: "Steady the picture",
+      steady_off: "Keep the camera shake",
     },
     seconds: "{{value}} s",
     shots_one: "1 shot",

@@ -21,7 +21,7 @@ This page follows each part of the automatic video that makes a creative choice.
 | Linked originals | Implemented and verified | `host.ts`, media import | `roughcut-linked-media.spec.ts` | No search for moved files. A pack does not contain linked files |
 | HEIC photos | Implemented and unit tested | media import | `heicPhoto.test.ts` | No photo from a real phone tested |
 | Blind comparison | Implemented but awaiting human evaluation | `compare-viewer.mjs` | `compare-viewer.test.mjs` | |
-| Stabilization | Not started | | | `ffmpeg` in the app has no `vidstab` |
+| Stabilization | Implemented and unit tested against a known movement. Awaiting a test in the real app and human evaluation | `camera-motion.ts`, `stabilize.ts` | `stabilize.test.ts`, `engine.test.ts` | It corrects the shift, not the turn. It leaves a shot alone when near and far things move differently, such as a walk behind people |
 | Speed changes | Not started | | | They break the time of sound and words |
 | Sound before its picture | Blocked by the timeline | | | A native transition moves the picture, and an early sound breaks ripple edits |
 | Gemini as the director: it watches the clips, chooses the exact cut, and changes its own draft at most two times | Implemented. Tested only with a stand-in | `plan.ts`, `engine.ts`, `video/watcher.ts` | `plan.test.ts`, `engine.test.ts`, `watcher.test.ts`, `roughcut-director.spec.ts` | No real Gemini model has directed a video yet. Photos have notes only from the local model |
