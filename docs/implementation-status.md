@@ -36,7 +36,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,025 pass, 10 skip. One file, `motif/watcher.test.ts`, is unstable and failed 1 or 2 tests in earlier runs, see below |
+| Unit | 15,024 pass, 10 skip, 1 fail. One file, `motif/watcher.test.ts`, is unstable and failed 1 or 2 tests in earlier runs, see below |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -60,8 +60,8 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The assistant on this computer is experimental.** It makes plans, and it replaces one named shot through the creation engine.
 - **No test with an online model.** That needs a key and an approval of the cost. [frontier-models.md](frontier-models.md) has the comparison and the recommendation.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.
-- **No real Gemini model has directed a video yet.** The complete path works with a stand-in. The quality of its cuts and the real cost are not known.
-- **No real Gemini model has watched a video yet.** The request follows the published format of Google, and a stand-in accepts it. The real service can still refuse it, and the quality of its notes is not known.
+- **Gemini directed three real videos from licensed clips.** They cost $0.47 to $0.70 each and took 6 to 11 minutes. No person has rated them, so the quality is not known. See [creative-evaluation.md](creative-evaluation.md).
+- **The notes of Gemini about the clips have no check for errors.** The real service accepts the clips and the drafts. No person has compared the notes with the clips.
 - **The check of the finished video uses the normal export**, so the progress window locks the editor for that time. It covers at most 120 seconds for each use.
 - **The notes of Gemini match by word only**, not by meaning.
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.

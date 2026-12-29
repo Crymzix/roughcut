@@ -70,7 +70,7 @@ The local model stays as a free and private choice.
 
 ## Cost and quality of Gemini as the director
 
-Research on 2026-12-29. A model is on the frontier when no other model is at least as good and costs less. **The scores are from Google and Artificial Analysis. No model has run in this app yet.**
+Research on 2026-12-29. A model is on the frontier when no other model is at least as good and costs less. **The scores are from Google and Artificial Analysis. They do not measure how well a model edits a video.**
 
 | Job | Choice | Why | Cost for one video |
 |---|---|---|---|
@@ -95,7 +95,7 @@ General scores do not show who cuts a better video. The test uses the same licen
 | 2. Cheap eyes | 3.5 Flash-Lite | Neon | $0.49 | $1.90 |
 | 3. Cheap director | Helium | Helium | $0.50 | $1.83 |
 
-Together about $1.70, and at most $6.38. Runs 2 and 3 need a small change in the model list first. A cheaper run wins when the person sees no difference.
+**Result:** the three runs cost $0.61, $0.70 and $0.47, together $1.78. A person must still rate the videos. The numbers are in [creative-evaluation.md](creative-evaluation.md). The cheapest run wins when the person sees no difference.
 
 ## Not known
 

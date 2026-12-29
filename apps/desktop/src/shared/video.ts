@@ -6,6 +6,7 @@ export const VIDEO_CHANGED_EVENT = 'video:changed'
 /** US dollars for a million tokens. The output price includes the thoughts of the model. */
 export const VIDEO_MODELS = [
   { id: 'gemini-helium', name: 'Gemini Helium', input: 1.5, output: 7.5 },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', input: 0.3, output: 2.5 },
   { id: 'gemini-4-neon', name: 'Gemini 4 Neon', input: 3, output: 15 },
 ] as const
 export type VideoModel = (typeof VIDEO_MODELS)[number]

@@ -50,7 +50,7 @@ export function geminiVideo(key: string, base = GEMINI_URL, request: typeof fetc
           ...(mp4 ? [{ inlineData: { mimeType: 'video/mp4', data }, videoMetadata: { fps: PICTURES_PER_SECOND }, mediaProcessing: 'STATIC' }] : []),
           { text: prompt },
         ] }],
-        generationConfig: { maxOutputTokens: max_tokens, thinkingConfig: { thinkingLevel: thinking }, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
+        generationConfig: { maxOutputTokens: max_tokens, thinkingConfig: { thinkingLevel: thinking.toUpperCase() }, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
       }),
     })
     if (!answer.ok) {

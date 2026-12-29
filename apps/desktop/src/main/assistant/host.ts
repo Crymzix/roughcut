@@ -2,6 +2,7 @@ import { mkdirSync, promises as fs, rmSync } from 'node:fs'
 import path from 'node:path'
 import { BRAND } from '../../shared/brand'
 import type { ProviderId } from '../../shared/assistant'
+import type { VideoModel } from '../../shared/video'
 import { hasStoredKey, loadAllKeys, setKey } from '../keys'
 import type { FootageLibrary } from '../library/library'
 import { checkGeminiKey, geminiVideo, GEMINI_URL } from '../video/gemini'
@@ -43,12 +44,14 @@ async function renderTimeline(host: Pick<TsActorHost, 'exportJobs'>, folder: str
   return renderHidden(host, { output_path: path.join(folder, `${BRAND.name} check.mp4`), range: { t_start_us: start_us, t_end_us: end_us } }, signal)
 }
 
-export function openAssistant({ dir, scratch, refine, videoUrl = GEMINI_URL, host, library, local, frame, send }: {
+export function openAssistant({ dir, scratch, refine, videoUrl = GEMINI_URL, director, host, library, local, frame, send }: {
   dir: string
   scratch: string
   refine: AssistantDeps['refine']
   /** Only a test changes it. */
   videoUrl?: string
+  /** Only a test changes it. */
+  director?: VideoModel['id']
   host: Pick<TsActorHost, 'actor' | 'agent' | 'openedProject' | 'exportJobs'>
   library: () => FootageLibrary | null
   local: () => LocalModels | null
@@ -62,7 +65,7 @@ export function openAssistant({ dir, scratch, refine, videoUrl = GEMINI_URL, hos
   rmSync(scratch, { recursive: true, force: true })
   const key = (id: ProviderId) => loadAllKeys()[keyTag(id)] ?? null
   const videos = new VideoWatcher({
-    store, library, send, project,
+    store, library, send, project, ...(director ? { director } : {}),
     hasKey: () => hasStoredKey(keyTag('gemini')), key: () => key('gemini'),
     service: secret => geminiVideo(secret, videoUrl),
     check: secret => checkGeminiKey(secret, videoUrl),

@@ -20,7 +20,7 @@ Then open `compare.html` in the result folder. The page shows the videos in a ra
 | C. Local analysis | Yes | Yes | No | No |
 | D. Local planning | Yes | Yes | Yes | No |
 | E. All local parts | Yes | Yes | Yes | Yes |
-| F. Gemini as the director | Yes | Yes | Gemini, not local | The director changes its own draft. Not run yet: it sends the footage to Google and costs money, and the profile must hold a key |
+| F. Gemini as the director | Yes | Yes | Gemini, not local | The director changes its own draft. F uses Helium and Neon, F2 uses 3.5 Flash-Lite and Neon, F3 uses Helium for both. They send the footage to Google and cost money. `ROUGHCUT_EVAL_KEYS` is the `cloud_keys.json` of a profile with a key, and each run has a spending limit |
 | G. A cut by a person | Not available. Put a folder with `video.mp4` and `run.json` into the results to add one | | | |
 
 Configuration A is the current engine with those four parts off. It is not the engine of an earlier release, so it already has the later corrections.
@@ -96,3 +96,24 @@ The same detector plans the crop and measures it, so a subject that the detector
 - **Development:** generated clips, and the 50 licensed clips. The limits in the code come from them.
 - **Independent:** one night clip of the owner. The app was corrected after it, so it is not independent any more.
 - **Held out:** none. New footage of the owner is the next useful test, with their approval.
+
+## Gemini as the director, 2026-12-29
+
+The same 50 clips (314 s), one run for each configuration, with the real service. The owner approved the cost and the upload of these licensed clips.
+
+| | F | F2 | F3 |
+|---|---|---|---|
+| Watches | Helium | 3.5 Flash-Lite | Helium |
+| Directs | Neon | Neon | Helium |
+| Cost in the ledger of the app | $0.61 | $0.70 | $0.47 |
+| First video | 49 s | 52 s | 51 s |
+| Better version ready | 476 s | 638 s | 367 s |
+| Score of the app | 87 | 80 | 86 |
+| Loudness | -14.0 LUFS | -14.0 LUFS | -14.0 LUFS |
+| Clips that failed | 0 | 0 | 0 |
+| Original files | Same | Same | Same |
+
+- **The cheap watcher did not make the run cheaper.** The test does not record the cost of each step, so the reason is not known. One run is not enough to say that this is always so.
+- The app marks the first shot of all three videos as slow (4.2 to 4.7 s).
+- No person has rated these videos yet, so this table does not choose a model.
+- The test starts the app without the launcher of Playwright, because that launcher uses a false keychain and the saved key cannot open.

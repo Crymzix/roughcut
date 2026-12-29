@@ -14,6 +14,7 @@ import { hydrateResourceAllocation, resourceAllocation } from '../shared/resourc
 import { MotifError, motifSuperseded } from '../shared/motifs/errors.js'
 import { gpuBufferBudget } from './gpuBufferBudget.js'
 import { MIB } from '../shared/performance-settings.js'
+import { VideoModelId } from '../shared/video.js'
 import type { PerformanceGpuHardware } from '../shared/performance-budgets.js'
 import { createLinuxHardwareDiagnostics } from './hardwareDiagnostics.js'
 import { createMacDecodeProbe } from './macDecodeProbe.js'
@@ -150,8 +151,9 @@ const e2eStalledEncoderMs = process.env.WEFTCUT_E2E_BUILD === '1'
 // (`e2e_failing_hardware_encoder` in native/src/export/videosink.rs).
 const e2eFailingHardwareEncoder = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.WEFTCUT_E2E_FAILING_HARDWARE_ENCODER === '1'
 const e2eVideoUrl = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_VIDEO_URL?.startsWith('http://127.0.0.1:') ? process.env.ROUGHCUT_E2E_VIDEO_URL : null
+const e2eDirector = process.env.WEFTCUT_E2E_BUILD === '1' ? VideoModelId.safeParse(process.env.ROUGHCUT_E2E_DIRECTOR).data : undefined
 const e2eCreation = process.env.WEFTCUT_E2E_BUILD === '1' && process.env.ROUGHCUT_E2E_CREATION_LOG
-  ? { log: process.env.ROUGHCUT_E2E_CREATION_LOG, without: (process.env.ROUGHCUT_E2E_WITHOUT ?? '').split(',') } : null
+  ? { log: process.env.ROUGHCUT_E2E_CREATION_LOG, documents: process.env.ROUGHCUT_E2E_DOCUMENTS, without: (process.env.ROUGHCUT_E2E_WITHOUT ?? '').split(',') } : null
 const useNativeViewer = !app.isPackaged && ['viewer', 'copy'].includes(process.env.WEFTCUT_NATIVE_VIDEO ?? '')
 const sharedViewer = process.platform === 'win32' && process.env.WEFTCUT_NATIVE_VIDEO === 'viewer'
 let mainWindow: BrowserWindow | null = null
@@ -1440,12 +1442,12 @@ void app.whenReady().then(async () => {
         if (!creation) throw new Error('The automatic video is not available.')
         return creation.changeFor(change, signal)
       },
-      ...(e2eVideoUrl ? { videoUrl: e2eVideoUrl } : {}),
+      ...(e2eVideoUrl ? { videoUrl: e2eVideoUrl } : {}), ...(e2eDirector ? { director: e2eDirector } : {}),
       frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) }))
   } catch (error) { console.warn('[assistant] not available', error) }
   if (appEditor) try {
     const { openCreation } = await import('./creation/host.js')
-    creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => app.getPath('documents'),
+    creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => e2eCreation?.documents ?? app.getPath('documents'),
       host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, backend: backend!,
       think: () => localModels?.chatModel() ? (prompt, schema, signal) => localModels!.answer(prompt, schema, signal) : null })
   } catch (error) { console.warn('[creation] not available', error) }
