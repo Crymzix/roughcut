@@ -57,6 +57,8 @@ export function optimize(plan: Plan, known: Known, profile: ProjectProfile, abou
 
   const value = (m: EditorialMoment, last: EditorialMoment | undefined, next: EditorialMoment | undefined) =>
     worthOf(m) + (about.music || !heard(m) ? 0 : 0.15) + 0.2 * (last ? followsWell(last, m, same(last, m)) : 0.5) + 0.2 * (next ? followsWell(m, next, same(m, next)) : 0.5)
+  /** 0 to 1: how much two shots belong together, so how much a shot between them breaks. */
+  const joined = (a: EditorialMoment | undefined, b: EditorialMoment | undefined) => !a || !b ? 0 : key(a) === key(b) ? 1 : a.view && b.view ? Math.max(0, a.view.reduce((n, v, i) => n + v * b.view![i]!, 0)) : 0
   const others = (index: number) => items.filter((_, i) => i !== index).map(i => i.moment)
   const free = (m: EditorialMoment, used: readonly EditorialMoment[]) => m.usable && !banned.has(m.id) && !badCrop(m) && !used.some(u => u.media_id === m.media_id || same(u, m))
   const instead = (index: number) => {
@@ -111,7 +113,8 @@ export function optimize(plan: Plan, known: Known, profile: ProjectProfile, abou
     if (!best || (!about.exact && total > profile.target_us * MOST_LONGER) || (about.exact && (items.length + 1) * SHORTEST_US > profile.target_us)) continue
     // The opening and the ending belong to the director, so new footage goes between them, where the pictures fit.
     const places = Array.from({ length: Math.max(1, items.length - 1) }, (_, i) => i + 1)
-    const place = places.sort((a, b) => value(best, items[b - 1]?.moment, items[b]?.moment) - value(best, items[a - 1]?.moment, items[a]?.moment) || a - b)[0]!
+    const fits = (i: number) => value(best, items[i - 1]?.moment, items[i]?.moment) - joined(items[i - 1]?.moment, items[i]?.moment)
+    const place = places.sort((a, b) => fits(b) - fits(a) || a - b)[0]!
     const length_us = Math.min(usual, mostOf(best))
     items.splice(place, 0, { moment: best, from_us: bestStart(best, length_us), length_us })
     changes.push({ code: 'added', moment: best.id, by: null })

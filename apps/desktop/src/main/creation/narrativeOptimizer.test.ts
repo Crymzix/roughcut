@@ -62,6 +62,13 @@ describe('the exact cut from the story of the director', () => {
     expect(ids(r)).toEqual(['m1', 'm3', 'm2'])
     expect(r.changes).toEqual([{ code: 'added', moment: 'm3:0', by: null }])
   })
+  it('does not put an added event between two shots of one scene, or between two views that belong together', () => {
+    const pictures = (n: number, x: number, good?: number) => shotOf(n, { view: Float32Array.of(Math.cos(x), Math.sin(x)), ...(good ? { good } : {}) })
+    const temple = footage([shotOf(1), shotOf(2), shotOf(3)], [shotOf(4), shotOf(5)], [shotOf(6, { good: 0.9 })])
+    expect(ids(run(planOf([1], [2], [3], [4], [5]), temple, 20, { important: ['e2'] }))).toEqual(['m1', 'm2', 'm3', 'm6', 'm4', 'm5'])
+    const views = footage([pictures(1, 0)], [pictures(2, 0.1)], [pictures(3, 1.4)], [pictures(4, 1.5)], [pictures(5, 0.75, 0.9)])
+    expect(ids(run(planOf([1], [2], [3], [4]), views, 20, { important: ['e4'] }))).toEqual(['m1', 'm2', 'm5', 'm3', 'm4'])
+  })
   it('has exactly the length that the user asked for', () => {
     const known = footage(...[1, 2, 3, 4, 5].map(n => [shotOf(n)]))
     for (const length of [10, 15, 18]) expect(run(planOf([1], [2], [3], [4], [5]), known, length, { exact: true }).sequence.frames).toBe(length * 30)
