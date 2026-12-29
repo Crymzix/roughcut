@@ -4,6 +4,8 @@ State of 2026-12-29. **The app is not ready for other people.** It has no signat
 
 ## Tests
 
+The table is from Phase 3. [implementation-status.md](implementation-status.md) has the results of Phase 4. The package was not built again in Phase 4.
+
 | Suite | Result |
 |---|---|
 | Unit | 15,097 pass, 10 skip, 0 fail |
@@ -39,7 +41,7 @@ The network block covered the web side only. The main process had no block, but 
 |---|---|
 | Developer ID signature and hardened runtime entitlements | The certificate of the owner |
 | Notarization | The Apple account of the owner |
-| Release workflow and update address | They still belong to the upstream project. Do not run them |
+| Release workflow and update address | The workflow publishes only in the upstream repository, and the app has no update address. Both need a new setup for a release |
 | Help links and the bug report | They open the upstream project |
 | Test on a second Mac, and on macOS 14 | Another computer |
 | Dependencies | `npm audit` for the shipped packages reports 1 of low severity |

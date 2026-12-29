@@ -33,6 +33,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | A video from files with and without sound has no silence of one second or more, also in the exported file | `roughcut-audio-continuity.spec.ts`, with generated clips |
 | The hybrid cut: the director gives the story, the app corrects the exact cut and names each change | `narrativeOptimizer.test.ts`, `hybridDirector.test.ts`, `roughcut-director.spec.ts` with a stand-in, and one run with the old answer of Gemini and real clips |
 | A sound that starts before its picture stays with it when the user deletes a clip and closes the gap | `plan.test.ts`, `finishing.test.ts` |
+| One search in a folder connects all moved originals again, by content | `findMoved.test.ts`, `roughcut-linked-media.spec.ts` |
 | Voiceover: choose a service from the dialog, listen first, and clone a voice from the microphone with a confirmation | `roughcut-voice.spec.ts`, with a stand-in service, and Rust tests of each request. No real voice request has run |
 | Similar shots | `roughcut-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
@@ -41,7 +42,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,111 pass, 10 skip, 0 fail |
+| Unit | 15,241 pass, 10 skip, 0 fail |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -51,9 +52,10 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | End to end, after Gemini as the director | Not a full run. 10 tests pass: Gemini as the director, the automatic video, recovery, the second look with real local models, the assistant, the library, the screens and Gemini |
 | End to end, after the key on the start screen | Not a full run. 5 tests pass: Gemini as the director, the automatic video, recovery, the screens and Gemini |
 | End to end, after the new voices | Not a full run. 10 tests pass: the voices, the model settings, the assistant, Gemini as the director, the foundation and the screens |
+| End to end, after the hybrid cut and the search for moved files | Not a full run. 9 tests pass: sound without gaps, the automatic video, recovery, Gemini as the director, the screens, linked files and the crop |
 | Go command | Pass |
 | Rust, main library | 931 pass, 9 ignored, 0 fail |
-| Scripts | 417 pass, 1 skip, 0 fail |
+| Scripts | 423 pass, 1 skip, 0 fail |
 
 **Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known.
 
@@ -77,7 +79,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The automatic video has no** speed changes and no white balance. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
 - **Only one real clip of the owner and no real song yet.** Other tests use generated clips and openly licensed clips of Thailand. No person has rated a video.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
-- **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. There is no search for moved files: the user imports the file or its folder again, and the same bytes relink the clip. Files that an agent imports are always copies.
+- **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. After a move, **Find in a folder…** in the media panel connects the files again. Files that an agent imports are always copies.
 - **HEIC photos need a Mac.** The app makes a JPEG copy in the project folder, with 8 bits for each color and without the HDR data or the Live Photo video.
 - At a window width of 1000 pixels, the inspector number fields are narrow and can cut a value.
 - Checkpoints last for one project opening only.

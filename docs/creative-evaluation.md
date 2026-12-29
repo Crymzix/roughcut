@@ -199,6 +199,38 @@ One run for each. “None” means that the configuration does not have it, and 
 | F2. Flash-Lite and Neon | 52 s | 638 s | $0.70 | -14.0 LUFS | Not measured |
 | F3. Helium and Helium | 51 s | 367 s | $0.47 | -14.0 LUFS | Not measured |
 
+## Phase 4: local and hybrid, 2026-12-29
+
+The same 50 clips, no new cost. E and F are the videos of Phase 3 and did not change. `H4` uses the stored plan of F, so Gemini did not see its new draft. One run for each.
+
+| | Length | Shots | Silent time | Longest silence | First video | Better version | Cost | Rating of a person |
+|---|---|---|---|---|---|---|---|---|
+| E. Local, Phase 3 | 55.5 s | 26 | 50.4 s | Not recorded | 46 s | 218 s | $0 | Not measured |
+| L. Local now | 55.5 s | 26 | 36.4 s | 10.8 s | 49 s | 225 s | $0 | Not measured |
+| F. Gemini, Phase 3 | 54.3 s | 16 | 37.7 s | Not recorded | 48 s | 463 s | $0.71 | Not measured |
+| R0. Plan of F, exact cut | 54.3 s | 16 | 38.1 s | 18.3 s | 50 s | 223 s | $0, the plan is stored | Not measured |
+| H4. Hybrid now | 53.8 s | 16 | 28.9 s | 11.0 s | 51 s | 220 s | $0, the plan is stored | Not measured |
+
+- All exports have 1080 × 1920 pixels, 30 fps, no technical fault, and the original files did not change. The loudness is -13.7 to -14.0 LUFS and the true peak is -1.5 dBTP at most for L and H4.
+- A new live hybrid run would take about as long as F and cost about the same.
+- L has one remark: a cut near words. H4 has one remark: a slow opening of 4.5 s.
+- For R0 the app also names two pairs of the same scene. H4 has none.
+
+### What the pictures show
+
+The model that wrote this code looked at one still picture of each shot. **It did not watch or hear the videos**, so this says nothing about movement, rhythm or sound.
+
+| | L | H4 |
+|---|---|---|
+| Opening | A strong, colored night picture | A quiet wide view with a reflection. It stays for 4.5 s |
+| Story | Weak. Street, water, a painting and a temple follow each other without a reason | Clear. Day, traffic, sunset, market, then lights at night |
+| Choice of moments | More people, 26 different views | Fewer people, stronger places |
+| Weakest part | The first third, with many jumps between unrelated scenes | Two shots without a connection (hands, a reef), which the app added so that no large event is missing. Three sunsets follow each other |
+| Crop | One face is cut at the top. A close shot of an arm says little | The same close shot of the hands |
+| Ending | A person walks in front of a sunset | A tower with lights at night |
+
+The first hybrid run put the two added shots inside other scenes. The pictures showed that fault, and the scores did not. The app now puts them between scenes.
+
 ## Default strategy
 
-Show the fast first video, then offer the version of E when local models are installed. Use Gemini only when the user turned it on. **This follows from speed, cost and privacy, not from taste.** The ratings can change it.
+Show the fast first video, then offer the version of E when local models are installed. When the user turned Gemini on, use the hybrid cut and not the exact cut of Gemini: it costs the same, it has less silence, and it repeats less. Do not turn Gemini on for a user. **This follows from measurements, cost and privacy, not from taste.** The ratings can change it.

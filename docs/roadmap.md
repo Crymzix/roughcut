@@ -30,8 +30,7 @@
 4. A render of a stored version while the user edits another project.
 5. Slow motion for files with a high frame rate. The timeline has the speed already (`retime_layers`), but the creation engine treats the length of a shot as the length of its source.
 6. White balance as an effect in the preview and the export.
-7. A search for linked originals that moved.
-8. A signature for the app package.
+7. A signature for the app package.
 
 ## First end-to-end milestone
 

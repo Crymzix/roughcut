@@ -34,3 +34,16 @@ Run it in `apps/desktop`, after `npm run build:e2e`:
 ```bash
 ROUGHCUT_BENCH=10,50 npx playwright test --project=parallel --workers=1 roughcut-creation-bench
 ```
+
+## The search for the best order, 2026-12-29
+
+Invented moments with pictures, one search. The app makes a few searches for each video. The result of each search is the same before and after.
+
+| Clips and length | Before | Now |
+|---|---|---|
+| 50 clips, 60 s | 87 ms | 55 ms |
+| 100 clips, 60 s | 124 ms | 40 ms |
+| 100 clips, 120 s in chapters | 532 ms | 85 ms |
+| 100 clips, 180 s | 1,296 ms | 150 ms |
+| 200 clips, 300 s | Not measured | 762 ms |
+| 500 clips, 300 s | Not measured | 1,382 ms |

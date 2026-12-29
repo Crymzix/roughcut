@@ -67,6 +67,8 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Let the director give the story and let code correct the exact cut | The director sees why a moment is good. It gives times that cut words or repeat a scene. Each change of the app has a named reason that the user can read. |
 | Fill a silent shot only with the real sound of the same scene or event | The sound of another place would be false. A shot without a related sound stays silent, and the app says so. |
 | Put no sample music into the app | Each song needs a license that covers the videos of the user. The user can choose a folder with music. |
+| Search moved originals only in a folder that the user chooses, and compare the content | A search of the whole computer would read private folders. A file with only the same name can be another recording. |
+| Offer an unused part of a clip for “another shot” | With few clips the video already uses each one, so the button did nothing. |
 | Leave speed changes out | They change the sound and the time of the words. The fast and calm versions change the length of the shots. |
 | Show no news window on a new installation | It covered the place to drop footage, and it spoke of older projects that a new user does not have. |
 | Make the comparison page a local file | The videos can be private. The page has no server and sends nothing. |
