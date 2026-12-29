@@ -4,7 +4,7 @@
 // gitignored — it is a build artifact, regenerated from the Rust source.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { delimiter, dirname, resolve } from 'node:path'
 import { assertWasmTargetInstalled, usePrebuiltWasm } from './build-eval-wasm-lib.mjs'
 
 function main() {
@@ -16,6 +16,9 @@ function main() {
     console.log(`reusing prebuilt ${out}`)
     return
   }
+
+  // Homebrew does not put its rustup on the PATH.
+  if (process.platform === 'darwin') process.env.PATH += `${delimiter}/opt/homebrew/opt/rustup/bin`
 
   const manifest = resolve(root, 'native/Cargo.toml')
   const cargoEnv = { ...process.env }

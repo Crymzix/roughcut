@@ -67,3 +67,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Let the plan of Gemini win without a score | The score of the app measures sharpness and variety. It cannot see why a moment is good, so it could refuse a better plan. |
 | Ask for one permission for all new videos | A click for each video would stop the automatic work. The cost, the monthly limit and the button to turn it off stay on the screen. |
 | Keep the first video without a model | It needs no service, and it is there when the service fails. |
+| Look for `cargo` in the Homebrew folder of `rustup` too | Homebrew does not put it on the path, so `npm run dev` stopped on a Mac with this installation. |
