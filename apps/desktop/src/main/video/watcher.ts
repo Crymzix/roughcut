@@ -3,6 +3,7 @@ import type { AssistantStore } from '../assistant/store'
 import { costOf, ServiceRefused } from '../assistant/providers'
 import type { WatchedReport } from '../../shared/creation'
 import type { FootageLibrary, WatchableClip } from '../library/library'
+import { MOST_LONGER, MOST_QUESTION } from '../creation/plan'
 import { DIRECTOR_MODEL, VIDEO_CHANGED_EVENT, VIDEO_MODELS, VideoModelId, type VideoModel, type VideoState, type WatchEnd } from '../../shared/video'
 import { GEMINI_URL, NoUse, PICTURES_PER_SECOND, ServiceBusy, type WatchRequest, type WatchService } from './gemini'
 import { CLIP_SCHEMA, ClipNotes, clipPrompt, REPORT_PROMPT, REPORT_SCHEMA, VideoReport, WATCH_VERSION } from './prompts'
@@ -109,12 +110,14 @@ export class VideoWatcher {
     })
   }
 
+  private mostForDirector(seconds: number): number { return this.usd((inputTokens(seconds, PICTURE_TOKENS.most) + MOST_QUESTION / CHARACTERS_PER_TOKEN) * SAFETY, PLAN_TOKENS, this.price(this.directorModel)) }
+
   /** What it costs to direct one video from these files: watch them, plan the cut, and watch two drafts. */
   directCost(hashes: readonly string[], length_us: number): { seconds: number; about_usd: number; most_usd: number } {
     const boss = this.price(this.directorModel)
     const draft = length_us / 1e6
     const cost = { seconds: 0, about_usd: this.usd(USUAL_PLAN.input, USUAL_PLAN.output, boss) + 2 * this.usd(USUAL_PLAN.input + inputTokens(draft, PICTURE_TOKENS.usual), USUAL_PLAN.output, boss),
-      most_usd: this.usd(4 * USUAL_PLAN.input, PLAN_TOKENS, boss) + 2 * this.usd(4 * USUAL_PLAN.input + inputTokens(draft, PICTURE_TOKENS.most) * SAFETY, PLAN_TOKENS, boss) }
+most_usd: this.mostForDirector(0) + 2 * this.mostForDirector(draft * MOST_LONGER) }
     for (const piece of this.piecesFor(hashes)) {
       const { start_us, end_us } = spanOf(piece)
       const seconds = (end_us - start_us) / 1e6
@@ -142,7 +145,8 @@ export class VideoWatcher {
   async direct(prompt: string, schema: Record<string, unknown>, video: { file: string; length_us: number } | null, signal: AbortSignal): Promise<unknown> {
     const project = this.deps.project()
     if (!project || !this.mayDirect()) throw new Error('The user did not allow videos.')
-    const { answer } = await this.ask(project, video?.file ?? null, 0, video?.length_us ?? 0, Infinity, { prompt, schema, max_tokens: PLAN_TOKENS, thinking: 'high' }, signal, this.directorModel)
+    const length_us = video?.length_us ?? 0
+    const { answer } = await this.ask(project, video?.file ?? null, 0, length_us, this.mostForDirector(length_us / 1e6), { prompt, schema, max_tokens: PLAN_TOKENS, thinking: 'high' }, signal, this.directorModel)
     return answer
   }
 

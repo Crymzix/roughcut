@@ -6,6 +6,7 @@ import { ServiceRefused } from '../assistant/providers'
 import { AssistantStore, DEFAULT_SETTINGS } from '../assistant/store'
 import type { WatchableClip } from '../library/library'
 import type { PartNote } from '../library/store'
+import { MOST_QUESTION } from '../creation/plan'
 import { geminiVideo, NoUse, ServiceBusy, type WatchRequest, type WatchService } from './gemini'
 import { LONGEST_VIDEO_US, OverLimit, piecesOf, VideoWatcher, type VideoDeps } from './watcher'
 
@@ -220,6 +221,31 @@ describe('the director', () => {
     expect(added.map(a => a.hash).sort()).toEqual(['b', 'e', 'f'])
     expect(steps).toEqual([0, 1, 2, 3])
     expect(watcher.directCost(['b', 'e', 'f'], 30 * S).seconds, 'nothing is paid two times').toBe(0)
+  })
+
+  it('never costs more than the highest cost that the user saw, for the clips, the plan and two looks at the draft', async () => {
+    const worst: WatchService = async r => ({ usage: { ...usage, model: r.model, input: r.mp4 ? 30 * 1.3 * (2 * 258 + 32) + r.prompt.length / 2 : r.prompt.length / 2, output: r.max_tokens }, json: (await describeAll(r)).json })
+    const { watcher, seen } = setup(worst, [clip('a', [0, 30])])
+    watcher.allow(true)
+    watcher.setDirects(true)
+    store.setSettings({ ...DEFAULT_SETTINGS, month_limit_usd: 50 })
+    const { most_usd } = watcher.directCost(['a'], 30 * S)
+    const { signal } = new AbortController()
+    const draft = { file: '/home/u/draft.mp4', length_us: 39 * S }
+    await watcher.watchFor(['a'], signal, () => {})
+    for (const video of [null, draft, draft]) await watcher.direct('x'.repeat(MOST_QUESTION), {}, video, signal)
+    expect(store.spentMonth(new Date())).toBeLessThanOrEqual(most_usd)
+    await expect(watcher.direct('x'.repeat(MOST_QUESTION * 2), {}, null, signal), 'a longer question').rejects.toThrow(OverLimit)
+    expect(seen).toHaveLength(4)
+  })
+
+  it('does not send a request again when the answer did not come, because it can have a cost', async () => {
+    const { watcher, seen } = setup(async () => { throw new DOMException('late', 'TimeoutError') }, [])
+    watcher.allow(true)
+    watcher.setDirects(true)
+    await expect(ask(watcher)).rejects.toThrow('late')
+    expect(seen).toHaveLength(1)
+    expect(store.spentMonth(new Date()), 'the app counts the highest cost').toBeGreaterThan(0.1)
   })
 
   it('stops all work at a refusal of the service, and gives the reason', async () => {
