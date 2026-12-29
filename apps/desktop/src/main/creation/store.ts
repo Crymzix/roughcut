@@ -203,6 +203,11 @@ export class CreationStore {
   setLearning(on: boolean): void {
     this.db.prepare(on ? `DELETE FROM facts WHERE name = 'learning_off'` : `INSERT OR IGNORE INTO facts (name, body) VALUES ('learning_off', 'true')`).run()
   }
+  fact<T>(name: string): T | null { const row = this.db.prepare('SELECT body FROM facts WHERE name = ?').get(name) as { body: string } | undefined; return row ? JSON.parse(row.body) as T : null }
+  setFact(name: string, body: unknown): void {
+    if (body === null) this.db.prepare('DELETE FROM facts WHERE name = ?').run(name)
+    else this.db.prepare('INSERT OR REPLACE INTO facts (name, body) VALUES (?, ?)').run(name, JSON.stringify(body))
+  }
   evidence(): Evidence[] { return this.db.prepare('SELECT * FROM evidence').all() as unknown as Evidence[] }
   /** The same change counts one time, with its strongest source. */
   addEvidence(list: readonly Evidence[]): void {

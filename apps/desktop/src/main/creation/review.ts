@@ -9,22 +9,28 @@ export const MOST_LIMITING_DB = 6
 const LEVEL_TOLERANCE_DB = 1
 const MOST_CHANGE_DB = 14
 
-export interface PreviewFacts { length_us: number; black: Array<{ start_us: number; end_us: number }>; lufs: number | null; peak_db: number | null }
+export interface PreviewFacts { length_us: number; black: Array<{ start_us: number; end_us: number }>; lufs: number | null; peak_db: number | null
+  /** The level of each tenth of a second in dBFS. Null for a video without a sound track. */
+  levels?: number[] | null }
+
+const LEVELS = 'aresample=48000,asetnsamples=n=4800,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level'
 
 /** Measures the rendered video itself, not the plan for it. */
 export function measurePreview(file: string, signal: AbortSignal): Promise<PreviewFacts> {
   return new Promise((resolve, reject) => {
-    const args = ['-hide_banner', '-nostdin', '-nostats', '-i', file, '-map', '0:v:0', '-vf', 'blackdetect=d=0.2:pix_th=0.06:pic_th=0.99', '-f', 'null', '-', '-map', '0:a:0?', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-']
-    execFile('ffmpeg', args, { signal, timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (error, _out, log) => {
+    const args = ['-hide_banner', '-nostdin', '-nostats', '-i', file, '-map', '0:v:0', '-vf', 'blackdetect=d=0.2:pix_th=0.06:pic_th=0.99', '-f', 'null', '-', '-map', '0:a:0?', '-af', `ebur128=peak=true:framelog=quiet,${LEVELS}`, '-f', 'null', '-']
+    execFile('ffmpeg', args, { signal, timeout: 300_000, maxBuffer: 64 * 1024 * 1024 }, (error, _out, log) => {
       if (error) { reject(signal.aborted ? error : new Error(`The app could not check the finished video: ${log.trim().split('\n').at(-1) ?? error.message}`)); return }
       const time = /Duration: (\d+):(\d+):([\d.]+)/.exec(log)
       const number = (pattern: RegExp) => { const all = [...log.matchAll(pattern)]; const v = Number(all.at(-1)?.[1]); return Number.isFinite(v) ? v : null }
+      const levels = [...log.matchAll(/RMS_level=(-?[\d.]+|-?inf|nan)/g)].map(m => { const v = Number(m[1]); return Number.isFinite(v) ? Math.round(v * 10) / 10 : -120 })
       const lufs = number(/I:\s+(-?[\d.]+) LUFS/g)
       resolve({
         length_us: time ? Math.round((Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3])) * 1e6) : 0,
         black: [...log.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map(m => ({ start_us: Math.round(Number(m[1]) * 1e6), end_us: Math.round(Number(m[2]) * 1e6) })),
         lufs: lufs !== null && lufs > -69 ? lufs : null,
         peak_db: number(/Peak:\s+(-?[\d.]+) dBFS/g),
+        levels: levels.length ? levels : null,
       })
     })
   })

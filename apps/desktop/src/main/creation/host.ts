@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { EditorAdapter } from '../assistant/adapter'
 import { renderHidden } from '../assistant/host'
-import { decodeMono } from '../library/beats'
+import { BEAT_RATE, decodeMono, findBeats } from '../library/beats'
 import { withSmallCopy } from '../library/small-copy'
 import { findShots, type ShotScanner } from '../library/host'
 import type { FootageLibrary } from '../library/library'
@@ -13,6 +13,7 @@ import type { VideoWatcher } from '../video/watcher'
 import { measureCamera, remembered } from './camera-motion'
 import type { Think } from './director'
 import { CreationEngine, ENGINE_PARTS } from './engine'
+import { isSound, mediaIn } from './files'
 import { measureReference } from './reference'
 import { measurePreview } from './review'
 import { measureVideo } from './signals'
@@ -72,7 +73,9 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
     measureReference: (file, signal) => measureReference(file, {
       probe: async f => JSON.parse(await backend.probeMedia(f)) as MediaItem, hash: f => backend.hashMediaSource(f), shots: item => findShots(backend, item, SHORTEST_REFERENCE_SHOT_US),
     }, signal),
-    captured: capturedAt, sound: item => decodeMono(item.path_abs), check: measurePreview,
+    captured: capturedAt, sound: item => decodeMono(item.path_abs),
+    songs: { files: async folder => (await mediaIn([folder])).files.filter(isSound), hash: f => backend.hashMediaSource(f), samples: decodeMono, beats: findBeats, rate: BEAT_RATE },
+    check: measurePreview,
     render: async (file, height, signal, progress) => {
       await fs.mkdir(path.dirname(file), { recursive: true })
       await renderHidden(host, { output_path: file, settings: { resolution_height: height } }, signal, progress)

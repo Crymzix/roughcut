@@ -880,6 +880,7 @@ export const creationFavourite = (id: string, on: boolean): Promise<CreationStat
 export const creationStyleAdd = (path: string): Promise<CreationState> => invoke<CreationState>("creation_style_add", { path });
 export const creationStyleRename = (id: string, name: string): Promise<CreationState> => invoke<CreationState>("creation_style_rename", { id, name });
 export const creationStyleDelete = (id: string): Promise<CreationState> => invoke<CreationState>("creation_style_delete", { id });
+export const creationMusicFolder = (folder: string | null): Promise<CreationState> => invoke<CreationState>("creation_music_folder", { folder });
 export const creationLearning = (on: boolean): Promise<CreationState> => invoke<CreationState>("creation_learning", { on });
 export const creationLearningReset = (): Promise<CreationState> => invoke<CreationState>("creation_learning_reset");
 export const creationScreen = (open: boolean): Promise<void> => invoke<void>("creation_screen", { open });

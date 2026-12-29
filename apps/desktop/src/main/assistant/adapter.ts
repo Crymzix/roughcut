@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { SoundBed } from '../creation/soundBeds'
 import { layerEditLock } from '../../shared/layerLocks'
 import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView } from '../../shared/assistant'
 import type { CropPath, Retention } from '../creation/crop-path'
@@ -66,6 +67,8 @@ export interface CutShot {
   brightness?: number
   look?: Look
   sound_db?: number
+  /** Background sound from other footage, for a shot without its own sound. It belongs to the clip, so it moves and goes away with it. */
+  bed?: SoundBed
   /** How long the sound goes on under the next shot. */
   linger_us?: number
   /** The picture of the shot before changes slowly into this one. */
@@ -129,6 +132,7 @@ const QUIET_DB = -14
 const ROUNDING_US = 2
 const LAYERS_AT_ONCE = 50
 const SOFT_EDGE_US = 60_000
+const BED_EDGE_US = 300_000
 const DISSOLVE_US = 400_000
 const TITLE_US = 3_500_000
 const TITLE_HEIGHT = 0.7
@@ -420,6 +424,7 @@ class Rehearsal {
     for (const s of spans) if (s.keep && !pinned.has(s.keep)) this.call('move_layers', { layer_ids: [s.keep, ...riders.get(s.keep) ?? []], t_start_us: s.start })
     const ids = this.place(fresh.map(s => ({ moment: { media_id: s.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: s.src_in_us, start: s.start, end: s.end })), home)
     fresh.forEach((s, i) => { this.dress(ids[i]!, s) })
+    this.bed(fresh.flatMap((s, i) => s.bed ? [{ id: ids[i]!, bed: s.bed }] : []))
     if (reshaped) for (const id of kept) this.reframe(id)
     const last = this.storyClips().at(-1)
     if (last && this.made.has(last.id) && cut.fade_out_us) this.call('update_layer_params', { layer_id: last.id, patch: { kind: last.params.kind, fade_out_us: Math.min(cut.fade_out_us, Math.floor((last.t_end_us - last.t_start_us) / 2)) } })
@@ -522,6 +527,23 @@ class Rehearsal {
     if (!segments.length) return
     const { cue_layer_ids } = this.call<{ cue_layer_ids: string[] }>('apply_transcripts', { transcripts: [{ word_timing: 'none', segments }] })
     for (const id of cue_layer_ids) this.made.add(id)
+  }
+
+  private bed(list: ReadonlyArray<{ id: string; bed: SoundBed }>): void {
+    if (!list.length) return
+    const spans = list.map(({ id, bed }) => { const l = this.layer(id); return { id, bed, start: l.t_start_us, end: Math.min(l.t_end_us, this.grid(l.t_start_us + bed.length_us)) } })
+    const track_id = this.newTrack()
+    for (let i = 0; i < spans.length; i += LAYERS_AT_ONCE) {
+      const part = spans.slice(i, i + LAYERS_AT_ONCE)
+      const { layers } = this.call<{ layers: Array<{ layer_id: string }> }>('add_layers', { layers: part.map(({ bed, start, end }) => ({ track_id, t_start_us: start, t_end_us: end, content: { kind: 'audio', media_id: bed.media_id, src_in_us: bed.src_in_us, role: 'sfx' } })) })
+      part.forEach(({ id, bed, start, end }, n) => {
+        const { layer_id } = layers[n]!
+        this.made.add(layer_id)
+        const edge = Math.min(BED_EDGE_US, Math.floor((end - start) / 4))
+        this.patchSound(layer_id, { gain_db: bed.gain_db, fade_in_us: bed.fade_in ? edge : 0, fade_out_us: bed.fade_out ? edge : 0 })
+        this.call('create_link', { layer_ids: [id, ...this.partners(this.layer(id)), layer_id], reassign: true })
+      })
+    }
   }
 
   private layBed(music: NonNullable<Cut['music']>, end: number, fade: number): void {
@@ -635,6 +657,7 @@ class Rehearsal {
     const ids = this.place(spans.map(({ shot, start, end }) => ({ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start, end })), track)
     const look = Object.fromEntries(clip.effects.flatMap(e => LOOK_KINDS.some(k => k === e.kind) && e.params.amount?.mode === 'Static' ? [[e.kind, e.params.amount.value]] : []))
     spans.forEach(({ shot }, i) => { this.dress(ids[i]!, { ...shot, look }) })
+    this.bed(spans.flatMap(({ shot }, i) => shot.bed ? [{ id: ids[i]!, bed: shot.bed }] : []))
     if (ids.length === 1) {
       this.follows.set(clip.id, ids[0]!)
       const next = this.soundOf(this.layer(ids[0]!))[0]?.id

@@ -18,6 +18,8 @@ const kindOf = (file: string): 'picture' | 'sound' | 'unsupported' | null => {
   return PICTURES.has(ext) ? 'picture' : SOUNDS.has(ext) ? 'sound' : UNSUPPORTED.has(ext) ? 'unsupported' : null
 }
 
+export const isSound = (file: string): boolean => kindOf(file) === 'sound'
+
 /** The media in the given files and folders. It reads the folders only. Hidden files and links to folders do not count. */
 export async function mediaIn(paths: readonly string[]): Promise<{ files: string[]; pictures: number; unsupported: string[] }> {
   const out = new Set<string>()

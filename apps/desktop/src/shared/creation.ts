@@ -95,6 +95,23 @@ export interface WatchedReport {
   sections: Array<{ mark: string; start_us: number; end_us: number; summary: string; opening: string; pace: string; sound: string; faults: Array<{ at_us: number; fault: string; advice: string }> }>
 }
 
+export const SOUND_CODES = ['unexpected_silence', 'excessive_silence', 'missing_soundtrack', 'dialogue_interrupted', 'abrupt_audio_cut', 'music_ends_early', 'inconsistent_dialogue_level', 'excessive_music', 'inaudible_dialogue', 'ambient_discontinuity', 'source_audio_missing', 'audio_video_desync'] as const
+/** `value` is seconds, a share in percent, a count, decibels or milliseconds, as the code needs. */
+export interface SoundFinding { code: (typeof SOUND_CODES)[number]; severity: EditorialSeverity; start_us: number; end_us: number; value: number }
+export type SilenceReason = 'pause' | 'muted' | 'no_music' | 'no_source_sound' | 'not_used' | 'quiet_source' | 'music_ended' | 'source_missing'
+export interface SoundInterval { start_us: number; end_us: number; kind: 'dialogue' | 'music' | 'ambience' | 'silence' | 'unknown'; expected: boolean; reason?: SilenceReason }
+/** What a listener hears. `missing_us` is the silence that nobody chose. */
+export interface SoundReview {
+  total_us: number; audible_us: number; silent_us: number; missing_us: number; longest_silence_us: number
+  dialogue_us: number; music_us: number; ambience_us: number
+  abrupt: number
+  intervals: SoundInterval[]
+  /** False when the app knows only the timeline and not the finished video. */
+  measured: boolean
+  confidence: number
+  findings: SoundFinding[]
+}
+
 /** What the app measured in the finished video. `lufs` is null for a video without sound. */
 export interface CreationReview {
   score: number
@@ -104,6 +121,7 @@ export interface CreationReview {
   repairs: number
   /** Facts about the story and the cuts. Absent in the versions of an older app. */
   editorial?: EditorialFinding[]
+  sound?: SoundReview
 }
 
 export interface CreationVersion {
@@ -153,7 +171,7 @@ export interface CreationJobView {
   background: boolean
 }
 
-export const COMPARISON_REASONS = ['empty', 'black', 'silent', 'clipped', 'lost_edits', 'wrong_length', 'length_impossible', 'not_measured', 'repairs_first', 'more_story', 'less_story', 'cleaner_cuts', 'rougher_cuts', 'stronger_opening', 'weaker_opening', 'stronger_ending', 'weaker_ending', 'keeps_subject', 'loses_subject', 'better_level', 'worse_level', 'too_close'] as const
+export const COMPARISON_REASONS = ['empty', 'black', 'silent', 'clipped', 'lost_edits', 'wrong_length', 'length_impossible', 'not_measured', 'repairs_first', 'more_story', 'less_story', 'cleaner_cuts', 'rougher_cuts', 'stronger_opening', 'weaker_opening', 'stronger_ending', 'weaker_ending', 'keeps_subject', 'loses_subject', 'better_level', 'worse_level', 'more_sound', 'less_sound', 'too_close'] as const
 export type ComparisonReason = (typeof COMPARISON_REASONS)[number]
 /** What the measurements say about the version from the second look next to the video of the user. Null: they do not show which one is better. */
 export interface Comparison { recommended: string | null; confidence: 'low' | 'medium' | 'high'; reasons: ComparisonReason[] }
@@ -210,6 +228,8 @@ export interface CreationState {
   notes: CreationNote[]
   options: CreationOptions
   has_music: boolean
+  /** The folder with music that the user chose, or null. */
+  music_folder: string | null
   has_speech: boolean
   /** The clips on the timeline. Empty while the app works. */
   shots: CreationShot[]

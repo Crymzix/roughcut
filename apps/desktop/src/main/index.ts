@@ -2127,6 +2127,7 @@ void app.whenReady().then(async () => {
         case 'creation_style_add': return creation.addStyle(args.path)
         case 'creation_style_rename': return creation.renameStyle(String(args.id), args.name)
         case 'creation_style_delete': return creation.deleteStyle(String(args.id))
+        case 'creation_music_folder': return creation.setMusicFolder(args.folder)
         case 'creation_learning': return creation.setLearning(args.on === true)
         case 'creation_learning_reset': return creation.forgetLearned()
         case 'creation_screen': await creation.setScreen(args.open); return null

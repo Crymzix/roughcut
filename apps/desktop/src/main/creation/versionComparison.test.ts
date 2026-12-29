@@ -9,7 +9,7 @@ const covers = (required: string[], missing: string[] = [], over: Partial<Versio
 }
 const facts = (over: Partial<VersionFacts> = {}): VersionFacts => ({
   versionId: 'first', source: 'baseline', shots: 10, score: 60, issues: [], findings: [], coverage: covers(['a', 'b']), lostEdits: 0,
-  openingScore: 0.5, endingScore: 0.5, subjectRetention: 0.95, frames: 900, askedFrames: null, rendered: { lufs: -14, peak_db: -1.6 }, ...over,
+  openingScore: 0.5, endingScore: 0.5, subjectRetention: 0.95, frames: 900, askedFrames: null, sound: null, rendered: { lufs: -14, peak_db: -1.6 }, ...over,
 })
 const next = (over: Partial<VersionFacts> = {}) => facts({ versionId: 'next', source: 'local', ...over })
 const verdict = (over: Partial<VersionFacts>, first: Partial<VersionFacts> = {}) => compare(assess(facts(first)), assess(next(over)))

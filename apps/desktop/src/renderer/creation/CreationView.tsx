@@ -8,11 +8,11 @@ import { AppIcon } from "@/components/AppIcon";
 import { Button } from "@/components/ui/button";
 import { AppInput } from "../components/AppInput";
 import { WindowControls } from "../components/WindowControls";
-import { CREATION_STAGES, LONGEST_TITLE, LOOK_IDS, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type StudyView } from "../../shared/creation";
+import { CREATION_STAGES, LONGEST_TITLE, LOOK_IDS, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type SoundReview, type StudyView } from "../../shared/creation";
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
-  creationAdd, creationCancel, creationDirect, creationDuplicate, creationFavourite, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave, creationScreen, creationWatch,
+  creationAdd, creationCancel, creationDirect, creationDuplicate, creationFavourite, creationMusicFolder, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave, creationScreen, creationWatch,
 } from "../ipc";
 import { LearnedPart, StylePart } from "./CreationStyle";
 import { DirectorPart } from "./DirectorPart";
@@ -241,6 +241,7 @@ function Results({ state }: { state: CreationState }) {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void add()}>{t("creation.add_files")}</Button>
           </section>
         )}
+        {(isCurrent || state.edited) && !looked && <MusicPart folder={state.music_folder} disabled={busy} onUse={refine} act={act} />}
         {(isCurrent || state.edited) && !looked && <StylePart state={state} disabled={busy} onUse={refine} />}
         {(isCurrent || state.edited) && !looked && state.shots.length > 0 && (
           <details className="creation-shots">
@@ -266,6 +267,26 @@ function Results({ state }: { state: CreationState }) {
         <LearnedPart learning={state.learning} />
       </aside>
     </main>
+  );
+}
+
+function MusicPart({ folder, disabled, onUse, act }: { folder: string | null; disabled: boolean; onUse: (change: RefineInput) => Promise<unknown>; act: (work: () => Promise<unknown>) => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const { run } = useCreationStore();
+  const choose = () =>
+    act(async () => {
+      const picked = await openDialog({ directory: true });
+      if (typeof picked === "string" && await run(creationMusicFolder(picked))) await onUse({ kind: "music", on: true });
+    });
+  return (
+    <section aria-labelledby="creation-music">
+      <h3 id="creation-music">{t("creation.music.title")}</h3>
+      <p className="creation-note">{folder ? t("creation.music.uses", { folder }) : t("creation.music.hint")}</p>
+      <div className="creation-chips">
+        <Button size="sm" disabled={disabled} onClick={() => void choose()}>{t(folder ? "creation.music.change" : "creation.music.choose")}</Button>
+        {folder && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void act(() => run(creationMusicFolder(null)))}>{t("creation.music.stop")}</Button>}
+      </div>
+    </section>
   );
 }
 
@@ -369,6 +390,12 @@ function VersionRow({ version, current, looked, disabled, onLook }: { version: C
   );
 }
 
+/** The share of the silence says the same as each silent part, so then only the share shows. */
+const soundLines = (sound: SoundReview | undefined) => {
+  const all = sound?.findings ?? [];
+  return all.filter((f) => f.code !== "unexpected_silence" || !all.some((o) => o.code === "excessive_silence")).slice(0, 4);
+};
+
 function Notes({ version }: { version: CreationVersion }) {
   const { t } = useTranslation();
   const { review, notes } = version;
@@ -379,11 +406,14 @@ function Notes({ version }: { version: CreationVersion }) {
         <li key={n.code}>{t(`creation.note.${n.code}`, { value: Math.abs(n.value), count: Math.abs(n.value) })}</li>
       ))}
       {version.story && version.story.parts > 1 && <li>{t("creation.story", { count: version.story.parts, shown: version.story.parts - version.story.missing })}</li>}
-      {review && (review.issues.length === 0 ? !review.editorial?.length && <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
+      {review && (review.issues.length === 0 ? !review.editorial?.length && !review.sound?.findings.length && <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
         <li key={`${i.code}${i.at_us}${n}`}>{formatMediaDuration(i.at_us)}: {t(`assistant.review_${i.code}`, { value: i.value })}</li>
       )))}
       {review?.editorial?.filter((f) => f.code !== "missing_event").slice(0, 5).map((f, n) => (
         <li key={`${f.code}${f.start_us}${n}`}>{formatMediaDuration(f.start_us)}: {t(`creation.finding.${f.code}`, { value: f.value, count: f.value })}</li>
+      ))}
+      {soundLines(review?.sound).map((f) => (
+        <li key={`${f.code}${f.start_us}`}>{formatMediaDuration(f.start_us)}: {t(`creation.sound.${f.code}`, { value: Math.abs(f.value), count: Math.abs(f.value) })}</li>
       ))}
       {review && review.repairs > 0 && <li>{t("creation.repairs", { count: review.repairs })}</li>}
     </ul>
