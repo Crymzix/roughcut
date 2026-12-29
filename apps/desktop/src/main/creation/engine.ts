@@ -9,7 +9,7 @@ import type { VideoChange } from '../assistant/assistant'
 import { reviewTimeline } from '../assistant/review'
 import type { FootageLibrary } from '../library/library'
 import type { MediaItem, Project } from '../state/model'
-import { coverageOf, requirementsOf, type Requirement, type ShownPart } from './coverage'
+import { coverageOf, requirementsOf, sharedRequirements, versionCoverage, type Requirement, type ShownPart } from './coverage'
 import { editsBetween, nearestTo } from './edit-diff'
 import { eventsOf, type Grouping } from './events'
 import { freeName, mediaIn, nameFor } from './files'
@@ -22,7 +22,7 @@ import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type E
 import { profileOf, typeOf, type ProjectProfile } from './profile'
 import type { AppliedStyle, StyleFacts } from './reference'
 import { levelChange, roomOf, scoreOf, type PreviewFacts } from './review'
-import { makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
+import { mostOf, makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
 import type { CameraPath } from './camera-motion'
 import type { Size } from './crop-path'
@@ -244,7 +244,7 @@ export class CreationEngine {
     if (!PARTS_ONLY.includes(change.kind)) this.refuseLocked()
     const root = rootOf(project)
     const length = Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))) / 1e6
-    const limit = (s: number) => Math.round(Math.min(LONGEST_VIDEO_S, Math.max(SHORTEST_VIDEO_S, s)) * 10) / 10
+    const limit = (s: number) => Math.round(Math.min(LONGEST_VIDEO_S, Math.max(SHORTEST_VIDEO_S, s)) * 1000) / 1000
     const options = { ...this.state().options, length_s: limit(length), shape: shapeOfCanvas(root.width, root.height)! }
     const pace = (n: number) => Math.min(3, Math.max(-3, options.pace + n))
     if (change.kind === 'shorter') options.length_s = limit(length * 0.7)
@@ -639,7 +639,7 @@ export class CreationEngine {
       const story = requirementsOf(best.sequence.coverage, material.events)
       this.keep({ ...project, ...cutting }, 'enhanced', { id, name: plan?.title || concept?.title || null, body: { ...this.newBody({ paths: [], name: '' }), plan, options: withLook, story, profile: canvas, direction: best.direction, directions: directionsFor(canvas, material).map(d => d.id), media: this.pictures(project).map(m => m.file_hash_blake3) }, clips: cut.shots.map(s => ({ media_id: s.media_id, src_in_us: s.src_in_us, t_start_us: 0, t_end_us: s.length_us })) })
       const drafted = this.drafted(cut.shots)
-      end('ready', id, this.judge(this.assessed(id, plan ? 'gemini' : 'local', cutting, drafted, material, null), material))
+      end('ready', id, this.judge(this.assessed({ id, source: plan ? 'gemini' : 'local', cutting, clips: drafted, story, review: null }, material), material))
       return null
     }
     end('nothing_better')
@@ -721,7 +721,14 @@ export class CreationEngine {
     return clips.map(c => ({ hash: media_pool[c.media_id]?.file_hash_blake3 ?? '', start_us: c.src_in_us, end_us: c.src_in_us + c.t_end_us - c.t_start_us }))
   }
   private covers(story: readonly Requirement[], clips: Parameters<CreationEngine['shown']>[0]) {
-    return coverageOf(story, this.shown(clips), new Set(Object.values(this.needProject().media_pool).map(m => m.file_hash_blake3)))
+    return coverageOf(story, this.shown(clips), this.mediaHere())
+  }
+  /** A linked file that is not there now cannot be in a video. */
+  private mediaHere(): ReadonlySet<string> {
+    return new Set(Object.values(this.needProject().media_pool).filter(m => this.deps.exists(m.path_abs)).map(m => m.file_hash_blake3))
+  }
+  private mostFrames(moments: readonly EditorialMoment[], fps: ProjectProfile['fps']): number {
+    return usToFrames(moments.filter(m => m.usable).reduce((n, m) => n + mostOf(m), 0), fps)
   }
 
   private storyNow(project: string): Requirement[] {
@@ -1551,8 +1558,10 @@ export class CreationEngine {
     const made = timelineMark(this.needProject()) === body.laid ? { cutting: this.needProject(), clips: this.deps.editor.getClips() } : null
     // The user knows the first video, so it stays on the timeline until the user takes the new one.
     if (timelineMark(this.needProject()) === body.laid) this.backTo(body.base)
-    const comparison = version && made && timelineMark(this.needProject()) === body.base ? this.judge(this.assessed(version.id, body.plan ? 'gemini' : 'local', made.cutting, made.clips, material, body.review), material) : null
-    if (comparison && comparison.recommended !== null && comparison.recommended !== body.version_id && !body.plan) { this.putBack(job, 'nothing_better'); return }
+    const assessed = version && made && timelineMark(this.needProject()) === body.base ? this.assessed({ id: version.id, source: body.plan ? 'gemini' : 'local', cutting: made.cutting, clips: made.clips, story: body.story ?? version.info.story ?? [], review: body.review }, material) : null
+    const comparison = assessed && this.judge(assessed, material)
+    // Each usable version stays, also when the app recommends the first one. Only a version with a fault goes away.
+    if (assessed && !assessed.technicalValidity && comparison?.recommended && comparison.recommended !== body.version_id) { this.putBack(job, 'nothing_better'); return }
     Object.assign(body, { study: 'ready', better: body.version_id, comparison })
   }
 
@@ -1561,7 +1570,7 @@ export class CreationEngine {
     const project = this.needProject()
     const version = this.deps.store.versions(project.project_id).find(v => v.info.fingerprint === timelineMark(project))
     const source = !version || version.kind === 'yours' ? 'manual' : version.info.plan ? 'gemini' : version.kind === 'enhanced' ? 'local' : 'baseline'
-    const first = this.assessed(version?.id ?? '', source, project, this.deps.editor.getClips(), material, version?.info.review ?? null)
+    const first = this.assessed({ id: version?.id ?? '', source, cutting: project, clips: this.deps.editor.getClips(), story: version?.info.story ?? [], review: version?.info.review ?? null }, material)
     const comparison = compare(first, made)
     this.deps.record?.({ kind: 'comparison', first, next: made, ...comparison })
     return comparison
@@ -1572,22 +1581,26 @@ export class CreationEngine {
     return shots.map((s, i) => ({ id: `${i}`, media_id: s.media_id, still: false, src_in_us: s.src_in_us, t_start_us: at, t_end_us: at += s.length_us, mine: true, locked: false, placed: false }))
   }
 
-  private assessed(versionId: string, source: VersionSource, cutting: Cutting, clips: Timeline, material: Material, review: CreationReview | null): CandidateAssessment {
+  /** `story` is the own story of this version, because the timeline can show another version now. */
+  private assessed({ id: versionId, source, cutting, clips, story, review }: { id: string; source: VersionSource; cutting: Cutting; clips: Timeline; story: readonly Requirement[]; review: CreationReview | null }, material: Material): CandidateAssessment {
     const now = this.needProject()
     const project = { ...now, compositions: cutting.compositions, root_id: cutting.root_id }
     const { fps } = rootOf(project)
     const shots = this.placed(clips, material.moments, material.clips).map((p, i) => ({ ...p, id: clips[i]!.id, t_start_us: clips[i]!.t_start_us }))
-    const coverage = this.covers(this.storyNow(now.project_id), clips)
+    const mine = this.deps.editor.getClips().filter(c => !c.mine)
+    const coverage = versionCoverage({ shared: sharedRequirements(material.events, this.shown(mine)), story, parts: this.shown(clips), media: this.mediaHere() })
+    const missing = coverage.shared.missing.length + coverage.narrative.missing.length
     const kept = new Map(clips.flatMap(c => { const n = this.keeps.get(keepKey({ ...c, length_us: c.t_end_us - c.t_start_us }, rootOf(project))); return n === undefined ? [] : [[c.id, n] as const] }))
     const issues = reviewTimeline(project, id => this.deps.library()!.segments(id))
     const known = this.deps.store.versions(now.project_id).find(v => v.info.fingerprint === timelineMark(now))
     const asked = this.optionsNow(this.deps.store.versions(now.project_id), known?.id ?? null).length_s
     const frames = usToFrames(Math.max(0, ...clips.map(c => c.t_end_us)), fps)
     return assess({
-      versionId, source, shots: shots.length, frames, askedFrames: asked === undefined ? null : usToFrames(asked * 1e6, fps), fps: fps.num / fps.den,
-      score: this.valueOf(shots, material, issues, coverage.missing.length, fps),
+      versionId, source, shots: shots.length, frames, askedFrames: asked === undefined ? null : usToFrames(asked * 1e6, fps),
+      leastFrames: usToFrames(mine.reduce((n, c) => n + c.t_end_us - c.t_start_us, 0), fps), mostFrames: this.mostFrames(material.moments, fps),
+      score: this.valueOf(shots, material, issues, missing, fps),
       issues: [...issues, ...(review?.issues.filter(i => i.code === 'black') ?? [])],
-      findings: findingsOf(shots, { missing: coverage.missing.length, scenes: material.scenes, kept }), coverage,
+      findings: findingsOf(shots, { missing, scenes: material.scenes, kept }), coverage,
       lostEdits: this.lostFrom(now, project),
       openingScore: shots[0]?.moment.scores.hook ?? null, endingScore: shots.at(-1)?.moment.scores.closing ?? null,
       subjectRetention: kept.size ? Math.min(...kept.values()) : null,

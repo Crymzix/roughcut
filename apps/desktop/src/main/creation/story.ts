@@ -16,7 +16,8 @@ export interface Section {
   /** The movement that fits here, 0 to 1. */
   energy: number
 }
-export type Need = 'required' | 'preferred' | 'optional' | 'unavailable'
+/** `excluded`: this telling leaves the event out on purpose. */
+export type Need = 'required' | 'preferred' | 'optional' | 'excluded' | 'unavailable'
 export interface Coverage { event: number; need: Need }
 export interface StoryBlueprint { type: ProjectType; sections: Section[]; coverage: Coverage[]; chronological: boolean; rhythm?: Rhythm }
 
@@ -34,7 +35,7 @@ export const SECTIONS: Record<ProjectType, Section[]> = {
   adventure: body(0.2, 0.4, 0.4, 0.75), vlog: body(0.1, 0.8, 0.1, 1), food: body(0.2, 0.5, 0.3, 0.9), product: body(0.25, 0.55, 0.2, 1),
   event: body(0.2, 0.4, 0.4), scenic: body(0.3, 0.5, 0.2, 1.05), mixed: body(0.2, 0.5, 0.3, 0.9),
 }
-const WORTH_IT = 0.45
+export const WORTH_IT = 0.45
 
 export const worthOf = (m: EditorialMoment): number => {
   const known = [m.scores.composition, m.scores.technical, m.scores.hook].filter((v): v is number => v !== null)

@@ -211,7 +211,7 @@ export function sequenceOf(plan: Plan, { moments, events }: Pick<Grouping, 'even
     shots: shots.map(({ moment, from_us }, i) => ({ moment, frames: lengths[i]!, keep: null, role: i === 0 ? 'opening' : i === shots.length - 1 ? 'closing' : 'build',
       src_in_us: moment.still ? 0 : Math.max(moment.room.start_us, Math.min(from_us, moment.room.end_us - frameToUs(lengths[i]!, fps))) })),
     frames, target: exact ? target : frames, missing_events: [], value: 0,
-    coverage: events.map(e => ({ event: e.index, need: !e.moments.some(m => m.usable) ? 'unavailable' : shown.has(e.index) ? 'required' : 'optional' })),
+    coverage: events.map(e => ({ event: e.index, need: !e.moments.some(m => m.usable) ? 'unavailable' : shown.has(e.index) ? 'required' : 'excluded' })),
   }
 }
 

@@ -109,8 +109,11 @@ function pairs(same: ReturnType<typeof likeness>): (a: EditorialMoment, b: Edito
   }
 }
 
+/** The longest time that one shot can fill. */
+export const mostOf = (m: EditorialMoment): number => m.still ? STILL_US.max : Math.min(LONGEST_US, m.room.end_us - m.room.start_us)
+
 const limitsOf = (m: EditorialMoment, section: Section, want_us: number, profile: ProjectProfile): LengthLimits => {
-  const room = m.still ? STILL_US.max : Math.min(LONGEST_US, m.room.end_us - m.room.start_us)
+  const room = mostOf(m)
   const max = Math.max(1, wholeFrames(section.role === 'opening' ? Math.min(room, LONGEST_OPENING_US) : room, profile.fps))
   const min = Math.min(max, usToFrames(m.still ? STILL_US.min : Math.min(SHORTEST_US, want_us), profile.fps))
   return { min, max, want: usToFrames(want_us * section.tempo, profile.fps) }

@@ -1145,6 +1145,7 @@ const zhCN: Resources = {
         clipped: "声音失真。",
         lost_edits: "没有保留你的全部修改。",
         wrong_length: "长度与你的要求不符。",
+        length_impossible: "这些片段无法达到你要求的长度。",
         not_measured: "应用没有检查成片。",
         repairs_first: "没有第一版视频的问题。",
         more_story: "展示了更多故事内容。",

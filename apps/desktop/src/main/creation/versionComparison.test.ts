@@ -3,9 +3,13 @@ import type { EditorialFinding } from '../../shared/creation'
 import type { ReviewIssue } from '../../shared/assistant'
 import { assess, compare, type VersionFacts } from './versionComparison'
 
+const covers = (required: string[], missing: string[] = [], over: Partial<VersionFacts['coverage']> = {}): VersionFacts['coverage'] => {
+  const none = { required: [], represented: [], missing: [], unavailable: [], preferred_missing: [], ratio: 1 }
+  return { shared: none, narrative: { ...none, required, missing, represented: required.filter(r => !missing.includes(r)) }, absentImportantEvents: [], intentionallyExcludedEvents: [], ...over }
+}
 const facts = (over: Partial<VersionFacts> = {}): VersionFacts => ({
-  versionId: 'first', source: 'baseline', shots: 10, score: 60, issues: [], findings: [], coverage: { required: ['a', 'b'], represented: ['a', 'b'], missing: [] }, lostEdits: 0,
-  openingScore: 0.5, endingScore: 0.5, subjectRetention: 0.95, frames: 900, askedFrames: null, fps: 30, rendered: { lufs: -14, peak_db: -1.6 }, ...over,
+  versionId: 'first', source: 'baseline', shots: 10, score: 60, issues: [], findings: [], coverage: covers(['a', 'b']), lostEdits: 0,
+  openingScore: 0.5, endingScore: 0.5, subjectRetention: 0.95, frames: 900, askedFrames: null, rendered: { lufs: -14, peak_db: -1.6 }, ...over,
 })
 const next = (over: Partial<VersionFacts> = {}) => facts({ versionId: 'next', source: 'local', ...over })
 const verdict = (over: Partial<VersionFacts>, first: Partial<VersionFacts> = {}) => compare(assess(facts(first)), assess(next(over)))
@@ -29,18 +33,42 @@ describe('versionComparison', () => {
     for (const source of ['local', 'gemini', 'manual'] as const) expect(verdict({ ...fault, source, score: 100, openingScore: 1 } as Partial<VersionFacts>)).toMatchObject({ recommended: 'first', reasons: [reason] })
   })
 
-  it('does not reject the plan of a director only because the app gives it a lower value', () => {
-    expect(verdict({ source: 'gemini', score: 40, openingScore: 0.2 }).recommended).toBeNull()
+  const SOURCES = ['baseline', 'local', 'gemini', 'hybrid', 'manual'] as const
+  it.each([
+    ['clearly better', { score: 75, openingScore: 0.9 }],
+    ['clearly worse', { score: 40, openingScore: 0.2 }],
+    ['a little lower, without a fault', { score: 57 }],
+    ['much lower, without a fault', { score: 45 }],
+    ['equal', {}],
+    ['mixed', { score: 80, openingScore: 0.9, endingScore: 0.1 }],
+    ['less story', { score: 80, coverage: covers(['a', 'b'], ['b']) }],
+    ['invalid', { shots: 0 }],
+    ['not rendered', { rendered: null }],
+  ] satisfies Array<[string, Partial<VersionFacts>]>)('gives the same result for each source: %s', (_name, over) => {
+    const usual = verdict({ ...over, source: 'local' })
+    for (const source of SOURCES) for (const other of SOURCES) expect(verdict({ ...over, source }, { source: other })).toEqual(usual)
   })
 
-  it('does not recommend the plan of a director only because a model made it', () => {
-    expect(verdict({ source: 'gemini' }).recommended).toBeNull()
-    expect(verdict({ source: 'gemini', score: 80, coverage: { required: ['a', 'b'], represented: ['a'], missing: ['b'] } })).toMatchObject({ recommended: null, reasons: ['less_story'] })
+  it('calls a somewhat lower value without a fault an honest tie', () => {
+    expect(verdict({ score: 57 })).toEqual({ recommended: null, confidence: 'low', reasons: ['too_close'] })
   })
 
-  it('gives the same facts the same result for each model', () => {
-    const over = { score: 75, openingScore: 0.9 }
-    expect(verdict({ ...over, source: 'gemini' })).toEqual(verdict({ ...over, source: 'local' }))
+  it('does not give the full value to a version that lost a part of its story', () => {
+    expect(verdict({ score: 80, coverage: covers(['a', 'b'], ['b']) })).toMatchObject({ recommended: null, reasons: ['less_story'] })
+  })
+
+  it('counts the needs of the project and of the own story together', () => {
+    const shared = { ...covers(['yours:0'], ['yours:0']).narrative }
+    expect(assess(next({ coverage: covers(['a', 'b'], [], { shared, intentionallyExcludedEvents: ['c'] }) })).coverage).toEqual({ required: 3, represented: 2, missing: ['yours:0'], absentImportant: [], excluded: ['c'] })
+  })
+
+  it.each([[1, true], [2, false], [15, false]])('a length that is %i frames wrong: valid is %s', (off, valid) => {
+    expect(assess(next({ askedFrames: 900, frames: 900 + off })).technicalValidity).toBe(valid)
+    expect(assess(next({ askedFrames: 900, frames: 900 - off })).technicalValidity).toBe(valid)
+  })
+
+  it('names a length that is not possible, and does not call the video broken', () => {
+    expect(assess(next({ askedFrames: 1800, frames: 900, mostFrames: 900 }))).toMatchObject({ technicalValidity: true, durationPolicy: 'infeasible', reasons: ['length_impossible'] })
   })
 
   it('leaves the choice to the user when one part is better and one is worse', () => {

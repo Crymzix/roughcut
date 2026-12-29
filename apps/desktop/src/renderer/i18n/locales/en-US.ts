@@ -1218,6 +1218,7 @@ const enUS = {
         clipped: "Its sound is distorted.",
         lost_edits: "It does not keep all of your edits.",
         wrong_length: "It does not have the length that you asked for.",
+        length_impossible: "The length that you asked for is not possible with these clips.",
         not_measured: "The app did not check the finished video.",
         repairs_first: "It does not have the faults of the first video.",
         more_story: "It shows more parts of the story.",

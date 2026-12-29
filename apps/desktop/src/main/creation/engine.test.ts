@@ -899,6 +899,18 @@ describe('the video service as the director', () => {
     expect(e.state().options.look).toBe('film')
   })
 
+  it('compares each version with its own story, after the first video is back on the timeline', async () => {
+    const record = vi.fn()
+    const twoDays = async (file: string) => Date.UTC(2024, 0, Number(/(\d+)\./.exec(file)![1]) < 5 ? 1 : 2, 10)
+    const e = engine({ ...directing(plan([S2(9), S2(8), S2(7)])).over, captured: twoDays, record })
+    const state = await run(e)
+    const { first, next } = record.mock.calls.map(([c]) => c as { kind: string; first: { coverage: object }; next: { coverage: object } }).find(c => c.kind === 'comparison')!
+    expect(first.coverage).toMatchObject({ required: 2, missing: [], excluded: [] })
+    expect(next.coverage).toMatchObject({ required: 1, missing: [] })
+    expect((next.coverage as { excluded: string[] }).excluded).toHaveLength(1)
+    expect(state.versions.map(v => v.story!.parts).sort()).toEqual([1, 2])
+  })
+
   it('shows the draft to the director, applies the new cut, and stops after two looks', async () => {
     const change = (...shots: unknown[]) => ({ problems: 'The start is slow.', ready: false, shots })
     const d = directing(plan([S2(1), S2(2), S2(3)]), change(S2(4), S2(2), S2(3)), change(S2(5), S2(2), S2(3)), change(S2(6), S2(2), S2(3)))

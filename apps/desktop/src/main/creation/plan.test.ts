@@ -82,7 +82,7 @@ describe('the cut from the plan', () => {
     const cut = sequenceOf(plan, { moments, events }, profile, false)!
     expect(cut.shots.map(s => [s.moment.id, s.src_in_us / S, s.frames])).toEqual([['m3', 4, 30], ['m1', 3, 60], ['m2', 3, 90]])
     expect(cut.shots.map(s => s.role)).toEqual(['opening', 'build', 'closing'])
-    expect(cut.coverage.map(c => c.need)).toEqual(['required', 'required', 'required', 'unavailable', 'optional'])
+    expect(cut.coverage.map(c => c.need)).toEqual(['required', 'required', 'required', 'unavailable', 'excluded'])
   })
   it('reaches a length that the user asked for, inside the footage', () => {
     const cut = sequenceOf(plan, { moments, events }, profile, true)!
