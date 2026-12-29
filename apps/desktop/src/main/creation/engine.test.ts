@@ -751,6 +751,38 @@ describe('the second look at the footage', () => {
     expect(e.state().study!.state).toBe('ready')
   })
 
+  it('renders and checks a version that it made without the screen, when the user comes back to the screen', async () => {
+    const e = engine({ library: deep().library, ...better() })
+    await make(e)
+    await e.studied()
+    const draft = e.state().study!.version!
+    expect(e.state().versions.find(v => v.id === draft)!.preview).toBeNull()
+    const before = spans()
+    await e.setScreen(true)
+    await e.studied()
+    const { study, versions } = e.state()
+    expect(spans(), 'the video of the user stays').toEqual(before)
+    expect(versions.find(v => v.id === draft)!.preview).not.toBeNull()
+    expect(study).toMatchObject({ state: 'ready', version: draft, comparison: { recommended: draft } })
+    await e.setScreen(false)
+    await e.setScreen(true)
+    expect(e.state().job!.state, 'nothing is left to do').toBe('ready')
+  })
+
+  it('keeps that version when the user leaves the screen before the end', async () => {
+    const e = engine({ library: deep().library, render: (_f, _h, signal) => e.state().versions.length > 1 || e.state().study ? new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped')))) : Promise.resolve() })
+    await make(e)
+    await e.studied()
+    const draft = e.state().study!.version!
+    const before = spans()
+    await e.setScreen(true)
+    await vi.waitFor(() => expect(e.state().study?.step).toBe('reviewing'))
+    await e.setScreen(false)
+    expect(spans()).toEqual(before)
+    expect(e.state().study).toMatchObject({ state: 'ready', version: draft, comparison: { recommended: null } })
+    expect(e.state().versions.some(v => v.id === draft)).toBe(true)
+  })
+
   it('says that it found nothing better, and adds no version', async () => {
     const same = library()
     const e = engine({ library: () => ({ ...same, unseen: () => 9 }) as unknown as FootageLibrary })
@@ -863,6 +895,22 @@ describe('the video service as the director', () => {
     on = true
     await e.directed()
     await e.studied()
+    expect(e.state().versions.find(v => v.id === e.state().study!.version)!.directed).not.toBeNull()
+  })
+
+  it('does not pay two times for a plan when the user leaves the screen during the check', async () => {
+    const d = directing(plan([S2(4), S2(5)]))
+    let hold = false
+    const e = engine({ ...d.over, render: (file, _h, signal) => hold
+      ? new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped'))))
+      : (writeFileSync(file, 'video'), hold = true, Promise.resolve()) })
+    await e.setScreen(true)
+    await e.start(files)
+    await e.settled()
+    await vi.waitFor(() => expect(e.state().study?.step).toBe('reviewing'))
+    await e.setScreen(false)
+    await e.studied()
+    expect(d.asked).toHaveLength(1)
     expect(e.state().versions.find(v => v.id === e.state().study!.version)!.directed).not.toBeNull()
   })
 

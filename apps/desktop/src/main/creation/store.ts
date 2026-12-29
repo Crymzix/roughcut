@@ -76,6 +76,10 @@ export interface JobBody {
   concept?: Concept | null
   /** The exact cut from the video service. */
   plan?: Plan | null
+  /** A cut of the video service that is not in a version yet. It cost money, so a restart uses it again. */
+  next_plan?: Plan | null
+  /** The version that this job renders and checks, because nobody saw its video. */
+  draft?: string
   /** How many times the video service watched the draft. */
   revisions?: number
   /** Why the video service did not direct the video, when it should have. */

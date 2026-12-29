@@ -415,11 +415,28 @@ export class CreationEngine {
   /** The user opens the editor: the timeline that the user knows comes back, and the second look goes on without it. */
   async setScreen(open: unknown): Promise<void> {
     this.screen = open === true
+    if (this.screen) this.finishDraft()
     const job = this.active?.job
     if (this.screen || !job || !inBackground(job.body)) return
     await this.stepAside('running')
     this.lookDeeper(job)
     this.changed()
+  }
+
+  /** The app made a version while the user worked on the timeline, so it has no video. Now the app can render it and check it. */
+  private finishDraft(): void {
+    const project = this.deps.project()
+    if (!project || this.active || this.study || this.closed || this.deps.locked()) return
+    const versions = this.deps.store.versions(project.project_id)
+    const job = this.deps.store.jobOf(project.project_id)
+    const draft = versions.find(v => v.id === job?.body.better)
+    const mark = timelineMark(project)
+    if (job?.state !== 'ready' || job.body.study !== 'ready' || !draft || draft.info.preview || !versions.some(v => v.id !== draft.id && v.info.fingerprint === mark) || this.deps.editor.getClips().some(c => c.locked)) return
+    const { info } = draft
+    this.begin({ project_id: project.project_id, dir: this.deps.dir(), stage: 'building', body: this.newBody({
+      paths: [], name: project.metadata.name, options: info.options, refine: { kind: 'enhance' }, study: 'running', trouble: job.body.trouble ?? null, base: mark, draft: draft.id, story: info.story ?? null, media: info.media,
+      profile: this.profileFor(this.material(), info.options), ...(info.direction ? { direction: info.direction } : {}), ...(info.directions ? { directions: info.directions } : {}), ...(info.plan ? { plan: info.plan, revisions: job.body.revisions ?? 0 } : {}),
+    }) })
   }
 
   /** The user always comes first. Work in the background stops and leaves the timeline as it was. */
@@ -518,7 +535,7 @@ export class CreationEngine {
     const abort = new AbortController()
     const study: Study = this.study = { job, abort, step: 'looking', progress: null, done: Promise.resolve() }
     const end = (state: NonNullable<JobBody['study']> | undefined, better: string | null = null, comparison: Comparison | null = null) => {
-      Object.assign(job.body, { study: state, better, comparison })
+      Object.assign(job.body, { study: state, better, comparison, ...(state === 'ready' || state === 'nothing_better' ? { next_plan: null } : {}) })
       this.record(job)
     }
     let next: Parameters<CreationEngine['begin']>[0] | null = null
@@ -577,13 +594,16 @@ export class CreationEngine {
     let material = this.material()
     const { options } = job.body
     const profile = (m: Material) => this.profileFor(m, options)
-    let plan: Plan | null = null
-    if (director && !trouble) {
+    const revisions = inBackground(job.body) ? job.body.revisions ?? 0 : 0
+    let plan = director && !trouble ? job.body.next_plan ?? (inBackground(job.body) ? job.body.plan : null) ?? null : null
+    if (director && !trouble && !plan) {
       show('directing')
       const canvas = profile(material)
       const music = options.music ? await this.chooseMusic(canvas, material.moments) : null
       plan = await this.planFor(director, material, canvas, options, music, '', signal).catch(e => { fails(e); return null })
       if (!plan) trouble ??= 'no_plan'
+      job.body.next_plan = plan
+      this.record(job)
     }
     if (trouble !== (job.body.trouble ?? null)) { job.body.trouble = trouble; this.record(job) }
     if (!plan) show('story')
@@ -604,7 +624,7 @@ export class CreationEngine {
       if (!best || (!plan && best.score < now + BETTER_VERSION) || this.isLike(best.sequence)) { end('nothing_better'); return null }
       const versions = this.deps.store.versions(project.project_id)
       if (this.screen && versions.some(v => v.kind !== 'yours' && v.info.fingerprint === mark)) {
-        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options: withLook, refine: { kind: 'enhance' }, study: 'running', trouble, ...(plan ? { plan, revisions: 0 } : { concept }) }) }
+        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options: withLook, refine: { kind: 'enhance' }, study: 'running', trouble, ...(plan ? { plan, revisions } : { concept }) }) }
       }
       this.planned = plan
       const cut = await this.cutOf(best.sequence, canvas, music, options.captions, signal, () => {}).finally(() => { this.planned = null })
@@ -797,10 +817,11 @@ export class CreationEngine {
     const project = this.deps.project()
     if (project && project.project_id === job.project_id) {
       if (body.laid && body.laid !== body.base && timelineMark(project) === body.laid) this.backTo(body.base)
-      if (body.version_id && timelineMark(this.needProject()) === body.base) this.deps.store.removeVersion(project.project_id, body.version_id)
+      if (body.version_id && (!body.draft || study === 'nothing_better') && timelineMark(this.needProject()) === body.base) this.deps.store.removeVersion(project.project_id, body.version_id)
     }
     Object.assign(job, { state: study === 'nothing_better' || study === 'running' ? 'ready' : 'cancelled' })
-    Object.assign(body, { study, better: null, comparison: null })
+    if (body.draft && study !== 'nothing_better') Object.assign(body, { study: 'ready', better: body.draft, comparison: { recommended: null, confidence: 'low', reasons: ['not_measured'] } satisfies Comparison })
+    else Object.assign(body, { study, better: null, comparison: null })
     this.record(job)
   }
 
@@ -1312,6 +1333,14 @@ export class CreationEngine {
       if (!this.shows(body)) throw new ChooseAgain()
       body.laid = timelineMark(project)
       this.keepDraft(job)
+      return
+    }
+    const draft = body.draft && this.deps.store.cutting(project.project_id, body.draft)
+    if (body.draft) {
+      if (!draft) throw new CreationRefused('The version is not there any more.')
+      this.deps.editor.restore('Show the new version', draft)
+      Object.assign(body, { laid: timelineMark(this.needProject()), version_id: body.draft })
+      this.record(job)
       return
     }
     this.saveYours(project)
