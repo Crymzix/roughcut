@@ -79,7 +79,7 @@ What this shows:
 - The local models find 6 to 7 parts of a story in this footage. Without them, each clip is its own event.
 - The scores differ by 2 points or less. That is too small to say that one video is better. A person must decide.
 - The memory does not include the model processes outside of the app.
-- **The sound of D and E is too quiet.** The app brings the clips to the same average, but a short peak reaches the limit and stops the raise. The renderer has no limiter. Most of these clips are silent, so footage with sound in each clip is a better test. The clip of the owner reached -14 LUFS.
+- **The sound of D and E was too quiet.** A short peak reached the limit and stopped the raise. Phase 3 corrected it, see below. Most of these clips are silent, so footage with sound in each clip is a better test. The clip of the owner reached -14 LUFS.
 
 **The runs found a real fault.** A shot at the exact end of a file could be one microsecond too long, and the timeline refused the complete edit. The better version then stopped with no result, and a first video could fail in the same way. The app now corrects that rounding, and `finishing.test.ts` holds the rule.
 
@@ -140,3 +140,43 @@ The same 50 clips (314 s), one run for each configuration, with the real service
 - The app marks the first shot of all three videos as slow (4.2 to 4.7 s).
 - No person has rated these videos yet, so this table does not choose a model.
 - The test starts the app without the launcher of Playwright, because that launcher uses a false keychain and the saved key cannot open.
+
+## After the first part of Phase 3, 2026-12-29
+
+The same 50 clips and the same computer. One run for each, with the first tools that prove which parts ran. Both runs are valid. The app exported the full video through the same command as the Export button and checked it.
+
+| | A before | A now | E before | E now |
+|---|---|---|---|---|
+| First video | 49 s | 53 s | 46 s | 55 s |
+| Better version ready | None | None | 376 s | 233 s |
+| Loudness | -16.7 LUFS | **-14.0** | -19.4 LUFS | **-14.2** |
+| True peak | Not measured | -1.5 dBTP | Not measured | -1.5 dBTP |
+| Faults of the app | A soft picture | A soft picture | None | None |
+| Score of the app | 88 | 88 | 89 | 89 |
+| Largest memory of the app | 1.1 GB | 1.1 GB | 2.0 GB | 1.5 GB |
+| Faults of the full export | Not checked | None | Not checked | None |
+| Original files | Same | Same | Same | Same |
+
+- **The sound is now at the target.** That was the clearest fault of the local versions.
+- The first video took 4 to 9 seconds more. One run is not enough to say why. This build of E did not have the correction of the camera shake.
+- The scores did not move, and they do not measure taste.
+- **Still no rating of a person.**
+
+## Cost and speed of all configurations
+
+One run for each. “None” means that the configuration does not have it, and “not measured” means that nobody has the number.
+
+| | First video | Better version | Cost | Loudness | Rating of a person |
+|---|---|---|---|---|---|
+| A. Base | 53 s | None | $0 | -14.0 LUFS | Not measured |
+| B. New rules | 49 s | None | $0 | -16.7 LUFS, old limiter | Not measured |
+| C. Local analysis | 50 s | 216 s | $0 | -13.3 LUFS, old limiter | Not measured |
+| D. Local planning | 49 s | 216 s | $0 | -20.0 LUFS, old limiter | Not measured |
+| E. All local parts | 55 s | 233 s | $0 | -14.2 LUFS | Not measured |
+| F. Helium and Neon | 49 s | 476 s | $0.61 | -14.0 LUFS | Not measured |
+| F2. Flash-Lite and Neon | 52 s | 638 s | $0.70 | -14.0 LUFS | Not measured |
+| F3. Helium and Helium | 51 s | 367 s | $0.47 | -14.0 LUFS | Not measured |
+
+## Default strategy
+
+Show the fast first video, then offer the version of E when local models are installed. Use Gemini only when the user turned it on. **This follows from speed, cost and privacy, not from taste.** The ratings can change it.

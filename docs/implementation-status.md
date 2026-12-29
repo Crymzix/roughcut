@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. **No online model has run in the app yet**. A test used one night clip of the owner, see [creation-evaluation.md](creation-evaluation.md).
+Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-3-status.md](phase-3-status.md) has the current work. Gemini directed three test videos from licensed clips. No person has rated a video.
 
 ## What works, with proof
 
@@ -28,7 +28,8 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | The crop follows a subject in the rendered file | `roughcut-reframe.spec.ts`, `crop-path.test.ts` |
 | Reference style and learned preferences | `roughcut-reference-style.spec.ts`, `reference.test.ts`, `preferences.test.ts` |
 | Second look with local models, with an edit of the user during the work | `roughcut-enhancement.spec.ts`, on request |
-| Blind comparison of versions | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. No person has rated yet. See [creative-evaluation.md](creative-evaluation.md) |
+| Blind comparison of versions, with proof of the parts that ran and a check of the full export | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. No person has rated yet. See [creative-evaluation.md](creative-evaluation.md) |
+| Loudness at -14 LUFS with a true peak of -1.5 dBTP at most | Rust tests of the export, and two full exports of real clips |
 | Similar shots | `roughcut-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
 
@@ -36,7 +37,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,028 pass, 10 skip, 0 fail |
+| Unit | 15,097 pass, 10 skip, 0 fail |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -46,19 +47,19 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | End to end, after Gemini as the director | Not a full run. 10 tests pass: Gemini as the director, the automatic video, recovery, the second look with real local models, the assistant, the library, the screens and Gemini |
 | End to end, after the key on the start screen | Not a full run. 5 tests pass: Gemini as the director, the automatic video, recovery, the screens and Gemini |
 | Go command | Pass |
-| Rust | Not a full run. 176 tests of the media jobs and the project packs pass |
+| Rust, main library | 913 pass, 9 ignored, 0 fail |
+| Scripts | 417 pass, 1 skip, 0 fail |
 
 **Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known.
 
 **On request only, with real local models:** `roughcut-eval.spec.ts` passes. `roughcut-reel.spec.ts` passes too, before the change to looks and titles. It has not run again after that change. See [model-benchmarks.md](model-benchmarks.md).
 
-**Not run:** the `@serial` end-to-end project, the full Rust tests, a signed build, Windows, Linux.
+**Not run:** the `@serial` end-to-end project, a signed build, Windows, Linux.
 
 ## Known limits
 
 - **The app package has no real signature.** `electron-builder --mac dir` makes `Roughcut.app`, and it opens on this Mac with macOS 14 as the minimum. The seal is local only, so another Mac can refuse the app.
 - **The assistant on this computer is experimental.** It makes plans, and it replaces one named shot through the creation engine.
-- **No test with an online model.** That needs a key and an approval of the cost. [frontier-models.md](frontier-models.md) has the comparison and the recommendation.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.
 - **Gemini directed three real videos from licensed clips.** They cost $0.47 to $0.70 each and took 6 to 11 minutes. No person has rated them, so the quality is not known. See [creative-evaluation.md](creative-evaluation.md).
 - **The notes of Gemini about the clips have no check for errors.** The real service accepts the clips and the drafts. No person has compared the notes with the clips.
@@ -67,7 +68,6 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.
 - **The automatic video has no** speed changes, or sound that starts before its picture. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
 - **Only one real clip of the owner and no real song yet.** Other tests use generated clips and openly licensed clips of Thailand. No person has rated a video.
-- **A video with short loud peaks can stay too quiet.** The renderer has no limiter, so the app stops the raise at the peak.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. There is no search for moved files: the user imports the file or its folder again, and the same bytes relink the clip. Files that an agent imports are always copies.
 - **HEIC photos need a Mac.** The app makes a JPEG copy in the project folder, with 8 bits for each color and without the HDR data or the Live Photo video.
