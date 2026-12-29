@@ -58,7 +58,7 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Show the first video before the local models finish | The user can export in about one minute. A better version is an offer, not a change. |
 | Let the language model name a direction, and let code choose the shots | The local model breaks exact rules. The code can check a direction. |
 | Move the crop with normal keyframes | The user can change them in the editor, and the preview and the export use the same path. |
-| Let a sound go on under the next shot, but never start early | A sound that starts early breaks the ripple edits of the timeline. |
+| Let a sound go on under the next shot, but never start early | Built and tested one time, then taken out. The timeline refuses “delete and close the gap” on the clip before an early sound, and that is a basic edit of the user. |
 | Offer looks without a warm or cold tone | The renderer has no effect for color temperature. A tint would also change the skin. |
 | Leave stabilization out | The bundled `ffmpeg` has only `deshake`, which moves the edges into the picture. The engine picks steady parts instead. |
 | Leave speed changes out | They change the sound and the time of the words. The fast and calm versions change the length of the shots. |

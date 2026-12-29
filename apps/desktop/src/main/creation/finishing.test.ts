@@ -88,44 +88,6 @@ describe('soft cuts', () => {
     expect(span(soundOf(first!.id))).toEqual([0, 1_500_000])
   })
 
-  it('starts a sound before its picture, in time with it, without a hole in the sound', () => {
-    const [a, b] = make({}, { lead_us: 500_000 }) as [ReturnType<typeof make>[0], ReturnType<typeof make>[0]]
-    expect([a, b].map(span)).toEqual([[0, 2 * S], [2 * S, 4 * S]])
-    const [before, early] = [soundOf(a.id), soundOf(b.id)]
-    expect(early.t_start_us).toBe(1_500_000)
-    expect(early.params.kind === 'Audio' && early.params.src_in_us, 'the sound stays in time with the picture').toBe(500_000)
-    expect(before.t_end_us, 'the sounds overlap for the fade').toBeGreaterThan(early.t_start_us)
-    expect(editor.getClips().every(c => c.mine)).toBe(true)
-  })
-
-  it('has no early sound when the file starts too late for it', () => {
-    const [a, b] = make({}, { lead_us: 500_000, src_in_us: 100_000 }) as [ReturnType<typeof make>[0], ReturnType<typeof make>[0]]
-    expect(soundOf(a.id).t_end_us).toBe(2 * S)
-    expect(soundOf(b.id).t_start_us).toBe(2 * S)
-  })
-
-  it('keeps the early sound when another edit comes, and takes it away with its clip', () => {
-    const [, b] = make({}, { lead_us: 500_000 })
-    editor.look('Look', LOOKS.film)
-    expect(soundOf(b!.id).t_start_us).toBe(1_500_000)
-    editor.recut('Again', cut([shot(1), shot(4)]))
-    const clips = editor.getClips()
-    expect(clips.map(c => span(soundOf(c.id)))).toEqual(clips.map(span))
-  })
-
-  it('lets the user trim a clip next to an early sound, and makes a new cut around it', () => {
-    for (const [which, edge, at] of [[0, 'out', 1_800_000], [1, 'in', 2_400_000], [1, 'out', 3_500_000]] as const) {
-      const clip = make({}, { lead_us: 500_000 })[which]!
-      user('trim_layer', { layer_id: clip.id, edge, t_edge_us: at })
-      const now = editor.getClips().find(c => c.id === clip.id)!
-      expect(now.mine).toBe(false)
-      const kept = shot(clip.media_id === id(1) ? 1 : 2, { keep: clip.id, length_us: now.t_end_us - now.t_start_us })
-      editor.recut('Again', cut([shot(5), kept, shot(4)]))
-      expect(editor.getClips()[1]).toMatchObject({ id: clip.id, src_in_us: now.src_in_us, mine: false })
-      user('delete_layers', { layer_ids: layers().map(l => l.id) })
-    }
-  })
-
   it('leaves a long sound that the user made', () => {
     const [first] = make({})
     const sound = soundOf(first!.id)
