@@ -137,6 +137,11 @@ function splitActions(room: Span, actions: readonly Action[]): Span[] {
   return [room.start_us, ...cuts].map((start_us, i) => ({ start_us, end_us: cuts[i] ?? room.end_us }))
 }
 
+/** The same moment, limited to one part of its file. */
+export function partOf(m: EditorialMoment, room: { start_us: number; end_us: number }): EditorialMoment {
+  return { ...m, room, curve: m.curve?.slice(Math.round((room.start_us - m.room.start_us) / STEP_US)) ?? m.curve }
+}
+
 /** The start of the best part with this length inside the shot. */
 export function bestStart(m: Pick<EditorialMoment, 'room' | 'curve' | 'speech' | 'peak_us' | 'still' | 'actions'>, length_us: number): number {
   const { start_us, end_us } = m.room

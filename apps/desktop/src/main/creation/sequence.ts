@@ -1,7 +1,7 @@
 import { alike } from '../library/similar'
 import type { FootageEvent } from './events'
 import { cutsToBeats, frameToUs, shareFrames, usToFrames, wholeFrames, type LengthLimits } from './frames'
-import { bestStart, overlapUs, type EditorialMoment, type MomentScores } from './moments'
+import { bestStart, partOf, overlapUs, type EditorialMoment, type MomentScores } from './moments'
 import type { ProjectProfile } from './profile'
 import type { Direction } from './directions'
 import { wantedFor } from './pacing'
@@ -386,6 +386,21 @@ function placeKept(shots: Shot[], kept: readonly KeptClip[], eventOf: Map<string
     after = at + 1
   })
   return out
+}
+
+/** Parts that the video does not show, of clips that it shows in another place. */
+export function otherPartsFor(length_us: number, used: ReadonlyArray<{ moment: EditorialMoment; src_in_us: number; length_us: number }>, moments: readonly EditorialMoment[], neighbours: readonly EditorialMoment[], section: Section): Array<{ moment: EditorialMoment; src_in_us: number; value: number }> {
+  return moments.filter(m => m.usable && !m.still && !m.flags.some(f => f.code === 'frozen') && !neighbours.some(n => n.media_id === m.media_id)).flatMap(m => {
+    const taken = used.filter(u => u.moment.media_id === m.media_id).map(u => ({ start_us: u.src_in_us, end_us: u.src_in_us + u.length_us })).sort((a, b) => a.start_us - b.start_us)
+    const parts: Array<{ start_us: number; end_us: number }> = []
+    let from = m.room.start_us
+    for (const t of [...taken, { start_us: m.room.end_us, end_us: m.room.end_us }]) {
+      const end = Math.min(t.start_us, m.room.end_us)
+      if (end - from >= length_us) parts.push({ start_us: from, end_us: end })
+      from = Math.max(from, t.end_us)
+    }
+    return parts.map(room => ({ moment: m, src_in_us: bestStart(partOf(m, room), length_us), value: meritOf(m, section, WEIGHTS) }))
+  }).sort((a, b) => b.value - a.value || a.moment.id.localeCompare(b.moment.id))
 }
 
 /** Other shots for one place, best first. Each one is long enough, and the video does not use it yet. */

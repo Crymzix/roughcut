@@ -640,11 +640,20 @@ starting at 0 stays and does not refuse (a title over the head of the film stays
 while the leading silence closes beneath); a linked partner of a deleted layer
 gets no such pass.
 
+**A sound that starts before its picture (J-cut).** The picture is the anchor of a
+linked pair. An audio member that starts before the first picture of its link, and
+still plays under that picture, moves and stays *with* the picture: it neither
+refuses as inside the hole nor as reaching across it. When it has no room left
+before 0, its head is trimmed. Deleting a linked pair vacates the time of the
+picture only, not the early or late part of its sound. A landing on another sound
+of the same lane still refuses (`RippleCollision`). A closing without a trim
+(`shift_layers`) refuses when it needs that cut.
+
 **Links.** A linked set may have members before the hole and after it; that is
 allowed — bringing the later pieces up to the earlier ones is the point. A member
 that *reaches across* a hole (starts before it, ends after its start) while
-another member of that link would move refuses (`RippleLinkStraddles`) — a J-cut
-would drift off its picture. To remove one member of a link, `Alt`-click it.
+another member of that link would move refuses (`RippleLinkStraddles`), unless it
+is such an early sound. To remove one member of a link, `Alt`-click it.
 
 **Transitions, markers, time.** A transition with both participants downstream
 travels; at fractional rates its `duration_us` and borrowed tail are re-derived

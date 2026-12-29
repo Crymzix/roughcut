@@ -7,7 +7,7 @@ import { cutsToBeats, frameToUs, shareFrames, usToFrames, type Fps } from './fra
 import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { musicStart } from './music'
 import { profileOf } from './profile'
-import { dice, makeSequence, replacementsFor, STYLES, type KeptClip, type SequenceInput } from './sequence'
+import { dice, makeSequence, otherPartsFor, replacementsFor, STYLES, type KeptClip, type SequenceInput } from './sequence'
 import { levelChange, MOST_LIMITING_DB } from './review'
 import { blueprintOf, sectionsFor } from './story'
 import { capturedAt, dateInName } from './capture'
@@ -123,6 +123,20 @@ describe('the choice of shots', () => {
       expect(['m0', 'm1']).not.toContain(f.moment.media_id)
       expect(f.src_in_us + 4 * S).toBeLessThanOrEqual(f.moment.room.end_us)
     }
+  })
+
+  it('finds a part of a used clip that the video does not show, and not beside the same clip', () => {
+    const list = many(3)
+    const [opening] = sectionsFor(input(list).blueprint(3), 3)
+    const used = list.map(moment => ({ moment, src_in_us: moment.room.start_us, length_us: S }))
+    const found = otherPartsFor(S, used, list, [list[1]!], opening!)
+    expect(new Set(found.map(f => f.moment.media_id))).toEqual(new Set(['m0', 'm2']))
+    for (const f of found) {
+      expect(f.src_in_us).toBeGreaterThanOrEqual(f.moment.room.start_us + S)
+      expect(f.src_in_us + S).toBeLessThanOrEqual(f.moment.room.end_us)
+    }
+    const all = list.map(moment => ({ moment, src_in_us: moment.room.start_us, length_us: moment.room.end_us - moment.room.start_us }))
+    expect(otherPartsFor(S, all, list, [], opening!)).toEqual([])
   })
 })
 

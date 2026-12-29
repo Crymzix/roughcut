@@ -25,7 +25,7 @@ import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type E
 import { profileOf, typeOf, type ProjectProfile } from './profile'
 import type { AppliedStyle, StyleFacts } from './reference'
 import { levelChange, roomOf, scoreOf, type PreviewFacts } from './review'
-import { mostOf, makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
+import { mostOf, makeSequence, meritOf, otherPartsFor, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
 import type { CameraPath } from './camera-motion'
 import type { Size } from './crop-path'
@@ -1463,8 +1463,10 @@ export class CreationEngine {
     const missing = (list: typeof timeline) => this.covers(story, list).missing.length
     const gaps = missing(timeline)
     const keepsStory = (r: { moment: EditorialMoment; src_in_us: number }) => missing(timeline.map((c, i) => i === index ? { ...c, media_id: r.moment.media_id, src_in_us: r.src_in_us } : c)) <= gaps
-    const all = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, [at[index - 1], at[index + 1]].flatMap(n => n ? [n.moment] : []), section)
-    const best = all.find(keepsStory) ?? (why === 'asked' ? all[0] : undefined)
+    const beside = [at[index - 1], at[index + 1]].flatMap(n => n ? [n.moment] : [])
+    const all = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, beside, section)
+    const asked = () => all[0] ?? otherPartsFor(now.length_us, at, moments, beside, section)[0]
+    const best = all.find(keepsStory) ?? (why === 'asked' ? asked() : undefined)
     if (!best || (why === 'better' && best.value < meritOf(now.moment, section, WEIGHTS) + BETTER_SHOT)) return null
     return best
   }

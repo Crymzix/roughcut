@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-3-status.md](phase-3-status.md) has the current work. Gemini directed three test videos from licensed clips. No person has rated a video.
+Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-4-status.md](phase-4-status.md) has the current work, and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. No person has rated a video.
 
 ## What works, with proof
 
@@ -30,6 +30,9 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | Second look with local models, with an edit of the user during the work | `roughcut-enhancement.spec.ts`, on request |
 | Blind comparison of versions, with proof of the parts that ran and a check of the full export | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. No person has rated yet. See [creative-evaluation.md](creative-evaluation.md) |
 | Loudness at -14 LUFS with a true peak of -1.5 dBTP at most | Rust tests of the export, and two full exports of real clips |
+| A video from files with and without sound has no silence of one second or more, also in the exported file | `roughcut-audio-continuity.spec.ts`, with generated clips |
+| The hybrid cut: the director gives the story, the app corrects the exact cut and names each change | `narrativeOptimizer.test.ts`, `hybridDirector.test.ts`, `roughcut-director.spec.ts` with a stand-in, and one run with the old answer of Gemini and real clips |
+| A sound that starts before its picture stays with it when the user deletes a clip and closes the gap | `plan.test.ts`, `finishing.test.ts` |
 | Voiceover: choose a service from the dialog, listen first, and clone a voice from the microphone with a confirmation | `roughcut-voice.spec.ts`, with a stand-in service, and Rust tests of each request. No real voice request has run |
 | Similar shots | `roughcut-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
@@ -71,7 +74,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The check of the finished video uses the normal export**, so the progress window locks the editor for that time. It covers at most 120 seconds for each use.
 - **The notes of Gemini match by word only**, not by meaning.
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.
-- **The automatic video has no** speed changes, or sound that starts before its picture. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
+- **The automatic video has no** speed changes and no white balance. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
 - **Only one real clip of the owner and no real song yet.** Other tests use generated clips and openly licensed clips of Thailand. No person has rated a video.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. There is no search for moved files: the user imports the file or its folder again, and the same bytes relink the clip. Files that an agent imports are always copies.

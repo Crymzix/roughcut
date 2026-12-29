@@ -58,9 +58,15 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Show the first video before the local models finish | The user can export in about one minute. A better version is an offer, not a change. |
 | Let the language model name a direction, and let code choose the shots | The local model breaks exact rules. The code can check a direction. |
 | Move the crop with normal keyframes | The user can change them in the editor, and the preview and the export use the same path. |
-| Let a sound go on under the next shot, but never start early | Built and tested one time, then taken out. The timeline refuses “delete and close the gap” on the clip before an early sound, and that is a basic edit of the user. |
+| Let the sound of a shot start 0.5 s before its picture, at most three times in a video | An earlier version was taken out, because the timeline refused “delete and close the gap” on the clip before it. The ripple planner now treats the picture as the anchor of its sound, so that edit works. The sound gets its own track, and it starts early only where the file has earlier sound without words. |
+| Change the ripple planner of the upstream source for that | The refusal was in the planner, so a workaround in the creation engine could not remove it. `renderer/ripple/plan.ts` has one new rule and one new list, `cuts`. |
 | Offer looks without a warm or cold tone | The renderer has no effect for color temperature. A tint would also change the skin. |
 | Correct the shake with position keys on the clip | The bundled `ffmpeg` has only `deshake`, which moves the edges into the picture. The app measures the camera itself, enlarges the shot by 8% at most, and writes normal keys, so the preview, the export and the user see the same thing. An unsure measurement changes nothing. |
+| Correct the turn of a shaking camera with rotation keys | The camera measurement already gave the turn. The enlargement stays at 8% at most, so a large turn is corrected only in part. |
+| Match only the light of neighbour shots, not the color | The clips have a brightness effect. White balance needs a new effect in the preview and the export, and a match of contrast or saturation would mix with the looks. |
+| Let the director give the story and let code correct the exact cut | The director sees why a moment is good. It gives times that cut words or repeat a scene. Each change of the app has a named reason that the user can read. |
+| Fill a silent shot only with the real sound of the same scene or event | The sound of another place would be false. A shot without a related sound stays silent, and the app says so. |
+| Put no sample music into the app | Each song needs a license that covers the videos of the user. The user can choose a folder with music. |
 | Leave speed changes out | They change the sound and the time of the words. The fast and calm versions change the length of the shots. |
 | Show no news window on a new installation | It covered the place to drop footage, and it spoke of older projects that a new user does not have. |
 | Make the comparison page a local file | The videos can be private. The page has no server and sends nothing. |
