@@ -605,6 +605,7 @@ export class CreationEngine {
     if (trouble !== (job.body.trouble ?? null)) { job.body.trouble = trouble; this.record(job) }
     if (!plan) show('story')
     const concept = think && !plan ? await conceptOf(material, profile(material), directionsFor(profile(material), material), think, signal) : null
+    this.deps.record?.({ kind: 'study', director: !!director, plan: !!plan, story_asked: !!think && !plan, concept: !!concept, trouble })
     const withLook = plan ? { ...options, look: options.look ?? plan.look } : options
     show('improving')
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1111,7 +1112,7 @@ export class CreationEngine {
     const best = pick.sequence
     body.direction = pick.direction
     body.directions = directionsFor(profile, material).map(d => d.id)
-    this.deps.record?.({ kind: 'candidates', options: body.options, profile, events: events.map(e => ({ id: e.id, firm: e.firm, files: [...new Set(e.moments.map(m => m.hash))] })), concept: body.concept ?? null,
+    this.deps.record?.({ kind: 'candidates', without: [...this.deps.without ?? []], options: body.options, profile, events: events.map(e => ({ id: e.id, firm: e.firm, files: [...new Set(e.moments.map(m => m.hash))] })), concept: body.concept ?? null,
       chosen: rated.indexOf(pick), list: rated.map(c => ({ direction: c.direction, planned: !!c.plan, score: c.score, missing: c.sequence.missing_events.length, shots: c.sequence.shots.map(s => ({ moment: s.moment.id, role: s.role, src_in_us: s.src_in_us, frames: s.frames })) })) })
     if (Math.abs(best.frames - best.target) >= 1) body.notes.push({ code: 'length_short', value: seconds(frameToUs(best.frames - best.target, profile.fps)) })
     body.story = requirementsOf(best.coverage, events)
@@ -1467,7 +1468,7 @@ export class CreationEngine {
         console.warn('[creation] the video service did not watch the draft', e)
         body.trouble = e instanceof Error ? e.message : String(e)
       }
-      this.deps.record?.({ kind: 'revision', pass: body.revisions, plan: next })
+      this.deps.record?.({ kind: 'revision', pass: body.revisions, plan: next, trouble: body.trouble ?? null })
       const choice = this.choiceFrom(next, material, profile, body.options, [], music)
       if (!next || !choice || this.isLike(choice.sequence)) return
       const cut = await this.cutOf(choice.sequence, profile, music, body.options.captions, signal)
