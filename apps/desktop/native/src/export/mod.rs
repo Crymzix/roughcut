@@ -107,29 +107,37 @@ fn target_sample_rate(spec: &AudioEncodeSpec, composition_rate: u32) -> u32 {
     }
 }
 
-/// The export limiter's sample-peak ceiling, linear: 20·log10(0.891) = −1.00
-/// dBFS. The 1 dB under full scale is headroom for the lossy encoder's
-/// overshoot; docs/audio.md § Export mixer states what holds.
-const LIMITER_CEILING: f32 = 0.891;
+/// The export limiter's true-peak ceiling, linear: 20·log10(0.841) = −1.50
+/// dBTP. The room under full scale is for the lossy encoder's overshoot;
+/// docs/audio.md § Export mixer states what holds.
+const LIMITER_CEILING: f32 = 0.841;
+
+/// The limiter runs at this multiple of the file's rate, where a sample peak
+/// is close to the true peak between two samples of the file.
+const LIMITER_OVERSAMPLING: u32 = 4;
 
 /// The output options between the mixer's 48 kHz stereo f32 stream and the
-/// encoder: fold and resample to the file's layout and rate, then limit, so
-/// the ceiling holds on the samples the encoder receives. This order is
-/// load-bearing: an output `-ac`/`-ar` converts past `-af`, and a fold to mono
-/// after the limiter sums two limited channels 3 dB over the ceiling.
+/// encoder: fold to the file's layout, limit at a multiple of its rate, then
+/// go to its rate, so the ceiling holds on the signal the encoder receives.
+/// This order is load-bearing: an output `-ac`/`-ar` converts past `-af`, and
+/// a fold to mono after the limiter sums two limited channels 3 dB over the
+/// ceiling.
 ///
 /// `aformat` makes ffmpeg insert the same resampler (and downmix law) an
 /// output `-ac`/`-ar` would. The trailing `-ar` restates the chain's rate and
 /// converts nothing; without it ffmpeg would resample past the limiter to a
 /// rate the encoder accepts (AAC has no 50 kHz) instead of failing.
 /// `level=0` disables alimiter's auto-normalize, which defaults on.
+/// `latency=1` takes back the 5 ms that its look-ahead delays the sound.
 fn limiter_args(sample_rate: u32, channels: u8) -> Vec<std::ffi::OsString> {
     let layout = if channels == 1 { "mono" } else { "stereo" };
     vec![
         "-af".into(),
         format!(
-            "aformat=sample_rates={sample_rate}:channel_layouts={layout},\
-             alimiter=limit={LIMITER_CEILING}:level=0"
+            "aformat=sample_rates={}:channel_layouts={layout},\
+             alimiter=limit={LIMITER_CEILING}:level=0:latency=1,\
+             aformat=sample_rates={sample_rate}",
+            sample_rate * LIMITER_OVERSAMPLING
         )
         .into(),
         "-ar".into(),
@@ -619,7 +627,7 @@ mod tests {
     }
 
     #[test]
-    fn the_limiter_is_the_last_stage_before_the_encoder() {
+    fn the_limiter_runs_oversampled_and_only_the_file_rate_follows_it() {
         // An Opus export at a rate libopus lacks converts in the same chain.
         for (codec, requested, channels, layout) in [
             ("aac", 48_000u32, 1u8, "mono"),
@@ -638,12 +646,20 @@ mod tests {
             let rate = super::target_sample_rate(&spec, requested);
             let (filters, options) = limiter_stages(rate, channels);
             let case = format!("{codec} {rate} Hz, {layout}: {filters:?} {options:?}");
-            let (last, ahead) = filters.split_last().expect("a filter");
-            assert_eq!(last.0, "alimiter", "the limiter ends the chain; {case}");
+            let at = filters
+                .iter()
+                .position(|(name, _)| name == "alimiter")
+                .expect("a limiter");
+            let (ahead, after) = (&filters[..at], &filters[at + 1..]);
             let converts_ahead = |opt: String| ahead.iter().any(|(_, opts)| opts.contains(&opt));
             assert!(
-                converts_ahead(format!("sample_rates={rate}")),
-                "the rate conversion runs ahead of the limiter; {case}"
+                converts_ahead(format!("sample_rates={}", rate * 4)),
+                "the limiter sees the signal between the samples of the file; {case}"
+            );
+            assert_eq!(
+                after,
+                [("aformat".into(), vec![format!("sample_rates={rate}")])],
+                "only the return to the file's rate follows the limiter; {case}"
             );
             assert!(
                 converts_ahead(format!("channel_layouts={layout}")),
@@ -713,8 +729,10 @@ mod tests {
                 "{case}: the chain emits the target layout and rate, read {seconds} s"
             );
             let peak = samples.iter().fold(0f32, |m, s| m.max(s.abs()));
+            // The return to the file's rate ripples by less than 0.1 dB; the
+            // wrong order of fold and limiter would add 3 dB.
             assert!(
-                peak <= super::LIMITER_CEILING,
+                peak <= super::LIMITER_CEILING * 1.0116,
                 "{case}: sample peak {peak} passes the ceiling {}",
                 super::LIMITER_CEILING
             );
@@ -906,6 +924,46 @@ mod tests {
             (peak - expect).abs() < tolerance,
             "decoded mid-file peak {peak}, expected {expect} ± {tolerance}"
         );
+    }
+
+    /// A sine at a quarter of the rate whose samples all miss its crest: the
+    /// sample peak reads 3 dB under the true peak.
+    #[test]
+    fn the_limiter_holds_peaks_between_samples_and_keeps_the_time() {
+        let run = |samples: &[f32], filter: &[std::ffi::OsString]| {
+            let tmp = TempDir::new().unwrap();
+            let (input, output) = (tmp.path().join("in.f32"), tmp.path().join("out.f32"));
+            let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+            std::fs::write(&input, bytes).unwrap();
+            let done = std::process::Command::new(crate::ffmpeg::ffmpeg_path())
+                .args(["-v", "error", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i"])
+                .arg(&input)
+                .args(filter)
+                .args(["-f", "f32le"])
+                .arg(&output)
+                .output()
+                .expect("ffmpeg");
+            assert!(done.status.success());
+            let bytes = std::fs::read(&output).unwrap();
+            bytes
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .collect::<Vec<_>>()
+        };
+        let between: Vec<f32> = (0..48_000)
+            .map(|n| (std::f32::consts::FRAC_PI_2 * n as f32 + std::f32::consts::FRAC_PI_4).sin())
+            .collect();
+        let limited = run(&between, &super::limiter_args(48_000, 1));
+        let raised = run(&limited, &["-af".into(), "aresample=768000".into()]);
+        let middle = &raised[raised.len() / 4..raised.len() * 3 / 4];
+        let true_peak = middle.iter().fold(0f32, |p, s| p.max(s.abs()));
+        assert!(true_peak < 0.891, "true peak {true_peak}");
+
+        let mut click = vec![0f32; 48_000];
+        click[24_000] = 0.5;
+        let out = run(&click, &super::limiter_args(48_000, 1));
+        let at = (0..out.len()).max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()));
+        assert_eq!(at, Some(24_000), "the sound keeps its time");
     }
 
     /// The mix of `two_layer_project` encoded as AAC into `out`.

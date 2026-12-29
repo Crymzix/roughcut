@@ -3,7 +3,7 @@
 //   layer chains → roleBus gain (unity) → input (GainNode, master mute)
 //                                      ↘  roleBus analyser (terminates)
 //
-//   input → analyser (master meter tap) → DynamicsCompressor → destination
+//   input → analyser (master meter tap) → DynamicsCompressor → make-up trim → destination
 //
 // Every layer chain fans in through its Role's bus rather than straight into
 // `input`, so each Role can be metered where its members already sum. A Role
@@ -69,11 +69,16 @@ function readMeterTap(tap: MeterTap): MeterSnapshot {
   return { rmsDb: linearToDb(rms), peakDb: linearToDb(peak) };
 }
 
+/// The ceiling of the export limiter (`LIMITER_CEILING` in `native/src/export/mod.rs`).
+const LIMIT_DB = -1.5;
+const LIMIT_RATIO = 20;
+
 export class AudioGraph {
   readonly ctx: AudioContext;
   private readonly inputNode: GainNode;
   private readonly masterTap: MeterTap;
   private readonly compressor: DynamicsCompressorNode;
+  private readonly makeUpTrim: GainNode;
   private readonly roleBuses: Record<AudioRole, RoleBus>;
 
   constructor() {
@@ -89,15 +94,19 @@ export class AudioGraph {
     // Soft overload protection only — the export-side alimiter is the
     // contract; this is the preview approximation of it.
     this.compressor = this.ctx.createDynamicsCompressor();
-    this.compressor.threshold.value = -1;
-    this.compressor.ratio.value = 20;
+    this.compressor.threshold.value = LIMIT_DB;
+    this.compressor.ratio.value = LIMIT_RATIO;
     this.compressor.attack.value = 0.001;
     this.compressor.release.value = 0.25;
     this.compressor.knee.value = 0;
 
     this.inputNode.connect(this.masterTap.analyser);
     this.masterTap.analyser.connect(this.compressor);
-    this.compressor.connect(this.ctx.destination);
+    // The Web Audio compressor always adds make-up gain: 0.6 of its reduction at full scale.
+    this.makeUpTrim = this.ctx.createGain();
+    this.makeUpTrim.gain.value = 10 ** ((0.6 * LIMIT_DB * (1 - 1 / LIMIT_RATIO)) / 20);
+    this.compressor.connect(this.makeUpTrim);
+    this.makeUpTrim.connect(this.ctx.destination);
 
     const buses = {} as Record<AudioRole, RoleBus>;
     for (const role of AUDIO_ROLES) {
@@ -163,6 +172,7 @@ export class AudioGraph {
       this.inputNode.disconnect();
       this.masterTap.analyser.disconnect();
       this.compressor.disconnect();
+      this.makeUpTrim.disconnect();
       for (const role of AUDIO_ROLES) {
         const bus = this.roleBuses[role];
         bus.gain.disconnect();

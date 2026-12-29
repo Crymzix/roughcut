@@ -21,7 +21,7 @@ import { fitOf, loudnessOf, musicStart } from './music'
 import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type Edits, type SOURCE_WEIGHT } from './preferences'
 import { profileOf, typeOf, type ProjectProfile } from './profile'
 import type { AppliedStyle, StyleFacts } from './reference'
-import { levelChange, scoreOf, type PreviewFacts } from './review'
+import { levelChange, roomOf, scoreOf, type PreviewFacts } from './review'
 import { makeSequence, meritOf, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
 import { conceptOf, type Concept, type Think } from './director'
@@ -1371,12 +1371,13 @@ export class CreationEngine {
     if (inBackground(body)) await this.revise(job, material, signal)
     let now = await look()
     let repairs = 0
+    let limited = 0
     // The director saw the video, so the measurements do not exchange its shots.
     let swapping = !keepsCut(body) && !body.plan
     for (let pass = 0; pass <= MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
       const before = { compositions: this.needProject().compositions, root_id: this.needProject().root_id }
       const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now, material, story) : []
-      const delta = swaps.length ? 0 : levelChange(now.facts)
+      const delta = swaps.length ? 0 : levelChange(now.facts, limited)
       if (!delta && !swaps.length) break
       while (this.deps.locked()) await wait(POLL_MS, signal)
       const mark = timelineMark(this.needProject())
@@ -1401,6 +1402,7 @@ export class CreationEngine {
         continue
       }
       repairs += swaps.length + (delta ? 1 : 0)
+      limited += Math.max(0, delta - roomOf(now.facts))
       now = after
     }
     body.review = { score: now.score, issues: now.issues, lufs: now.facts.lufs, peak_db: now.facts.peak_db, repairs, editorial: now.findings }

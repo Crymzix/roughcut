@@ -8,7 +8,7 @@ import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments
 import { musicStart } from './music'
 import { profileOf } from './profile'
 import { dice, makeSequence, replacementsFor, STYLES, type KeptClip, type SequenceInput } from './sequence'
-import { levelChange } from './review'
+import { levelChange, MOST_LIMITING_DB } from './review'
 import { blueprintOf, sectionsFor } from './story'
 import { capturedAt, dateInName } from './capture'
 
@@ -186,10 +186,16 @@ describe('what the app knows about the footage', () => {
 describe('sound', () => {
   it('moves the level to the target, but never over the peak limit', () => {
     expect(levelChange({ lufs: -20, peak_db: -12 })).toBe(6)
-    expect(levelChange({ lufs: -20, peak_db: -3 })).toBe(2)
     expect(levelChange({ lufs: -14.3, peak_db: -2 })).toBe(0)
-    expect(levelChange({ lufs: -14, peak_db: 0.5 })).toBe(-1.5)
+    expect(levelChange({ lufs: -9, peak_db: -1.5 })).toBe(-5)
     expect(levelChange({ lufs: null, peak_db: null })).toBe(0)
+  })
+
+  it('uses the limiter for a quiet video with loud peaks, but only so far', () => {
+    expect(levelChange({ lufs: -18, peak_db: -1.5 })).toBe(4)
+    expect(levelChange({ lufs: -26, peak_db: -1.5 })).toBe(MOST_LIMITING_DB)
+    expect(levelChange({ lufs: -20, peak_db: -1.5 }, MOST_LIMITING_DB)).toBe(0)
+    expect(levelChange({ lufs: -9, peak_db: -1.5 }, MOST_LIMITING_DB)).toBe(-5)
   })
 
   it('starts the music on a beat before its loud part, with enough music after it', () => {

@@ -114,7 +114,7 @@ per layer:  AudioBufferSourceNode (1 s chunk)
               → roleBusInput(role)
 role bus:   GainNode (UNITY, always) → master input
               ↘ AnalyserNode (leaf: the role meter)
-master:     input → AnalyserNode → DynamicsCompressor (−1 dB, 20:1, 1 ms attack) → destination
+master:     input → AnalyserNode → DynamicsCompressor (−1.5 dB, 20:1, 1 ms attack) → GainNode (takes back its make-up gain) → destination
 ```
 
 **Role buses are meter taps, not processing buses.** Role gain is applied only
@@ -386,14 +386,15 @@ length matches the video range to the sample. Encode tail
 
 ```
 ffmpeg -f f32le -ar 48000 -ac 2 -i - \
-       -af aformat=sample_rates={target_sr}:channel_layouts={mono|stereo},alimiter=limit=0.891:level=0 \
+       -af aformat=sample_rates={4 × target_sr}:channel_layouts={mono|stereo},alimiter=limit=0.841:level=0:latency=1,aformat=sample_rates={target_sr} \
        -ar {target_sr} {codec args} <temp audio file>
 ```
 
 The fold to mono and the sample-rate conversion (`aformat`; ffmpeg inserts the
-same resampler an output `-ac`/`-ar` would) run first, so the limiter is the last
-stage before the encoder and works on the signal in the layout and rate the
-file will have. The trailing `-ar` restates that rate and converts nothing; it
+same resampler an output `-ac`/`-ar` would) run first, to four times the file's
+rate, so the limiter works in the layout of the file and sees the peaks between
+its samples. Only the return to the file's rate follows it. `latency=1` takes
+back the 5 ms that the limiter's look-ahead adds. The trailing `-ar` restates that rate and converts nothing; it
 keeps ffmpeg from adding a resampler past the limiter should the encoder not
 take the rate, so such an export would fail rather than limit at one rate and
 encode at another.
@@ -414,14 +415,12 @@ no number; the rule above decides it at export.
 The limiter is always on, for overlapping layers summing past full scale;
 `level=0` because alimiter's auto-normalize defaults on. What holds:
 
-- **Before the encoder**, the sample peak does not exceed −1 dBFS
-  (`limit=0.891`) in the layout and rate being encoded. This is a sample-peak
-  bound, not true-peak.
-- **The encoded file** is meant to stay below full scale (0 dBFS sample
-  peak). Every export codec is lossy (AAC or Opus), and the encoder's ripple
-  can lift peaks back over −1 dBFS; the 1 dB of headroom is there to absorb
-  it. That is the intent, not a guarantee: a hard enough transient can still
-  overshoot full scale until true-peak limiting exists (future work).
+- **Before the encoder**, the true peak stays near −1.5 dBTP (`limit=0.841`),
+  measured at four times the rate of the file.
+- **The encoded file** is meant to stay below full scale. Every export codec is
+  lossy (AAC or Opus), and its ripple can lift peaks; the 1.5 dB absorbs it.
+  That is the intent, not a guarantee: noise bursts at 12 dB into the limiter
+  still decoded 0.1 dB over full scale.
 
 Muxing and the no-audio short-circuit are in [export.md](export.md).
 

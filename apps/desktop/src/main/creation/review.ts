@@ -3,7 +3,9 @@ import type { ReviewIssue } from '../../shared/assistant'
 import type { Sequence } from './sequence'
 
 export const TARGET_LUFS = -14
-export const PEAK_LIMIT_DB = -1
+export const PEAK_LIMIT_DB = -1.5
+/** The export has a limiter. More than this on the loudest peaks makes the sound flat. */
+export const MOST_LIMITING_DB = 6
 const LEVEL_TOLERANCE_DB = 1
 const MOST_CHANGE_DB = 14
 
@@ -28,13 +30,14 @@ export function measurePreview(file: string, signal: AbortSignal): Promise<Previ
   })
 }
 
-/** The change that brings the sound to the target without a peak over the limit, or 0 when it is near enough. */
-export function levelChange(facts: Pick<PreviewFacts, 'lufs' | 'peak_db'>): number {
+/** The change that brings the sound to the target, or 0 when it is near enough. `limited` is how far earlier changes already went into the limiter. */
+export function levelChange(facts: Pick<PreviewFacts, 'lufs' | 'peak_db'>, limited = 0): number {
   if (facts.lufs === null) return 0
   const wanted = Math.max(-MOST_CHANGE_DB, Math.min(MOST_CHANGE_DB, TARGET_LUFS - facts.lufs))
-  const change = Math.min(wanted, PEAK_LIMIT_DB - (facts.peak_db ?? -90))
-  return Math.abs(change) < LEVEL_TOLERANCE_DB && (facts.peak_db ?? -90) <= PEAK_LIMIT_DB ? 0 : Math.round(change * 10) / 10
+  const change = Math.min(wanted, Math.max(0, roomOf(facts) + MOST_LIMITING_DB - limited))
+  return Math.abs(change) < LEVEL_TOLERANCE_DB ? 0 : Math.round(change * 10) / 10
 }
+export const roomOf = ({ peak_db }: Pick<PreviewFacts, 'peak_db'>): number => Math.max(0, PEAK_LIMIT_DB - (peak_db ?? -90))
 
 const SEVERITY: Partial<Record<ReviewIssue['code'], number>> = { empty: 100, gap: 15, black: 12, poor: 6, repeat: 10, similar: 5, too_short: 5, long_shot: 2, slow_opening: 5, soft: 1, text_fast: 2, music_short: 2 }
 
