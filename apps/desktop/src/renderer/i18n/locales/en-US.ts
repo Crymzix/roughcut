@@ -1048,7 +1048,7 @@ const enUS = {
     ended_service: "Google did not accept the request: {{detail}}",
     ended_failed: "The work stopped after several failures: {{detail}}",
     what: "Gemini sees movement and hears sound, which still pictures cannot show. The assistant and the search then use its notes.",
-    consent: "If you allow this, the app sends small copies of your clips with their sound to {{host}} each time you click “Send and watch”. The assistant can also send the video on the timeline, to check it. People can be recognizable, and voices can be heard. The copies have no position and no file name. Your original files stay on this computer. If you turn this off, Google can still hold earlier copies. This also ends the profile “Local only”.",
+    consent: "If you allow this, the app sends small copies of your clips with their sound to {{host}} each time you click “Send and watch”. If you also let Gemini direct your videos, it sends the copies, the notes about the shots and the spoken words for each new video, without a click. The assistant can also send the video on the timeline, to check it. People can be recognizable, and voices can be heard. The copies have no position and no file name. Your original files stay on this computer. If you turn this off, Google can still hold earlier copies. This also ends the profile “Local only”.",
     paid_account: "Use a Google project with billing. Google can use content from an unpaid project to improve its products, and people can review it.",
     key: "Google Gemini key",
     limits: "The spending limit for one month in the assistant settings includes this cost. The key stays encrypted on this computer.",
@@ -1199,6 +1199,8 @@ const enUS = {
     study: {
       first_ready: "Your first edit is ready.",
       looking: "Looking for better moments…",
+      watching: "Gemini watches your clips…",
+      directing: "Gemini plans the cut…",
       story: "Improving the story…",
       improving: "Building a better version…",
       reviewing: "Reviewing the finished video…",
@@ -1207,6 +1209,17 @@ const enUS = {
       stop: "Stop",
       nothing_better: "The app looked deeper into your footage. It found no better version.",
       failed: "The app could not finish its deeper look. Your video did not change.",
+    },
+    director: {
+      title: "Gemini as the director.",
+      offer: "Gemini watches your clips, chooses the story and the cuts, and then checks its own draft. The app sends small copies of the clips and the draft with their sound, the notes about each shot and the spoken words. For this video it sends {{length}} of new footage and costs about ${{about}}, at most ${{most}}. It then does this for each new video, inside your monthly limit.",
+      on: "It directs this video and each new one. A new run costs about ${{about}}, at most ${{most}}.",
+      turn_on: "Let Gemini direct",
+      turn_off: "Turn off",
+      again: "Direct again",
+      idea: "The idea of Gemini: {{idea}}",
+      trouble: "Gemini did not finish its work: {{detail}}",
+      no_plan: "Gemini gave no plan that the app can use.",
     },
     watched: {
       title: "Opinion of the video service",
@@ -1235,6 +1248,7 @@ const enUS = {
       kept_clips: "The app kept {{value}} clips that you edited.",
       skipped_files: "The app could not use {{value}} files.",
       no_capture_dates: "The files have no recording dates, so the order follows the file names.",
+      not_directed: "Gemini could not direct this change, so the app chose the shots.",
       music_short: "The music ends {{value}} s before the video.",
     },
     refused: {

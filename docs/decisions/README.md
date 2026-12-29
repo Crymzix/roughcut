@@ -64,3 +64,6 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Leave speed changes out | They change the sound and the time of the words. The fast and calm versions change the length of the shots. |
 | Show no news window on a new installation | It covered the place to drop footage, and it spoke of older projects that a new user does not have. |
 | Make the comparison page a local file | The videos can be private. The page has no server and sends nothing. |
+| Let the plan of Gemini win without a score | The score of the app measures sharpness and variety. It cannot see why a moment is good, so it could refuse a better plan. |
+| Ask for one permission for all new videos | A click for each video would stop the automatic work. The cost, the monthly limit and the button to turn it off stay on the screen. |
+| Keep the first video without a model | It needs no service, and it is there when the service fails. |

@@ -75,4 +75,17 @@ A style changes the usual shot length, the difference between shots, the opening
 - **An import copies the files** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file must stay where it is, and its drive must be connected.
 - **The score of a version** compares versions of one project. It is not a grade of the art.
 
-Not built: stabilization, speed changes, sound that starts before its picture, a warm or cold look, and a watch of the draft by a video model without a click. [creative-intelligence.md](creative-intelligence.md) gives the reasons. [roadmap.md](roadmap.md) has the order.
+Not built: stabilization, speed changes, sound that starts before its picture, and a warm or cold look. [creative-intelligence.md](creative-intelligence.md) gives the reasons. [roadmap.md](roadmap.md) has the order.
+
+## Gemini as the director
+
+The user turns it on with "Let Gemini direct" on the screen of the automatic video. The card shows the cost and what leaves the computer. It then works for each new video, until the user turns it off. The monthly limit of the assistant also counts here.
+
+1. The app makes the first video on the computer, as before.
+2. Gemini watches small copies of the best clips, at most 60 minutes for one video. It never pays for the same clip two times.
+3. `gemini-4-carbon` gets the notes, the spoken words and the times of all shots. It answers with the exact cut: the shot, its start and its length.
+4. The app corrects only the arithmetic: each cut stays inside its footage, on whole frames, and near a beat. The score of the app cannot refuse the plan.
+5. Gemini watches the draft and can change it, at most two times. This needs the open screen of the automatic video, because the draft uses the timeline.
+6. The new version stands next to the first video. The timeline of the user does not change.
+
+A change such as "Shorter" or "Try a variation" goes to the director again. Another shape or another choice of music keeps its cut. When Gemini fails, the app uses its own rules and shows the reason. A clip that the user edited stays, and then only the order of the plan counts.

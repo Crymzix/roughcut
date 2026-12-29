@@ -4,6 +4,7 @@ import type { CaptionLine, Cut, Cutting, Swap } from '../assistant/adapter'
 import type { CoverageResult, Requirement } from './coverage'
 import type { Asked, Edits, Evidence } from './preferences'
 import type { Concept } from './director'
+import type { Plan } from './plan'
 import type { ProjectProfile } from './profile'
 import type { StyleFacts } from './reference'
 import { SIGNALS_VERSION, type Signals } from './signals'
@@ -73,6 +74,12 @@ export interface JobBody {
   directions?: DirectionId[]
   /** The story from the language model on this computer. */
   concept?: Concept | null
+  /** The exact cut from the video service. */
+  plan?: Plan | null
+  /** How many times the video service watched the draft. */
+  revisions?: number
+  /** Why the video service did not direct the video, when it should have. */
+  trouble?: string | null
   /** The value that the version from the second look must reach. */
   must_beat?: number
   took_ms: Partial<Record<CreationStage, number>>
@@ -87,6 +94,7 @@ export interface VersionInfo {
   /** Absent in the versions of an older app. */
   story?: Requirement[]
   coverage?: CoverageResult
+  plan?: Plan
   asked?: Asked
   edits?: Edits
   direction?: DirectionId

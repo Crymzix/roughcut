@@ -13,6 +13,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | Assistant: setup, consent, plan, reel on the timeline, manual trim kept, protected clip refused, go back, stop, restart, 1080×1920 export with the title | `roughcut-assistant.spec.ts`, with a local stand-in model |
 | Pictures for the assistant: a separate permission, small pictures without photo metadata, an upright phone photo, and no pictures after the permission ends | `roughcut-assistant.spec.ts`, with a local stand-in model, and `assistant.test.ts` |
 | Watch with Gemini: a separate permission, the cost before the start, small copies with sound and without position or file name, notes in the search, a report on the finished video, and nothing sent after the permission ends | `roughcut-video.spec.ts`, with a local stand-in for Google, and `watcher.test.ts` |
+| Gemini as the director of the automatic video: its own permission, the cost before the start, the exact cut of the director, a look at the draft, and the reason when it fails | `roughcut-director.spec.ts`, with a local stand-in for Google, `plan.test.ts`, `engine.test.ts` and `watcher.test.ts` |
 | Automatic video: drop files, get a checked video, change it, replace one shot, copy and restore versions, export with a full decode, and the originals do not change | `roughcut-autocreate.spec.ts`, with generated clips |
 | A video job continues after a forced stop, with one project and one version | `roughcut-creation-recovery.spec.ts`, and `engine.test.ts` for each stage |
 | Automatic video from 50 real, openly licensed files, with captions, and one shot changed by a real local model | `roughcut-real-footage.spec.ts`, on request. See [creation-evaluation.md](creation-evaluation.md) |
@@ -35,13 +36,14 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,001 pass, 10 skip. One file, `motif/watcher.test.ts`, is unstable and failed 1 or 2 tests in earlier runs, see below |
+| Unit | 15,022 pass, 10 skip, 2 fail. One file, `motif/watcher.test.ts`, is unstable and failed 1 or 2 tests in earlier runs, see below |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
 | End to end, after the automatic video | Not a full run. 9 tests pass: the automatic video, recovery, the assistant, the library, the screens, Gemini and the foundation |
 | Build scripts, type check, lint | Pass |
 | End to end, after the second look and the finish | Not a full run. 14 tests pass: the automatic video, recovery, linked files, reference style, crop, second look, the assistant, the library, the screens, Gemini and the foundation |
+| End to end, after Gemini as the director | Not a full run. 10 tests pass: Gemini as the director, the automatic video, recovery, the second look with real local models, the assistant, the library, the screens and Gemini |
 | Go command | Pass |
 | Rust | Not a full run. 176 tests of the media jobs and the project packs pass |
 
@@ -57,6 +59,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The assistant on this computer is experimental.** It makes plans, and it replaces one named shot through the creation engine.
 - **No test with an online model.** That needs a key and an approval of the cost. [frontier-models.md](frontier-models.md) has the comparison and the recommendation.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.
+- **No real Gemini model has directed a video yet.** The complete path works with a stand-in. The quality of its cuts and the real cost are not known.
 - **No real Gemini model has watched a video yet.** The request follows the published format of Google, and a stand-in accepts it. The real service can still refuse it, and the quality of its notes is not known.
 - **The check of the finished video uses the normal export**, so the progress window locks the editor for that time. It covers at most 120 seconds for each use.
 - **The notes of Gemini match by word only**, not by meaning.

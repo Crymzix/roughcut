@@ -881,6 +881,7 @@ export const creationStyleDelete = (id: string): Promise<CreationState> => invok
 export const creationLearning = (on: boolean): Promise<CreationState> => invoke<CreationState>("creation_learning", { on });
 export const creationLearningReset = (): Promise<CreationState> => invoke<CreationState>("creation_learning_reset");
 export const creationScreen = (open: boolean): Promise<void> => invoke<void>("creation_screen", { open });
+export const creationDirect = (on: boolean): Promise<CreationState> => invoke<CreationState>("creation_direct", { on });
 export const creationWatch = (id: string): Promise<CreationState> => invoke<CreationState>("creation_watch", { id });
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");

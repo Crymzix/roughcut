@@ -12,9 +12,10 @@ import { CREATION_STAGES, LONGEST_TITLE, LOOK_IDS, REFINEMENTS, SHAPES, type Cre
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
-  creationAdd, creationCancel, creationDuplicate, creationFavourite, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave, creationScreen, creationWatch,
+  creationAdd, creationCancel, creationDirect, creationDuplicate, creationFavourite, creationPause, creationPreview, creationRefine, creationRename, creationRestore, creationResume, creationSave, creationScreen, creationWatch,
 } from "../ipc";
 import { LearnedPart, StylePart } from "./CreationStyle";
+import { DirectorPart } from "./DirectorPart";
 import { creationShown, errorText, followCreation, useCreationStore } from "./creationStore";
 
 const LENGTHS = [15, 30, 60] as const;
@@ -184,6 +185,8 @@ function Results({ state }: { state: CreationState }) {
           <p key={n.code} className="creation-notice" role="status">{t(`creation.note.${n.code}`, { value: n.value })}</p>
         ))}
         {state.study && <Study study={state.study} first={versions.length === 1} looked={looked} current={current} onLook={setLooked} />}
+        <DirectorPart director={state.director} running={state.study?.state === "running"} trouble={state.study?.trouble ?? null} busy={busy} onDirect={(on) => act(() => run(creationDirect(on)))} />
+        {version?.directed && <p className="creation-note">{t("creation.director.idea", { idea: version.directed })}</p>}
         {version && <Notes version={version} />}
         {version && <Watched version={version} usd={isCurrent ? state.watch_usd : null} busy={busy || state.watching} watching={state.watching} onWatch={() => void act(() => run(creationWatch(version.id)))} />}
         {state.job && <Skipped files={state.job.skipped} />}
@@ -283,7 +286,7 @@ function Study({ study, first, looked, current, onLook }: { study: StudyView; fi
         <span>
           {first && <strong>{t("creation.study.first_ready")} </strong>}
           {t(`creation.study.${study.step ?? "looking"}`)}
-          {study.progress && study.progress.total > 0 && <progress aria-label={t("creation.study.looking")} max={study.progress.total} value={study.progress.done} />}
+          {study.progress && study.progress.total > 0 && <progress aria-label={t(`creation.study.${study.step ?? "looking"}`)} max={study.progress.total} value={study.progress.done} />}
         </span>
         <Button size="sm" variant="ghost" onClick={() => void run(creationCancel())}>{t("creation.study.stop")}</Button>
       </div>

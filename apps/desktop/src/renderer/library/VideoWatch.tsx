@@ -84,7 +84,7 @@ export function VideoWatch({ changed, onUnwatched }: { changed: unknown; onUnwat
   );
 }
 
-function VideoWatchDialog({ state, onSaved, onClose }: { state: VideoState; onSaved: (state: VideoState) => void; onClose: () => void }) {
+export function VideoWatchDialog({ state, onSaved, onClose }: { state: VideoState; onSaved: (state: VideoState) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [key, setKey] = useState("");
   const [model, setModel] = useState(state.model);

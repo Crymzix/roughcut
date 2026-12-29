@@ -25,25 +25,25 @@ const Answer = z.object({
   }).optional(),
 })
 
-export interface WatchRequest { model: string; mp4: Buffer; prompt: string; schema: Record<string, unknown>; max_tokens: number; signal: AbortSignal }
+export interface WatchRequest { model: string; /** Null for a question without a video. */ mp4: Buffer | null; thinking?: 'low' | 'high'; prompt: string; schema: Record<string, unknown>; max_tokens: number; signal: AbortSignal }
 export interface WatchReply { json: unknown; usage: TokenUse | null }
 export type WatchService = (request: WatchRequest) => Promise<WatchReply>
 
 /** One video in the request itself, so the service gets no file that it stores under an address. */
 export function geminiVideo(key: string, base = GEMINI_URL, request: typeof fetch = fetch): WatchService {
   const { host } = new URL(base)
-  return async ({ model, mp4, prompt, schema, max_tokens, signal }) => {
-    const data = mp4.toString('base64')
+  return async ({ model, mp4, thinking = 'low', prompt, schema, max_tokens, signal }) => {
+    const data = mp4?.toString('base64') ?? ''
     if (data.length > MOST_BASE64) throw new Error('This part of the video is too large to send.')
     const answer = await request(`${base}/v1beta/models/${model}:generateContent`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_LIMIT_MS)]),
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [
-          { inlineData: { mimeType: 'video/mp4', data }, videoMetadata: { fps: PICTURES_PER_SECOND }, mediaProcessing: 'STATIC' },
+          ...(mp4 ? [{ inlineData: { mimeType: 'video/mp4', data }, videoMetadata: { fps: PICTURES_PER_SECOND }, mediaProcessing: 'STATIC' }] : []),
           { text: prompt },
         ] }],
-        generationConfig: { maxOutputTokens: max_tokens, thinkingConfig: { thinkingLevel: 'low' }, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
+        generationConfig: { maxOutputTokens: max_tokens, thinkingConfig: { thinkingLevel: thinking }, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
       }),
     })
     if (!answer.ok) {
@@ -54,7 +54,7 @@ export function geminiVideo(key: string, base = GEMINI_URL, request: typeof fetc
     const usage = u ? { model, input: u.promptTokenCount + u.toolUsePromptTokenCount, output: u.candidatesTokenCount + u.thoughtsTokenCount, cache_read: 0, cache_write: 0 } : null
     const first = candidates[0]
     const reason = promptFeedback?.blockReason ?? (first?.finishReason === 'STOP' ? null : first?.finishReason ?? 'no answer')
-    if (reason) throw new NoUse(`${host} gave no answer for this video: ${reason}`, usage)
+    if (reason) throw new NoUse(`${host} gave no answer: ${reason}`, usage)
     const text = (first!.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('')
     try { return { json: JSON.parse(text) as unknown, usage } } catch { throw new NoUse(`${host} gave an answer in a wrong form.`, usage) }
   }

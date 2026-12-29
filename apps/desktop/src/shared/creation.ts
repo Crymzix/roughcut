@@ -72,7 +72,7 @@ export const PathsInput = z.array(z.string().min(1).max(4096)).min(1).max(5000)
 export const PathInput = z.string().min(1).max(4096)
 export const VersionNameInput = z.string().trim().min(1).max(80)
 
-export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short'
+export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short' | 'not_directed'
 export interface CreationNote { code: NoteCode; value: number }
 
 export type EditorialSeverity = 'critical' | 'high' | 'medium' | 'low'
@@ -123,6 +123,8 @@ export interface CreationVersion {
   notes: CreationNote[]
   type: ProjectType | null
   direction: DirectionId | null
+  /** The idea of the video service for this cut, or null when the app chose the shots. */
+  directed: string | null
 }
 
 export interface CreationShot {
@@ -148,7 +150,7 @@ export interface CreationJobView {
   background: boolean
 }
 
-export type StudyStep = 'looking' | 'story' | 'improving' | 'reviewing'
+export type StudyStep = 'looking' | 'watching' | 'directing' | 'story' | 'improving' | 'reviewing'
 /** The second look at the footage, after the first video is ready. */
 export interface StudyView {
   state: 'running' | 'ready' | 'nothing_better' | 'failed' | 'cancelled'
@@ -156,6 +158,8 @@ export interface StudyView {
   progress: { done: number; total: number } | null
   /** The version that the app recommends now. */
   version: string | null
+  /** Why the video service did not direct this version, although the user allows it. */
+  trouble: string | null
 }
 
 /** A saved rhythm. It holds measurements only, and nothing of the picture or the sound. */
@@ -183,6 +187,8 @@ export interface CreationState {
   directions: DirectionId[]
   /** The most that a look of the video service at this version costs, or null when the user does not allow it. */
   watch_usd: number | null
+  /** What the video service costs as the director of this video. Null without videos in the project. */
+  director: { on: boolean; seconds: number; about_usd: number; most_usd: number } | null
   /** The video service looks at the video now. */
   watching: boolean
   /** The version that the timeline shows, or null after a manual edit. */

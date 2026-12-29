@@ -13,11 +13,13 @@ import { hashOf } from './helpers/footage'
  * After the runs, `node e2e/scripts/compare-viewer.mjs <results>` makes the page. Nothing goes into the repository.
  */
 const WITHOUT: Record<string, string[]> = {
-  A: ['directions', 'second_look', 'story_model', 'editorial_repairs'],
-  B: ['second_look', 'story_model'],
-  C: ['story_model', 'editorial_repairs'],
-  D: ['editorial_repairs'],
-  E: [],
+  A: ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director'],
+  B: ['second_look', 'story_model', 'video_director'],
+  C: ['story_model', 'editorial_repairs', 'video_director'],
+  D: ['editorial_repairs', 'video_director'],
+  E: ['video_director'],
+  /** Sends the footage to Google and costs money. The profile must hold a key for Gemini. */
+  F: [],
 }
 const WANTED = (process.env.ROUGHCUT_COMPARE ?? '').split(',').filter(c => WITHOUT[c])
 const FOOTAGE = process.env.ROUGHCUT_EVAL ?? ''
@@ -50,15 +52,18 @@ for (const config of WANTED) test(`configuration ${config}`, async () => {
       expect(s.job).toMatchObject({ state: 'ready', error: null })
       return s
     }
+    if (config === 'F') await invokeCmd(page, 'video_watch_allow', { allow: true })
     const began = Date.now()
     await invokeCmd(page, 'creation_start', { paths: [FOOTAGE] })
     await settle()
     const first_s = (Date.now() - began) / 1000
     if (ASKED.shape) { await invokeCmd(page, 'creation_refine', { change: { kind: 'shape', shape: ASKED.shape } }); await settle() }
     if (ASKED.length_s) { await invokeCmd(page, 'creation_refine', { change: { kind: 'length', length_s: ASKED.length_s } }); await settle() }
+    if (config === 'F') await invokeCmd(page, 'creation_direct', { on: true })
     await expect.poll(async () => (await state()).study?.state ?? 'none', { timeout: 1_200_000, intervals: [1000] }).not.toBe('running')
     let now = await settle()
     const better = now.study?.version
+    if (config === 'F') expect(now.study?.trouble).toBeNull()
     if (better) { await invokeCmd(page, 'creation_restore', { id: better }); now = await state() }
     const version = now.versions.find(v => v.id === now.current)!
     if (!version.preview) { await invokeCmd(page, 'creation_preview'); now = await settle() }

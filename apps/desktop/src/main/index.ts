@@ -2123,6 +2123,10 @@ void app.whenReady().then(async () => {
         case 'creation_learning_reset': return creation.forgetLearned()
         case 'creation_screen': await creation.setScreen(args.open); return null
         case 'creation_watch': return creation.watch(String(args.id))
+        case 'creation_direct':
+          if (!videos) throw new Error('The assistant cannot open. See the app log.')
+          videos.setDirects(args.on === true)
+          return creation.directed()
       }
     }
     if (channel.startsWith('assistant_')) {

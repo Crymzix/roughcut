@@ -20,7 +20,7 @@ Then open `compare.html` in the result folder. The page shows the videos in a ra
 | C. Local analysis | Yes | Yes | No | No |
 | D. Local planning | Yes | Yes | Yes | No |
 | E. All local parts | Yes | Yes | Yes | Yes |
-| F. Online model | Not built. It needs approval of the cost and the upload | | | |
+| F. Gemini as the director | Yes | Yes | Gemini, not local | The director changes its own draft. Not run yet: it sends the footage to Google and costs money, and the profile must hold a key |
 | G. A cut by a person | Not available. Put a folder with `video.mp4` and `run.json` into the results to add one | | | |
 
 Configuration A is the current engine with those four parts off. It is not the engine of an earlier release, so it already has the later corrections.

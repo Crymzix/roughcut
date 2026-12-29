@@ -765,3 +765,112 @@ describe('the second look at the footage', () => {
     expect(next.state().study!.state).toBe('ready')
   })
 })
+
+describe('the video service as the director', () => {
+  const S2 = (n: number, from_s = 1, length_s = 1.5) => ({ shot: `S${n}`, from_s, length_s })
+  const plan = (shots: unknown[]) => ({ story: 'The parade tells it.', title: 'parade', look: 'film', shots })
+  const ready = { problems: '', ready: true, shots: [] }
+  const watched = () => {
+    const base = library()
+    return () => ({ ...base, watchedOf: () => [{ start_us: 0, end_us: 6 * S, note: { text: 'a parade', sound: '', problem: '', best_us: 3 * S, opening: 5, ending: 5 } }] }) as unknown as FootageLibrary
+  }
+  const measured = { check: async () => ({ ...facts, length_us: Math.max(...editor.getClips().map(c => c.t_end_us)) }) }
+  const media = () => editor.getClips().map(c => parseInt(c.media_id.slice(0, 8), 16))
+  const directing = (...answers: unknown[]) => {
+    const asked: Array<{ prompt: string; video: { file: string; length_us: number } | null }> = []
+    const watch = vi.fn(async () => {})
+    const ask = async (prompt: string, _s: unknown, video: { file: string; length_us: number } | null) => {
+      asked.push({ prompt, video })
+      const a = answers[asked.length - 1] ?? ready
+      if (a instanceof Error) throw a
+      return a
+    }
+    return { asked, watch, over: { library: watched(), ...measured, director: () => ({ watch, ask }) } as Partial<EngineDeps> }
+  }
+  const run = async (e: CreationEngine) => { await e.setScreen(true); await make(e); await e.studied(); return e.state() }
+
+  it('makes exactly the cut that the director chose, also when the app gives the shots a low value', async () => {
+    const d = directing(plan([S2(9, 2, 1), S2(8, 0.5, 2), S2(7)]))
+    const e = engine(d.over)
+    const state = await run(e)
+    expect(d.watch).toHaveBeenCalledOnce()
+    expect(state.study).toMatchObject({ state: 'ready', trouble: null })
+    await e.restore(state.study!.version!)
+    expect(media()).toEqual([9, 8, 7])
+    expect(editor.getClips().map(c => [c.src_in_us / S, (c.t_end_us - c.t_start_us) / S])).toEqual([[2, 1], [0.5, 2], [1, 1.5]])
+    expect(e.state().versions.find(v => v.id === state.study!.version)).toMatchObject({ directed: 'The parade tells it.', name: 'parade' })
+    expect(e.state().options.look).toBe('film')
+  })
+
+  it('shows the draft to the director, applies the new cut, and stops after two looks', async () => {
+    const change = (...shots: unknown[]) => ({ problems: 'The start is slow.', ready: false, shots })
+    const d = directing(plan([S2(1), S2(2), S2(3)]), change(S2(4), S2(2), S2(3)), change(S2(5), S2(2), S2(3)), change(S2(6), S2(2), S2(3)))
+    const e = engine(d.over)
+    const state = await run(e)
+    expect(d.asked.map(a => a.video !== null)).toEqual([false, true, true])
+    expect(d.asked[1]!.video!.length_us).toBeCloseTo(4.5 * S, -2)
+    await e.restore(state.study!.version!)
+    expect(media()).toEqual([5, 2, 3])
+  })
+
+  it('keeps the draft when the director fails to watch it, and says why', async () => {
+    const d = directing(plan([S2(1), S2(2)]), new Error('The spending limit is reached.'))
+    const e = engine(d.over)
+    const state = await run(e)
+    expect(state.study).toMatchObject({ state: 'ready', trouble: 'The spending limit is reached.' })
+    await e.restore(state.study!.version!)
+    expect(media()).toEqual([1, 2])
+  })
+
+  it('says why there is no director, and the video of the user stays', async () => {
+    const d = directing(new Error('The key is wrong.'))
+    const e = engine(d.over)
+    await e.setScreen(true)
+    await make(e)
+    const before = spans()
+    await e.studied()
+    expect(e.state().study!.trouble).toBe('The key is wrong.')
+    expect(spans()).toEqual(before)
+  })
+
+  it('does not ask before the user turns it on, and starts for the open video after that', async () => {
+    const d = directing(plan([S2(3), S2(1)]))
+    let on = false
+    const e = engine({ ...d.over, director: () => on ? d.over.director!() : null })
+    await run(e)
+    expect(d.asked).toEqual([])
+    on = true
+    await e.directed()
+    await e.studied()
+    expect(e.state().versions.find(v => v.id === e.state().study!.version)!.directed).not.toBeNull()
+  })
+
+  it('takes a change of a directed video to the director with the words of the change, and keeps its cut for another shape', async () => {
+    const d = directing(plan([S2(1), S2(2)]), ready, plan([S2(6), S2(4)]))
+    const e = engine(d.over)
+    const state = await run(e)
+    await e.restore(state.study!.version!)
+    await e.refine({ kind: 'variation' })
+    await e.settled()
+    expect(d.asked).toHaveLength(3)
+    expect(d.asked[2]!.prompt).toContain('The owner of the footage asks: Make a clearly different video')
+    expect(media()).toEqual([6, 4])
+    await e.refine({ kind: 'shape', shape: '1:1' })
+    await e.settled()
+    expect(d.asked, 'no new question').toHaveLength(3)
+    expect(media()).toEqual([6, 4])
+  })
+
+  it('leaves a clip of the user where it is', async () => {
+    const d = directing(plan([S2(7), S2(8), S2(9)]))
+    const e = engine(d.over)
+    await make(e)
+    const clip = editor.getClips()[2]!
+    call('trim_layer', { layer_id: clip.id, edge: 'out', t_edge_us: clip.t_end_us - 200_000 })
+    const mine = JSON.stringify(layers())
+    await e.studied()
+    expect(JSON.stringify(layers())).toBe(mine)
+    await e.restore(e.state().study!.version!)
+    expect(editor.getClips().filter(c => !c.mine).map(c => c.id)).toEqual([clip.id])
+  })
+})

@@ -975,7 +975,7 @@ const zhCN: Resources = {
     ended_service: "Google 没有接受请求：{{detail}}",
     ended_failed: "多次失败后已停止：{{detail}}",
     what: "Gemini 能看到运动、听到声音，这是静态图片做不到的。之后助手和搜索会使用它的记录。",
-    consent: "如果允许，每次点击“发送并观看”时，应用会把片段的小尺寸副本连同声音发送到 {{host}}。助手也可以发送时间线上的视频来检查。画面中的人可能被认出，说话声也能听到。副本不含位置信息和文件名。原始文件保留在这台电脑上。关闭后，Google 仍可能保留之前的副本。这也会结束“仅本机”配置。",
+    consent: "如果允许，每次点击“发送并观看”时，应用会把片段的小尺寸副本连同声音发送到 {{host}}。如果你还让 Gemini 导演视频，应用会为每个新视频自动发送副本、镜头说明和说话内容，无需点击。助手也可以发送时间线上的视频来检查。画面中的人可能被认出，说话声也能听到。副本不含位置信息和文件名。原始文件保留在这台电脑上。关闭后，Google 仍可能保留之前的副本。这也会结束“仅本机”配置。",
     paid_account: "请使用已启用结算的 Google 项目。Google 可能用未付费项目的内容改进其产品，并可能由人工审阅。",
     key: "Google Gemini 密钥",
     limits: "此费用计入助手设置中的每月花费上限。密钥加密保存在这台电脑上。",
@@ -1126,6 +1126,8 @@ const zhCN: Resources = {
     study: {
       first_ready: "第一版视频已完成。",
       looking: "正在寻找更好的瞬间…",
+      watching: "Gemini 正在观看片段…",
+      directing: "Gemini 正在规划剪辑…",
       story: "正在改进故事…",
       improving: "正在生成更好的版本…",
       reviewing: "正在检查成片…",
@@ -1134,6 +1136,17 @@ const zhCN: Resources = {
       stop: "停止",
       nothing_better: "应用深入查看了素材，没有找到更好的版本。",
       failed: "应用未能完成深入查看。你的视频没有被更改。",
+    },
+    director: {
+      title: "Gemini 担任导演。",
+      offer: "Gemini 会观看片段，选择故事和剪辑点，然后检查自己的草稿。应用会发送片段和草稿的小尺寸副本（含声音）、每个镜头的说明以及说话内容。此视频将发送 {{length}} 的新素材，费用约 ${{about}}，最高 ${{most}}。之后每个新视频也会这样做，且不超过你的每月限额。",
+      on: "它会导演此视频和每个新视频。再运行一次的费用约 ${{about}}，最高 ${{most}}。",
+      turn_on: "让 Gemini 导演",
+      turn_off: "关闭",
+      again: "重新导演",
+      idea: "Gemini 的想法：{{idea}}",
+      trouble: "Gemini 未能完成工作：{{detail}}",
+      no_plan: "Gemini 没有给出应用可以使用的方案。",
     },
     watched: {
       title: "视频服务的意见",
@@ -1162,6 +1175,7 @@ const zhCN: Resources = {
       kept_clips: "保留了你编辑过的 {{value}} 个片段。",
       skipped_files: "有 {{value}} 个文件无法使用。",
       no_capture_dates: "文件没有拍摄日期，因此按文件名排序。",
+      not_directed: "Gemini 未能导演此更改，因此由应用选择了镜头。",
       music_short: "音乐比视频早 {{value}} 秒结束。",
     },
     refused: {

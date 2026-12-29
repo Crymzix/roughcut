@@ -11,6 +11,9 @@ export const VIDEO_MODELS = [
 export type VideoModel = (typeof VIDEO_MODELS)[number]
 export const VideoModelId = z.enum(VIDEO_MODELS.map(m => m.id) as [VideoModel['id'], ...VideoModel['id'][]])
 
+/** The model that plans the cut and watches the draft. */
+export const DIRECTOR_MODEL = 'gemini-4-carbon' satisfies VideoModel['id']
+
 /** What the video model saw and heard in one moment. It can be wrong. */
 export interface WatchedNote {
   text: string

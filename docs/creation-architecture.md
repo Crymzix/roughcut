@@ -19,6 +19,7 @@ The job is saved before and after each stage. A job has one state: `running`, `p
 | `events.ts` | Groups of moments by recording time, or by file order |
 | `profile.ts` | The type, the canvas, the frame rate, the length |
 | `story.ts` | The sections of the video, and the events that it must show |
+| `plan.ts` | The questions to Gemini as the director, the check of its answers, and the cut from its plan |
 | `directions.ts`, `director.ts` | Several directions for one story, and the local language model that can propose one |
 | `coverage.ts` | Which real events the video shows |
 | `opening.ts` | Plans for the first shots |

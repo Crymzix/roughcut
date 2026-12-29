@@ -171,3 +171,55 @@ describe('the request to Google', () => {
     await expect(service(200, { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"a"' }] } }] }).watch(ask)).rejects.toThrow(NoUse)
   })
 })
+
+describe('the director', () => {
+  const ask = (w: VideoWatcher) => w.direct('Plan it.', {}, null, new AbortController().signal)
+
+  it('needs its own permission, which ends together with the permission for videos', async () => {
+    const { watcher, seen } = setup(async () => ({ usage, json: 1 }), [clip('a', [0, 4])])
+    expect(() => watcher.setDirects(true)).toThrow(/Allow videos/)
+    watcher.allow(true)
+    await expect(ask(watcher)).rejects.toThrow(/did not allow/)
+    await expect(watcher.watchFor(['a'], new AbortController().signal, () => {})).rejects.toThrow(/did not allow/)
+    watcher.setDirects(true)
+    expect(await ask(watcher)).toBe(1)
+    watcher.allow(false)
+    watcher.allow(true)
+    await expect(ask(watcher)).rejects.toThrow(/did not allow/)
+    expect(seen).toHaveLength(1)
+  })
+
+  it('asks the stronger model without a video, counts its price, and obeys the monthly limit', async () => {
+    const { watcher, seen } = setup(async r => ({ usage: { ...usage, model: r.model }, json: 1 }), [])
+    watcher.allow(true)
+    watcher.setDirects(true)
+    await ask(watcher)
+    expect(seen[0]).toMatchObject({ model: 'gemini-4-carbon', mp4: null, thinking: 'high' })
+    expect(store.spentMonth(new Date())).toBeCloseTo((1000 * 4 + 100 * 20) / 1e6)
+    store.setSettings({ ...DEFAULT_SETTINGS, month_limit_usd: 0.1 })
+    await expect(ask(watcher)).rejects.toThrow(OverLimit)
+    expect(seen).toHaveLength(1)
+  })
+
+  it('watches only the chosen files, and tells the highest cost before', async () => {
+    const { watcher, added } = setup(describeAll, ['a', 'b', 'c', 'd', 'e', 'f'].map(h => clip(h, [0, 4])))
+    watcher.allow(true)
+    watcher.setDirects(true)
+    const cost = watcher.directCost(['b', 'e', 'f'], 30 * S)
+    expect(cost.seconds).toBe(12)
+    expect(cost.about_usd).toBeLessThan(cost.most_usd)
+    const steps: number[] = []
+    await watcher.watchFor(['b', 'e', 'f'], new AbortController().signal, done => steps.push(done))
+    expect(added.map(a => a.hash).sort()).toEqual(['b', 'e', 'f'])
+    expect(steps).toEqual([0, 1, 2, 3])
+    expect(watcher.directCost(['b', 'e', 'f'], 30 * S).seconds, 'nothing is paid two times').toBe(0)
+  })
+
+  it('stops all work at a refusal of the service, and gives the reason', async () => {
+    const { watcher, seen } = setup(async () => { throw new ServiceRefused('The key is wrong.') }, Array.from({ length: 20 }, (_, i) => clip(`c${i}`, [0, 4])))
+    watcher.allow(true)
+    watcher.setDirects(true)
+    await expect(watcher.watchFor(Array.from({ length: 20 }, (_, i) => `c${i}`), new AbortController().signal, () => {})).rejects.toThrow('The key is wrong.')
+    expect(seen.length).toBeLessThanOrEqual(4)
+  })
+})

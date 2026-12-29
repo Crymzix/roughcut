@@ -3,7 +3,7 @@ import type { AssistantStore } from '../assistant/store'
 import { costOf, ServiceRefused } from '../assistant/providers'
 import type { WatchedReport } from '../../shared/creation'
 import type { FootageLibrary, WatchableClip } from '../library/library'
-import { VIDEO_CHANGED_EVENT, VIDEO_MODELS, VideoModelId, type VideoState, type WatchEnd } from '../../shared/video'
+import { DIRECTOR_MODEL, VIDEO_CHANGED_EVENT, VIDEO_MODELS, VideoModelId, type VideoModel, type VideoState, type WatchEnd } from '../../shared/video'
 import { GEMINI_URL, NoUse, PICTURES_PER_SECOND, ServiceBusy, type WatchRequest, type WatchService } from './gemini'
 import { CLIP_SCHEMA, ClipNotes, clipPrompt, REPORT_PROMPT, REPORT_SCHEMA, VideoReport, WATCH_VERSION } from './prompts'
 
@@ -11,6 +11,12 @@ export const LONGEST_VIDEO_US = 120_000_000
 const MOST_PARTS = 20
 const REPORT_TOKENS = 6_000
 const MOST_FAILURES_IN_A_ROW = 3
+const PLAN_TOKENS = 24_000
+const USUAL_PLAN = { input: 12_000, output: 6_000 }
+const CHARACTERS_PER_TOKEN = 2
+/** The most footage that the app sends for one automatic video. */
+const MOST_FOR_ONE_US = 3_600_000_000
+const AT_ONE_TIME = 4
 const HOST = new URL(GEMINI_URL).host
 /** Tokens for one picture and for one second of sound, from the video page of the service. */
 const PICTURE_TOKENS = { usual: 66, most: 258 }
@@ -70,12 +76,67 @@ export class VideoWatcher {
   constructor(private readonly deps: VideoDeps) {}
 
   private now(): Date { return this.deps.now?.() ?? new Date() }
-  private price() { return VIDEO_MODELS.find(m => m.id === this.deps.store.videoModel())! }
-  private usd(input: number, output: number): number { const p = this.price(); return (input * p.input + output * p.output) / 1e6 }
-  private most(seconds: number, output: number): number { return this.usd(inputTokens(seconds, PICTURE_TOKENS.most) * SAFETY, output) }
+  private price(id = this.deps.store.videoModel()) { return VIDEO_MODELS.find(m => m.id === id)! }
+  private usd(input: number, output: number, p = this.price()): number { return (input * p.input + output * p.output) / 1e6 }
+  private most(seconds: number, output: number, text = '', p = this.price()): number { return this.usd((inputTokens(seconds, PICTURE_TOKENS.most) + text.length / CHARACTERS_PER_TOKEN) * SAFETY, output, p) }
 
   /** True only while the user allows it, with a key, and not in the profile that stays on this computer. */
   mayWatch(): boolean { return this.deps.store.videos() === 'allowed' && this.deps.store.profile() !== 'local' && this.deps.hasKey() }
+
+  /** The user allows the service to direct each automatic video. */
+  mayDirect(): boolean { return this.mayWatch() && this.deps.store.directs() }
+  setDirects(on: boolean): void {
+    if (on && !this.mayWatch()) throw new Error('Allow videos for Google Gemini first.')
+    this.deps.store.setDirects(on)
+  }
+
+  /** The unwatched pieces of these files, the best files first, inside the limit for one video. */
+  private piecesFor(hashes: readonly string[]): Piece[] {
+    const clips = new Map((this.deps.library()?.watchable() ?? []).map(c => [c.hash, c]))
+    let left = MOST_FOR_ONE_US
+    return hashes.flatMap(h => { const c = clips.get(h); return c ? piecesOf(c) : [] }).filter(p => {
+      const { start_us, end_us } = spanOf(p)
+      if (end_us - start_us > left) return false
+      left -= end_us - start_us
+      return true
+    })
+  }
+
+  /** What it costs to direct one video from these files: watch them, plan the cut, and watch two drafts. */
+  directCost(hashes: readonly string[], length_us: number): { seconds: number; about_usd: number; most_usd: number } {
+    const boss = this.price(DIRECTOR_MODEL)
+    const draft = length_us / 1e6
+    const cost = { seconds: 0, about_usd: this.usd(USUAL_PLAN.input, USUAL_PLAN.output, boss) + 2 * this.usd(USUAL_PLAN.input + inputTokens(draft, PICTURE_TOKENS.usual), USUAL_PLAN.output, boss),
+      most_usd: this.usd(4 * USUAL_PLAN.input, PLAN_TOKENS, boss) + 2 * this.usd(4 * USUAL_PLAN.input + inputTokens(draft, PICTURE_TOKENS.most) * SAFETY, PLAN_TOKENS, boss) }
+    for (const piece of this.piecesFor(hashes)) {
+      const { start_us, end_us } = spanOf(piece)
+      const seconds = (end_us - start_us) / 1e6
+      cost.seconds += seconds
+      cost.about_usd += this.usd(inputTokens(seconds, PICTURE_TOKENS.usual), 500 + 150 * piece.parts.length)
+      cost.most_usd += this.most(seconds, outputLimit(piece.parts.length))
+    }
+    return cost
+  }
+
+  /** Watches footage for the director. A clip that fails stays without notes, but a refusal of the service stops the work. */
+  async watchFor(hashes: readonly string[], signal: AbortSignal, progress: (done: number, total: number) => void): Promise<void> {
+    while (this.running) { signal.throwIfAborted(); await new Promise(r => setTimeout(r, 500)) }
+    signal.throwIfAborted()
+    if (!this.mayDirect()) throw new Error('The user did not allow videos.')
+    const stop = () => { this.stop() }
+    signal.addEventListener('abort', stop, { once: true })
+    try { await this.watchClips(this.piecesFor(hashes), AT_ONE_TIME, progress) } finally { signal.removeEventListener('abort', stop) }
+    signal.throwIfAborted()
+    if (this.ended) throw new Error(this.ended.detail || this.ended.code)
+  }
+
+  /** One question to the director, with a finished video or without one. */
+  async direct(prompt: string, schema: Record<string, unknown>, video: { file: string; length_us: number } | null, signal: AbortSignal): Promise<unknown> {
+    const project = this.deps.project()
+    if (!project || !this.mayDirect()) throw new Error('The user did not allow videos.')
+    const { answer } = await this.ask(project, video?.file ?? null, 0, video?.length_us ?? 0, Infinity, { prompt, schema, max_tokens: PLAN_TOKENS, thinking: 'high' }, signal, DIRECTOR_MODEL)
+    return answer
+  }
 
   state(): VideoState {
     const { store } = this.deps
@@ -104,6 +165,7 @@ export class VideoWatcher {
     const { store } = this.deps
     if (allow && !this.deps.hasKey()) throw new Error('Save a key for Google Gemini first.')
     store.setVideos(allow ? 'allowed' : 'declined')
+    if (!allow) store.setDirects(false)
     if (allow && store.profile() === 'local') store.setProfile('balanced')
     if (!allow) this.stop()
     this.changed()
@@ -120,6 +182,7 @@ export class VideoWatcher {
   profileChanged(): void {
     if (this.deps.store.profile() !== 'local') return
     this.deps.store.setVideos('ask')
+    this.deps.store.setDirects(false)
     this.stop()
     this.changed()
   }
@@ -131,20 +194,22 @@ export class VideoWatcher {
     return this.state()
   }
 
-  async watchClips(): Promise<void> {
+  async watchClips(chosen?: Piece[], atOneTime = 1, progress?: (done: number, total: number) => void): Promise<void> {
     if (this.running) throw new Error('The app watches videos already.')
     if (!this.mayWatch()) throw new Error('The user did not allow videos.')
     const project = this.deps.project()
     const library = this.deps.library()
     if (!project || !library) throw new Error('Open a project first.')
-    const pieces = library.watchable().flatMap(piecesOf)
+    const pieces = chosen ?? library.watchable().flatMap(piecesOf)
     const run = this.running = { abort: new AbortController(), label: pieces[0]?.clip.label ?? '', done: 0, total: pieces.length }
     this.ended = null
     this.failed = []
     this.changed()
     let inARow = 0
     try {
-      for (const piece of pieces) {
+      const waiting = [...pieces]
+      progress?.(0, pieces.length)
+      const work = async () => { for (let piece = waiting.shift(); piece; piece = waiting.shift()) {
         run.label = piece.clip.label
         this.changed()
         if (this.deps.project() !== project) throw new End('project_changed')
@@ -162,7 +227,9 @@ export class VideoWatcher {
           if (++inARow === MOST_FAILURES_IN_A_ROW) throw new End('failed', error)
         }
         run.done++
-      }
+        progress?.(run.done, run.total)
+      } }
+      await Promise.all(Array.from({ length: Math.min(atOneTime, pieces.length) }, () => work().catch(e => { run.abort.abort(); throw e })))
     } catch (e) {
       this.ended = e instanceof End ? { code: e.code, detail: e.detail } : { code: 'failed', detail: e instanceof Error ? e.message : String(e) }
     } finally {
@@ -224,22 +291,22 @@ export class VideoWatcher {
     return { reviewer: this.price().id, at: this.now().toISOString(), sections }
   }
 
-  private assertBudget(seconds: number, output: number, limit_usd: number): number {
+  private assertBudget(seconds: number, output: number, limit_usd: number, text = '', p = this.price()): number {
     const { store } = this.deps
-    const most = this.most(seconds, output)
+    const most = this.most(seconds, output, text, p)
     if (most > Math.min(limit_usd, store.settings().month_limit_usd - store.spentMonth(this.now()))) throw new OverLimit('This video can cost more than the spending limit.')
     return most
   }
 
-  private async ask(project: string, file: string, start_us: number, end_us: number, limit_usd: number, request: Pick<WatchRequest, 'prompt' | 'schema' | 'max_tokens'>, signal: AbortSignal): Promise<{ answer: unknown }> {
+  private async ask(project: string, file: string | null, start_us: number, end_us: number, limit_usd: number, request: Pick<WatchRequest, 'prompt' | 'schema' | 'max_tokens' | 'thinking'>, signal: AbortSignal, by?: VideoModel['id']): Promise<{ answer: unknown }> {
     const { store } = this.deps
-    const model = this.price()
-    const mp4 = await this.deps.small(file, start_us, end_us, signal)
+    const model = this.price(by)
+    const mp4 = file === null ? null : await this.deps.small(file, start_us, end_us, signal)
     const waits = this.deps.waitsMs ?? [5_000, 20_000]
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted()
       if (!this.mayWatch()) throw new End('stopped')
-      const most = this.assertBudget((end_us - start_us) / 1e6, request.max_tokens, limit_usd)
+      const most = this.assertBudget((end_us - start_us) / 1e6, request.max_tokens, limit_usd, request.prompt, model)
       const entry = store.reserve(project, 'gemini-video', model.id, most, this.now())
       const cost = (usage: NoUse['usage']) => usage ? costOf([usage], model.id, { model: { input: model.input, output: model.output, cache_read: model.input, cache_write: model.input }, fallback: null }) : most
       try {

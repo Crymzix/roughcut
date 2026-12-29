@@ -139,6 +139,9 @@ export class AssistantStore implements Provenance {
   /** The permission to send small copies of videos with sound to the video service. */
   videos(): PicturePermission { return this.fact<PicturePermission>('videos') ?? 'ask' }
   setVideos(permission: PicturePermission): void { this.setFact('videos', permission) }
+  /** The permission to let the video service direct each automatic video, without a click for each video. */
+  directs(): boolean { return this.fact<boolean>('video-director') === true }
+  setDirects(on: boolean): void { this.setFact('video-director', on) }
   videoModel(): VideoModel['id'] { const saved = VideoModelId.safeParse(this.fact('video-model')); return saved.success ? saved.data : VIDEO_MODELS[0].id }
   setVideoModel(id: VideoModel['id']): void { this.setFact('video-model', id) }
   profile(): AiProfile { return AI_PROFILES.find(p => p === this.fact('profile')) ?? 'local' }

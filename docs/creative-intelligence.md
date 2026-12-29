@@ -24,4 +24,4 @@ This page follows each part of the automatic video that makes a creative choice.
 | Stabilization | Not started | | | `ffmpeg` in the app has no `vidstab` |
 | Speed changes | Not started | | | They break the time of sound and words |
 | Sound before its picture | Blocked by the timeline | | | A native transition moves the picture, and an early sound breaks ripple edits |
-| Online director or viewer inside the automatic video | Not started | | | Needs approval of the cost and the upload |
+| Gemini as the director: it watches the clips, chooses the exact cut, and changes its own draft at most two times | Implemented. Tested only with a stand-in | `plan.ts`, `engine.ts`, `video/watcher.ts` | `plan.test.ts`, `engine.test.ts`, `watcher.test.ts`, `roughcut-director.spec.ts` | No real Gemini model has directed a video yet. Photos have notes only from the local model |

@@ -28,6 +28,7 @@ import { conceptOf, type Concept, type Think } from './director'
 import { directed, directionsFor, diverse } from './directions'
 import { burdenOf, findingsOf, type OnTimeline } from './editorial'
 import { openingsFor } from './opening'
+import { conceptFrom, Footage, PLAN_SCHEMA, planPrompt, REVISION_SCHEMA, revisionPrompt, sequenceOf, wishOf, type Director, type Plan } from './plan'
 import type { Placed } from './placed'
 import { MAX_ATTEMPTS, type CreationJob, type CreationStore, type JobBody } from './store'
 import { blueprintOf, sectionsFor, SECTIONS, type Role, type Section } from './story'
@@ -51,6 +52,7 @@ const MOST_DEEP_FILES = 80
 const USUAL_SHOT_US = 2_000_000
 const MOST_REPAIR_PASSES = 2
 const MOST_REPAIRS = 4
+const MOST_REVISIONS = 2
 const SHORT_PAUSE_US = 1_200_000
 const MOST_MUSIC = 6
 const LINGER_US = 700_000
@@ -102,10 +104,13 @@ export interface EngineDeps {
   think?: () => Think | null
   /** The video service, when the user allows it. */
   watch?: () => { most_usd: (length_us: number) => number; look: (length_us: number, mark: (start_us: number, end_us: number) => string, known: WatchedReport['sections'], signal: AbortSignal) => Promise<WatchedReport> } | null
+  /** The video service as the director, when the user allows it. */
+  director?: () => Director | null
+  directorCost?: (hashes: readonly string[], length_us: number) => { on: boolean; seconds: number; about_usd: number; most_usd: number } | null
   /** An evaluation can turn off parts of the engine, to compare them. */
   without?: ReadonlySet<EnginePart>
 }
-export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs'] as const
+export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director'] as const
 export type EnginePart = (typeof ENGINE_PARTS)[number]
 
 interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
@@ -137,6 +142,8 @@ const sectionMark = (p: Project, from: number, to: number) => {
 const previewHeight = (p: Project) => { const { width, height } = rootOf(p); return height > width ? Math.min(height, TALL_PREVIEW_HEIGHT) : Math.min(height, PREVIEW_HEIGHT) }
 /** A change of one part, so the app does not choose all shots again. */
 const PARTS_ONLY: ReadonlyArray<RefineInput['kind']> = ['opening', 'ending', 'replace', 'captions', 'look', 'title']
+/** A change of the frame or the sound. The cut of the director stays. */
+const KEEPS_PLAN: ReadonlyArray<RefineInput['kind']> = ['shape', 'music']
 const keepsCut = ({ refine }: JobBody) => !!refine && (PARTS_ONLY as readonly string[]).includes(refine.kind)
 const keepKey = (s: Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>, c: { width: number; height: number }) => [s.media_id, Math.round(s.src_in_us / 100_000), Math.round(s.length_us / 100_000), c.width, c.height].join(':')
 const hasContent = (p: Project) => rootOf(p).tracks.some(t => t.layers.length)
@@ -173,11 +180,12 @@ export class CreationEngine {
       job: job && this.view(job),
       versions: versions.map(({ info, ...v }): CreationVersion => ({
         id: v.id, name: v.name, number: v.number, kind: v.kind, made_at: v.made_at, favourite: v.favourite === 1,
-        length_us: info.length_us, story: info.coverage ? { parts: info.coverage.required.length, missing: info.coverage.missing.length } : null, width: info.width, height: info.height, clips: info.clips, preview: info.preview && this.deps.exists(info.preview) ? info.preview : null, review: info.review, watched: info.watched ?? null, notes: info.notes, type: info.type, direction: info.direction ?? null,
+        length_us: info.length_us, story: info.coverage ? { parts: info.coverage.required.length, missing: info.coverage.missing.length } : null, width: info.width, height: info.height, clips: info.clips, preview: info.preview && this.deps.exists(info.preview) ? info.preview : null, review: info.review, watched: info.watched ?? null, notes: info.notes, type: info.type, direction: info.direction ?? null, directed: info.plan?.story ?? null,
       })),
       study: this.studyView(job),
       directions: (versions.find(v => v.id === current) ?? versions.find(v => v.info.directions))?.info.directions ?? [],
       watch_usd: (v => v ? this.deps.watch?.()?.most_usd(v.info.length_us) ?? null : null)(versions.find(v => v.id === current)),
+      director: project && versions.length && !this.active && !this.study ? this.directorCost(project, versions.find(v => v.id === current)?.info.length_us) : this.lastCost,
       watching: this.watching !== null,
       current, edited: !!project && versions.length > 0 && current === null && hasContent(project),
       new_media: project && versions.length ? this.pictures(project).filter(m => !seen.has(m.file_hash_blake3)).length : 0,
@@ -436,12 +444,64 @@ export class CreationEngine {
     return this.state()
   }
 
+  private lastCost: CreationState['director'] = null
+  private directorCost(project: Project, length_us = 60_000_000): CreationState['director'] {
+    const { directorCost } = this.deps
+    if (!directorCost) return null
+    const hashes = Object.values(project.media_pool).filter(m => m.kind === 'Video' && HASH.test(m.file_hash_blake3)).map(m => m.file_hash_blake3).slice(0, MOST_DEEP_FILES)
+    return this.lastCost = hashes.length ? directorCost(hashes, length_us) : null
+  }
+
+  /** The user allows the video service to direct this video and each new one, or ends that. */
+  async directed(): Promise<CreationState> {
+    const project = this.needProject()
+    await this.stepAside()
+    this.refuseWhileBusy()
+    this.study?.abort.abort()
+    await this.study?.done
+    this.refuseLocked()
+    const job = this.deps.store.jobOf(project.project_id)
+    if (job?.state === 'ready') {
+      if (this.director()) Object.assign(job.body, { study: 'wait', trouble: null })
+      this.record(job)
+      this.lookDeeper(job)
+    }
+    this.changed()
+    return this.state()
+  }
+
+  private director(): Director | null { return this.deps.without?.has('video_director') ? null : this.deps.director?.() ?? null }
+
+  private footage({ events }: Material): Footage {
+    const library = this.deps.library()!
+    return new Footage(events.flatMap(e => e.moments.map(moment => ({
+      moment, event: e.index, says: moment.still ? [] : library.notesOf(moment.hash).speech,
+      note: library.watchedOf(moment.hash).filter(n => overlapUs(n, moment.room) > 0).sort((a, b) => overlapUs(b, moment.room) - overlapUs(a, moment.room))[0]?.note ?? null,
+    }))))
+  }
+
+  /** The cut that the video service chooses, or null when its answer has no use. */
+  private async planFor(director: Director, material: Material, profile: ProjectProfile, options: CreationOptions, music: { bpm: number | null } | null, wish: string, signal: AbortSignal): Promise<Plan | null> {
+    const footage = this.footage(material)
+    if (footage.size < 2) return null
+    const now = wish ? this.shotsNow(material) : null
+    const prompt = planPrompt(footage, { profile, exact: options.length_s !== undefined, music, wish, now })
+    const plan = footage.planOf(await director.ask(prompt, PLAN_SCHEMA, null, signal))
+    this.deps.record?.({ kind: 'plan', listed: footage.size, plan })
+    return plan
+  }
+
+  private shotsNow({ moments, clips }: Material): Plan['shots'] {
+    return this.placed(this.deps.editor.getClips(), moments, clips).map(p => ({ moment: p.moment.id, from_us: p.src_in_us, length_us: p.length_us }))
+  }
+
   private studyView(job: CreationJob | null): StudyView | null {
-    if (this.study) return { state: 'running', step: this.study.step, progress: this.study.progress, version: null }
+    const trouble = job?.body.trouble ?? null
+    if (this.study) return { state: 'running', step: this.study.step, progress: this.study.progress, version: null, trouble }
     if (!job) return null
-    if (this.active?.job === job && inBackground(job.body)) return { state: 'running', step: job.stage === 'rendering' || job.stage === 'reviewing' || job.stage === 'finishing' ? 'reviewing' : 'improving', progress: null, version: null }
+    if (this.active?.job === job && inBackground(job.body)) return { state: 'running', step: job.stage === 'rendering' || job.stage === 'reviewing' || job.stage === 'finishing' ? 'reviewing' : 'improving', progress: null, version: null, trouble }
     const { study } = job.body
-    return job.state !== 'ready' && job.state !== 'cancelled' || !study || study === 'wait' || study === 'running' ? null : { state: study, step: null, progress: null, version: job.body.better ?? null }
+    return job.state !== 'ready' && job.state !== 'cancelled' || !study || study === 'wait' || study === 'running' ? null : { state: study, step: null, progress: null, version: job.body.better ?? null, trouble }
   }
 
   /** The first video never waits for a model. After it is ready, the models of this computer look at the best files, and the app tries to make a better version. */
@@ -481,11 +541,24 @@ export class CreationEngine {
       this.changed()
     }
     const think = this.deps.without?.has('story_model') ? null : this.deps.think?.() ?? null
+    const director = this.director()
     const files = library ? this.byValue(this.material().moments) : []
-    if (!library || (job.body.study === 'wait' && !library.unseen(DEEP_LAYERS, files) && !think) || this.deps.editor.getClips().some(c => c.locked)) { end(undefined); return null }
+    if (!library || (job.body.study === 'wait' && !library.unseen(DEEP_LAYERS, files) && !think && !director) || this.deps.editor.getClips().some(c => c.locked)) { end(undefined); return null }
     job.body.study = 'running'
     this.record(job)
-    library.analyze(DEEP_LAYERS, files)
+    let trouble: string | null = null
+    const fails = (e: unknown) => {
+      if (signal.aborted) throw new Interrupted()
+      console.warn('[creation] the video service did not direct the video', e)
+      trouble = e instanceof Error ? e.message : String(e)
+    }
+    if (director) {
+      show('watching')
+      await director.watch(files, signal, (done, total) => { show('watching', { done, total }) }).catch(fails)
+    }
+    const layers = director && !trouble ? ['pictures'] as const : DEEP_LAYERS
+    library.analyze(layers, files)
+    if (director && !trouble) library.analyze(['description'], this.pictures(this.needProject()).filter(m => m.kind === 'Image').map(m => m.file_hash_blake3).filter(h => files.includes(h)))
     for (;;) {
       const { done, total } = library.progress(DEEP_LAYERS)
       show('looking', { done, total })
@@ -493,11 +566,21 @@ export class CreationEngine {
       await wait(POLL_MS * 2, signal)
       library.resume()
     }
-    show('story')
     let material = this.material()
     const { options } = job.body
     const profile = (m: Material) => this.profileFor(m, options)
-    const concept = think ? await conceptOf(material, profile(material), directionsFor(profile(material), material), think, signal) : null
+    let plan: Plan | null = null
+    if (director && !trouble) {
+      show('directing')
+      const canvas = profile(material)
+      const music = options.music ? await this.chooseMusic(canvas, material.moments) : null
+      plan = await this.planFor(director, material, canvas, options, music, '', signal).catch(e => { fails(e); return null })
+      if (!plan) trouble ??= 'no_plan'
+    }
+    if (trouble !== (job.body.trouble ?? null)) { job.body.trouble = trouble; this.record(job) }
+    if (!plan) show('story')
+    const concept = think && !plan ? await conceptOf(material, profile(material), directionsFor(profile(material), material), think, signal) : null
+    const withLook = plan ? { ...options, look: options.look ?? plan.look } : options
     show('improving')
     for (let attempt = 0; attempt < 3; attempt++) {
       while (this.deps.locked() || this.active) await wait(POLL_MS, signal)
@@ -508,19 +591,20 @@ export class CreationEngine {
       const canvas = profile(material)
       const kept = this.kept(material.moments, material.clips, canvas.fps)
       const music = options.music ? await this.chooseMusic(canvas, material.moments) : null
-      const best = this.candidates(material, canvas, options, kept, music, concept)[0]
+      const best = this.choiceFrom(plan, material, canvas, options, kept, music) ?? this.candidates(material, canvas, options, kept, music, concept)[0]
       const now = this.valueNow(material)
-      if (!best || best.score < now + BETTER_VERSION || this.isLike(best.sequence)) { end('nothing_better'); return null }
+      if (!best || (!plan && best.score < now + BETTER_VERSION) || this.isLike(best.sequence)) { end('nothing_better'); return null }
       const versions = this.deps.store.versions(project.project_id)
       if (this.screen && versions.some(v => v.kind !== 'yours' && v.info.fingerprint === mark)) {
-        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options, refine: { kind: 'enhance' }, concept, must_beat: now, study: 'running' }) }
+        return { project_id: project.project_id, dir: this.deps.dir(), stage: 'importing', body: this.newBody({ paths: [], name: project.metadata.name, options: withLook, refine: { kind: 'enhance' }, study: 'running', trouble, ...(plan ? { plan, revisions: 0 } : { concept, must_beat: now }) }) }
       }
-      const cut = await this.cutOf(best.sequence, canvas, music, options.captions, signal, () => {})
+      this.planned = plan
+      const cut = await this.cutOf(best.sequence, canvas, music, options.captions, signal, () => {}).finally(() => { this.planned = null })
       if (timelineMark(this.needProject()) !== mark || this.deps.locked()) continue
       const cutting = this.deps.editor.draft(cut)
       const id = randomUUID()
       const story = requirementsOf(best.sequence.coverage, material.events)
-      this.keep({ ...project, ...cutting }, 'enhanced', { id, name: concept?.title || null, body: { ...this.newBody({ paths: [], name: '' }), options, story, profile: canvas, direction: best.direction, directions: directionsFor(canvas, material).map(d => d.id), media: this.pictures(project).map(m => m.file_hash_blake3) }, clips: cut.shots.map(s => ({ media_id: s.media_id, src_in_us: s.src_in_us, t_start_us: 0, t_end_us: s.length_us })) })
+      this.keep({ ...project, ...cutting }, 'enhanced', { id, name: plan?.title || concept?.title || null, body: { ...this.newBody({ paths: [], name: '' }), plan, options: withLook, story, profile: canvas, direction: best.direction, directions: directionsFor(canvas, material).map(d => d.id), media: this.pictures(project).map(m => m.file_hash_blake3) }, clips: cut.shots.map(s => ({ media_id: s.media_id, src_in_us: s.src_in_us, t_start_us: 0, t_end_us: s.length_us })) })
       end('ready', id)
       return null
     }
@@ -943,6 +1027,36 @@ export class CreationEngine {
     return diverse(list.filter(c => c.sequence.shots.length))
   }
 
+  /** The cut of the director. Clips of the user stay where they are, so then only the order of the plan counts. */
+  private choiceFrom(plan: Plan | null | undefined, material: Material, profile: ProjectProfile, options: CreationOptions, kept: readonly KeptClip[], music: { beats_us: number[] } | null): ReturnType<CreationEngine['candidates']>[number] | null {
+    if (!plan) return null
+    if (kept.length) return this.candidates(material, profile, { ...options, direction: undefined }, kept, music, conceptFrom(plan, material.events)).find(c => c.plan) ?? null
+    const sequence = sequenceOf(plan, material, profile, options.length_s !== undefined, music?.beats_us)
+    return sequence && { sequence, direction: 'journey', plan: null, score: 0 }
+  }
+
+  /** A change of a directed video goes to the director again. */
+  private async directAgain({ body }: CreationJob, material: Material, profile: ProjectProfile, music: { bpm: number | null } | null, signal: AbortSignal): Promise<void> {
+    const { refine } = body
+    if (!refine || refine.kind === 'enhance' || body.plan !== undefined) return
+    const project = this.needProject()
+    const versions = this.deps.store.versions(project.project_id)
+    const now = this.latest(versions, versions.find(v => v.info.fingerprint === timelineMark(project))?.id ?? null)?.info.plan
+    if (!now) return
+    if (KEEPS_PLAN.includes(refine.kind)) { body.plan = now; return }
+    const director = this.director()
+    try {
+      if (!director) throw new Error('The video service is off.')
+      body.plan = await this.planFor(director, material, profile, body.options, music, wishOf(refine) || 'Use the new rhythm.', signal)
+      if (!body.plan) throw new Error('The answer of the video service has no use.')
+    } catch (e) {
+      if (signal.aborted) throw new Interrupted()
+      console.warn('[creation] the video service did not direct the change', e)
+      body.plan = null
+      body.notes.push({ code: 'not_directed', value: 0 })
+    }
+  }
+
   private async selecting(job: CreationJob, signal: AbortSignal): Promise<void> {
     const { body } = job
     if (body.refine?.kind === 'captions') {
@@ -958,7 +1072,9 @@ export class CreationEngine {
     const kept = this.kept(moments, material.clips, profile.fps)
     if (kept.length) body.notes.push({ code: 'kept_clips', value: kept.length })
     const music = body.options.music ? await this.chooseMusic(profile, moments) : null
-    const rated = this.candidates(material, profile, body.options, kept, music, body.concept ?? null)
+    await this.directAgain(job, material, profile, music, signal)
+    const choice = this.choiceFrom(body.plan, material, profile, body.options, kept, music)
+    const rated = choice ? [choice] : this.candidates(material, profile, body.options, kept, music, body.concept ?? null)
     const pick = rated[body.options.seed % Math.max(1, rated.length)]
     if (!pick) throw new CreationRefused('no_usable')
     const best = pick.sequence
@@ -977,7 +1093,7 @@ export class CreationEngine {
     const talk = shots.filter(m => m.speech.length).length / Math.max(1, shots.length)
     const items = library.music().filter(m => (m.metadata.duration_us ?? 0) > 3_000_000)
       .sort((a, b) => Math.min(b.metadata.duration_us!, target_us) - Math.min(a.metadata.duration_us!, target_us))
-    let best: { media_id: string; length_us: number; src_in_us: number; beats_us: number[]; fit: number } | null = null
+    let best: { media_id: string; length_us: number; src_in_us: number; beats_us: number[]; bpm: number | null; fit: number } | null = null
     for (const item of items.slice(0, MOST_MUSIC)) {
       try {
         const { beats_us, bpm } = await library.beats(item.id)
@@ -986,7 +1102,7 @@ export class CreationEngine {
         const fit = fitOf({ length_us, bpm, loud: loudnessOf(samples) }, { target_us, shot_us, talk })
         if (best && fit <= best.fit) continue
         const src_in_us = musicStart(samples, beats_us, length_us, target_us)
-        best = { media_id: item.id, length_us, src_in_us, fit, beats_us: beats_us.map(b => b - src_in_us).filter(b => b > 0) }
+        best = { media_id: item.id, length_us, src_in_us, fit, bpm: bpm ?? null, beats_us: beats_us.map(b => b - src_in_us).filter(b => b > 0) }
       } catch (e) { console.warn('[creation] this music cannot be read', e) }
     }
     return best
@@ -1001,9 +1117,13 @@ export class CreationEngine {
 
   private readonly keeps = new Map<string, number>()
 
+  /** The plan behind the cut that the second look makes now. */
+  private planned: Plan | null = null
+
   private lookNow(): Look {
     const { profile, options } = this.active?.job.body ?? this.study!.job.body
     if (options.look) return LOOKS[options.look]
+    if (this.planned) return LOOKS[this.planned.look]
     const like = profile?.look
     if (!like) return LOOKS.natural
     const part = (key: 'contrast' | 'saturation') => Math.round(Math.max(-MOST_COLOR, Math.min(MOST_COLOR, (like[key] / CALM_COLOR[key] - 1) * 40)) * like.strength)
@@ -1181,7 +1301,7 @@ export class CreationEngine {
     const { body } = job
     body.version_id ??= randomUUID()
     this.record(job)
-    this.keep(this.needProject(), inBackground(body) ? 'enhanced' : body.refine ? 'refined' : 'draft', { id: body.version_id, name: body.concept?.title || null, body })
+    this.keep(this.needProject(), inBackground(body) ? 'enhanced' : body.refine ? 'refined' : 'draft', { id: body.version_id, name: body.plan?.title || body.concept?.title || null, body })
   }
 
   /** True when a crash came between the edit and its record. */
@@ -1236,9 +1356,11 @@ export class CreationEngine {
       const findings = findingsOf(this.onTimeline(material.moments, material.clips), { missing: missing.length, scenes: material.scenes, kept: keeps })
       return { facts, issues, findings, score, frames, missing: missing.length }
     }
+    if (inBackground(body)) await this.revise(job, material, signal)
     let now = await look()
     let repairs = 0
-    let swapping = !keepsCut(body)
+    // The director saw the video, so the measurements do not exchange its shots.
+    let swapping = !keepsCut(body) && !body.plan
     for (let pass = 0; pass <= MOST_REPAIR_PASSES && timelineMark(this.needProject()) === body.laid; pass++) {
       const before = { compositions: this.needProject().compositions, root_id: this.needProject().root_id }
       const swaps = swapping && pass < MOST_REPAIR_PASSES ? this.repairs(now, material, story) : []
@@ -1273,6 +1395,41 @@ export class CreationEngine {
     if (now.missing) body.notes.push({ code: 'events_missing', value: now.missing })
     const silence = now.issues.find(i => i.code === 'music_short')
     if (silence) body.notes.push({ code: 'music_short', value: silence.value })
+  }
+
+  /** The director watches its own draft and can change it, a small number of times. */
+  private async revise(job: CreationJob, material: Material, signal: AbortSignal): Promise<void> {
+    const { body } = job
+    const director = this.director()
+    const profile = body.profile!
+    const exact = body.options.length_s !== undefined
+    while (director && body.plan && (body.revisions ?? 0) < MOST_REVISIONS && !this.deps.editor.getClips().some(c => !c.mine) && timelineMark(this.needProject()) === body.laid) {
+      body.revisions = (body.revisions ?? 0) + 1
+      this.record(job)
+      const music = body.options.music ? await this.chooseMusic(profile, material.moments) : null
+      const footage = this.footage(material)
+      const laid = this.shotsNow(material)
+      const length_us = Math.max(0, ...this.deps.editor.getClips().map(c => c.t_end_us))
+      let next: Plan | null = null
+      try {
+        next = footage.revisionOf(await director.ask(revisionPrompt(footage, body.plan, { profile, exact, music, laid }), REVISION_SCHEMA, { file: body.preview!, length_us }, signal), body.plan)
+      } catch (e) {
+        if (signal.aborted) throw new Interrupted()
+        console.warn('[creation] the video service did not watch the draft', e)
+        body.trouble = e instanceof Error ? e.message : String(e)
+      }
+      this.deps.record?.({ kind: 'revision', pass: body.revisions, plan: next })
+      const choice = this.choiceFrom(next, material, profile, body.options, [], music)
+      if (!next || !choice || this.isLike(choice.sequence)) return
+      const cut = await this.cutOf(choice.sequence, profile, music, body.options.captions, signal)
+      while (this.deps.locked()) await wait(POLL_MS, signal)
+      if (timelineMark(this.needProject()) !== body.laid) return
+      this.deps.editor.recut('Improve the video', cut)
+      Object.assign(body, { plan: next, cut, laid: timelineMark(this.needProject()), story: requirementsOf(choice.sequence.coverage, material.events) })
+      this.keepDraft(job)
+      body.preview = await this.renderPreview(job, signal)
+      this.record(job)
+    }
   }
 
   /** A small number of changes, each with one clear cause. A clip of the user never changes. */
@@ -1341,7 +1498,7 @@ export class CreationEngine {
       info: {
         length_us: Math.max(0, ...root.tracks.flatMap(t => t.layers.map(l => l.t_end_us))), width: root.width, height: root.height, clips: clips.length,
         preview: body?.preview ?? null, review: body?.review ?? null, notes, type: body?.profile?.type ?? null, options, fingerprint: timelineMark(project), media: body?.media ?? [], story, coverage: this.covers(story, clips),
-        ...(body?.direction ? { direction: body.direction } : {}), ...(directions.length ? { directions } : {}),
+        ...(body?.plan ? { plan: body.plan } : {}), ...(body?.direction ? { direction: body.direction } : {}), ...(directions.length ? { directions } : {}),
         asked: body ? body.asked ?? {} : this.askedNow(), ...(edits ? { edits } : {}),
       },
     })

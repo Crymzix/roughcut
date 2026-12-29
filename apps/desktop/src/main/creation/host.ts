@@ -28,7 +28,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   editor: EditorAdapter
   send: (event: string, payload: unknown) => void
   think: () => Think | null
-  videos: () => Pick<VideoWatcher, 'mayWatch' | 'mostForVideo' | 'watchVideo'> | null
+  videos: () => Pick<VideoWatcher, 'mayWatch' | 'mostForVideo' | 'watchVideo' | 'mayDirect' | 'directCost' | 'watchFor' | 'direct'> | null
   /** Only a test build gives it. */
   evaluate?: { log: string; without: string[] } | null
   backend: ShotScanner & { probeMedia(file: string): Promise<string>; hashMediaSource(file: string): Promise<string> }
@@ -42,6 +42,11 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       const v = videos()
       return v?.mayWatch() ? { most_usd: us => v.mostForVideo(us), look: (us, mark, known, signal) => v.watchVideo(us, mark, known, signal) } : null
     },
+    director: () => {
+      const v = videos()
+      return v?.mayDirect() ? { watch: (hashes, signal, progress) => v.watchFor(hashes, signal, progress), ask: (prompt, schema, video, signal) => v.direct(prompt, schema, video, signal) } : null
+    },
+    directorCost: (hashes, length_us) => { const v = videos(); return v && { on: v.mayDirect(), ...v.directCost(hashes, length_us) } },
     ...(evaluate ? { without: new Set(ENGINE_PARTS.filter(p => evaluate.without.includes(p))), record: (entry: Record<string, unknown>) => { appendFileSync(evaluate.log, `${JSON.stringify(entry)}\n`) } } : {}),
     project: () => host.openedProject() ? host.actor.snapshot() : null,
     dir: () => host.openedProject()?.dir ?? null,
