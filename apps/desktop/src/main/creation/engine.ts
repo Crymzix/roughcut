@@ -928,8 +928,9 @@ export class CreationEngine {
     const todo = items.filter(m => m.kind === 'Video' && !store.signals(m.file_hash_blake3))
     let measured = 0
     const show = () => { const p = library.progress(['speech']); this.count(p.done + measured, p.total + todo.length) }
+    const waiting = [...items]
     const measure = async () => {
-      for (const item of items) {
+      for (let item = waiting.shift(); item; item = waiting.shift()) {
         const hash = item.file_hash_blake3
         if (signal.aborted) throw new Interrupted()
         if (store.captured(hash) === undefined) store.setCaptured(hash, await this.deps.captured(this.original(job, item), item.kind === 'Image'))
@@ -952,7 +953,7 @@ export class CreationEngine {
         library.resume()
       }
     }
-    await Promise.all([measure(), analyze()])
+    await Promise.all([measure(), measure(), analyze()])
     for (const [hash, reason] of library.failures()) {
       const item = items.find(m => m.file_hash_blake3 === hash)
       if (item && !job.body.skipped.some(s => s.file === item.path_abs)) job.body.skipped.push({ file: item.path_abs, reason })

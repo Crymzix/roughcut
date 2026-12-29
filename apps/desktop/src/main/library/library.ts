@@ -277,13 +277,18 @@ export class FootageLibrary {
       this.running = { hash: hash ?? job!.hash, label: labelOf(item), layer: job?.layer ?? null, abort: new AbortController() }
       this.changed()
       try {
-        if (hash) await this.analyzeFile(hash, item)
+        if (hash) await Promise.all([this.analyzeFile(hash, item), this.analyzeNext(items)])
         else await this.addLayer(job!, item, this.running.abort.signal)
       } finally {
         this.running = null
         this.changed()
       }
     }
+  }
+
+  private async analyzeNext(items: ReadonlyMap<string, MediaItem>): Promise<void> {
+    const hash = this.deps.store.claim([...items.keys()])
+    if (hash) await this.analyzeFile(hash, items.get(hash)!)
   }
 
   private async analyzeFile(hash: string, item: MediaItem): Promise<void> {
