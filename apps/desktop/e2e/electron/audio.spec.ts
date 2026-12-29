@@ -216,7 +216,7 @@ test.describe('audio envelope conformance (Electron)', () => {
     test.setTimeout(220000)
     // 1 s linear fade-in: window RMS deltas vs the loudest window are
     // 20·log10(t) — −12.04 dB at 0.25 s, −6.02 at 0.5 s, −2.50 at 0.75 s, 0 in
-    // the body. ±1.5 dB bound absorbs AAC + the −1 dB limiter ceiling.
+    // the body. ±1.5 dB bound absorbs AAC + the limiter ceiling.
     const output = path.join(tmpDir('weftcut-e2e-audio-env-out-'), 'fadein.m4a')
     await bootAndExport({ output, audioPatches: [{ fade_in_us: 1_000_000 }] })
 
@@ -282,7 +282,7 @@ test.describe('audio envelope conformance (Electron)', () => {
       'the stack is the amplitude sum of its layers',
     ).toBeLessThan((amplitudeSumDb - powerSumDb) / 2)
 
-    // docs/audio.md § Export mixer: the limiter's −1 dBFS sample-peak ceiling
+    // docs/audio.md § Export mixer: the limiter's −1.5 dBTP true-peak ceiling
     // holds ahead of the lossy encoder, in the layout and rate being encoded,
     // and that headroom is meant to keep the encoded file below full scale.
     // Only the second half is observable here: every export format is lossy,

@@ -71,3 +71,7 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Ask for the Gemini key on the start screen | A user who has a key wants to use it from the first video. A wrong key shows before the footage, not after it. |
 | Gemini 4 Neon as the director, not Carbon | It has the same or better published scores and costs 25% less. [frontier-models.md](../frontier-models.md) has the comparison. |
 | Look for the `Motifs/` and `Fonts/` folders one more time after the watch starts | macOS does not report a folder that appears while a watch starts, so the app ignored it until the project opened again. |
+| Limit the true peak of the export at -1.5 dBTP, not the sample peak at -1 dB | The old limiter let peaks between the samples reach +2.6 dB, and AAC added more. The limiter also delayed the sound by 5 ms. This replaces that part of ADR 0019. |
+| Recommend a second version only with a clear reason | A score that differs by 2 points says nothing. An equal result says that both are good, and the first video stays. |
+| Correct the camera shake with normal keyframes, measured in the app | The user can change them, the preview and the export agree, and no new library comes in. |
+| Let a comparison run use a paid service only with a file that the owner approved | A saved key is not a permission to spend. The file names the footage, the models, the budget and an end date. |
