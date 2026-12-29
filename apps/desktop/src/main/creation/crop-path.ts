@@ -24,6 +24,7 @@ interface Track { ease: CropPath['ease']; keys: Array<{ t_us: number; at: number
 const SURE = { face: 0.5, person: 0.5, object: 0.3 }
 const LEAST_PRESENCE = { person: 0.3, object: 0.6 }
 const LEAST_SAMPLES = 3
+const LONGEST_BREAK_US = 2_000_000
 /** An object whose box changes more than this is a different part of the view each time, not a subject. */
 const MOST_CHANGE = 1.6
 const INSIDE = 0.9
@@ -77,7 +78,8 @@ function itemsOf(all: readonly Subject[]): Item[] {
 
 /** How far two boxes are from each other, where 1 is the limit for the same subject. */
 function apart(a: Subject, b: Subject, seconds: number): number {
-  const reach = 0.02 + 0.4 * seconds
+  // After a longer break, only a subject near the same place counts as the same one.
+  const reach = 0.02 + (seconds > 1 ? 0.1 : 0.4 * seconds)
   return Math.max(Math.abs(a.x + a.w / 2 - b.x - b.w / 2) / (0.5 * Math.max(a.w, b.w) + reach), Math.abs(a.y + a.h / 2 - b.y - b.h / 2) / (0.5 * Math.max(a.h, b.h) + reach))
 }
 
@@ -88,7 +90,7 @@ function follow(frames: readonly SubjectFrame[]): Found[] {
     const pairs = lines.flatMap((line, l) => items.flatMap((item, i) => {
       const last = line.at(-1)!
       const d = last.item.person === item.person ? apart(last.item.box, item.box, (t_us - last.t_us) / 1e6) : Infinity
-      return t_us - last.t_us <= 1_000_000 && d < 1 ? [{ l, i, d }] : []
+      return t_us - last.t_us <= LONGEST_BREAK_US && d < 1 ? [{ l, i, d }] : []
     })).sort((a, b) => a.d - b.d || a.l - b.l || a.i - b.i)
     const usedLines = new Set<number>()
     const usedItems = new Set<number>()

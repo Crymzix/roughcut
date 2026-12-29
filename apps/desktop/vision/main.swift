@@ -20,6 +20,36 @@ struct Picture: Encodable {
 struct Question: Decodable { let terms: [String]; let labels: [String] }
 struct Related: Encodable { let label: String; let distance: Double }
 
+struct Failure: Encodable { let detector: String; let code: String; let message: String }
+
+/// Some Macs refuse the Neural Engine to a program, and then the default devices fail but the processor works.
+func perform(_ requests: [VNRequest], _ handler: VNImageRequestHandler) throws {
+  do { try handler.perform(requests) } catch {
+    for request in requests {
+      for (stage, devices) in try request.supportedComputeStageDevices {
+        if let cpu = devices.first(where: { if case .cpu = $0 { return true } else { return false } }) { request.setComputeDevice(cpu, for: stage) }
+      }
+    }
+    try handler.perform(requests)
+  }
+}
+
+/// Runs each detector alone, so one failure does not hide the others.
+func failures(_ path: String, _ detectors: [(String, VNRequest)]) -> [Failure] {
+  let handler = VNImageRequestHandler(url: URL(fileURLWithPath: path))
+  return detectors.compactMap { name, request in
+    do { try perform([request], handler); return nil } catch {
+      let e = error as NSError
+      return Failure(detector: name, code: "\(e.domain):\(e.code)", message: e.localizedDescription)
+    }
+  }
+}
+
+func readable(_ path: String) -> Bool {
+  guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return false }
+  return CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
+}
+
 func look(_ path: String) -> Picture {
   var out = Picture(path: path)
   let classify = VNClassifyImageRequest()
@@ -37,7 +67,7 @@ func look(_ path: String) -> Picture {
     requests.append(request)
   }
   do {
-    try VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform(requests)
+    try perform(requests, VNImageRequestHandler(url: URL(fileURLWithPath: path)))
     out.labels = (classify.results ?? [])
       .filter { $0.confidence >= 0.2 }
       .sorted { $0.confidence > $1.confidence }.prefix(24)
@@ -76,33 +106,38 @@ struct Unreadable: LocalizedError {
 }
 struct Point: Encodable { let x: Double; let y: Double }
 
+struct Focus: Encodable { var point: Point?; var unreadable = false; var failures: [Failure] = [] }
+
 /// The point that a crop must keep: the largest face, else a person, else what a viewer looks at first. From the top left.
-func focus(_ path: String) -> Point? {
+func focus(_ path: String) -> Focus {
+  guard readable(path) else { return Focus(unreadable: true) }
   let faces = VNDetectFaceRectanglesRequest()
   let people = VNDetectHumanRectanglesRequest()
   people.upperBodyOnly = false
   let attention = VNGenerateAttentionBasedSaliencyImageRequest()
-  guard (try? VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([faces, people, attention])) != nil else { return nil }
+  let failed = failures(path, [("face", faces), ("person", people), ("attention", attention)])
   let area = { (r: CGRect) in r.width * r.height }
   let largest = { (all: [CGRect]) in all.max { area($0) < area($1) } }
   let found = largest((faces.results ?? []).map { $0.boundingBox }) ?? largest((people.results ?? []).filter { $0.confidence > 0.5 }.map { $0.boundingBox })
     ?? largest((attention.results?.first?.salientObjects ?? []).map { $0.boundingBox })
-  return found.map { Point(x: $0.midX, y: 1 - $0.midY) }
+  return Focus(point: found.map { Point(x: $0.midX, y: 1 - $0.midY) }, failures: failed)
 }
 
 struct Subject: Encodable { let kind: String; let confidence: Float; let x: Double; let y: Double; let w: Double; let h: Double }
+struct Subjects: Encodable { var subjects: [Subject] = []; var unreadable = false; var failures: [Failure] = [] }
 
 /// The faces, the people and the objects that stand out in one picture. From the top left, 0 to 1.
-func subjects(_ path: String) -> [Subject] {
+func subjects(_ path: String) -> Subjects {
+  guard readable(path) else { return Subjects(unreadable: true) }
   let faces = VNDetectFaceRectanglesRequest()
   let people = VNDetectHumanRectanglesRequest()
   people.upperBodyOnly = false
   let objects = VNGenerateObjectnessBasedSaliencyImageRequest()
-  guard (try? VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([faces, people, objects])) != nil else { return [] }
+  let failed = failures(path, [("face", faces), ("person", people), ("object", objects)])
   let named = { (kind: String, all: [VNDetectedObjectObservation]) in
     all.map { o in Subject(kind: kind, confidence: o.confidence, x: o.boundingBox.minX, y: 1 - o.boundingBox.maxY, w: o.boundingBox.width, h: o.boundingBox.height) }
   }
-  return named("face", faces.results ?? []) + named("person", people.results ?? []) + named("object", objects.results?.first?.salientObjects ?? [])
+  return Subjects(subjects: named("face", faces.results ?? []) + named("person", people.results ?? []) + named("object", objects.results?.first?.salientObjects ?? []), failures: failed)
 }
 
 struct Resize: Decodable { let files: [String]; let side: Int }

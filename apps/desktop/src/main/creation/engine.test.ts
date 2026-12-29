@@ -6,6 +6,7 @@ import { CREATION_STAGES, type CreationStage } from '../../shared/creation'
 import { editorAdapter, type EditorAdapter } from '../assistant/adapter'
 import { AssistantStore } from '../assistant/store'
 import type { FootageLibrary } from '../library/library'
+import { VisionFailed } from '../library/vision'
 import type { Phrase } from '../ai/speech'
 import { createActor, type ActorHandle } from '../state/actor'
 import { seededGen } from '../state/ids'
@@ -113,6 +114,23 @@ describe('the automatic video', () => {
     for (const s of shots) expect(s).toMatchObject({ kept: { subject: 1, too_wide: null } })
     const places = layers().flatMap(l => l.params.kind === 'VideoClip' ? [l.params.transform.position.x?.mode] : [])
     expect(places).toContain('Keyframed')
+  })
+
+  it('says so when the app cannot look for the subject, and still makes a video', async () => {
+    const wide = (file: string) => {
+      const id = put(file)
+      const p = structuredClone(actor.snapshot()) as Project
+      Object.assign(p.media_pool[id]!.metadata.video!, { width: 1920, height: 1080 })
+      actor.replaceState(p)
+      return id
+    }
+    const fails = async () => { throw new VisionFailed('detector', 'no memory') }
+    const e = engine({ importFile: async f => wide(f), library: () => Object.assign(library(), { subjects: fails, focus: fails }) })
+    await make(e, files.slice(0, 2))
+    await e.refine({ kind: 'shape', shape: '9:16' })
+    await e.settled()
+    expect(e.state().job).toMatchObject({ state: 'ready', error: null })
+    expect(e.state().notes).toContainEqual({ code: 'subject_unknown', value: 2 })
   })
 
   it('refuses a folder without footage and starts nothing', async () => {

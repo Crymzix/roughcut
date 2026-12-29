@@ -228,7 +228,7 @@ describe.skipIf(!existsSync(HELPER) || !hasFfmpeg)('the real picture helper', ()
       const folder = path.join(dir, 'strip')
       mkdirSync(folder)
       const { files, timesUs } = await cutStrip(file, folder, S, 4 * S)
-      const frames = (await visionHelper(HELPER).subjects(files)).map((subjects, i) => ({ t_us: timesUs[i]!, subjects }))
+      const frames = (await visionHelper(HELPER).subjects(files)).map((d, i) => ({ t_us: timesUs[i]!, subjects: d.status === 'success' ? d.subjects : [] }))
       expect(frames).toHaveLength(20)
       const ball = (t_us: number) => (150 + 170 * t_us / S) / 1280
       const found = frames.flatMap(f => f.subjects.filter(s => s.kind === 'object').map(s => Math.abs(s.x + s.w / 2 - ball(f.t_us))))

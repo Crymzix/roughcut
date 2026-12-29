@@ -72,7 +72,7 @@ export const PathsInput = z.array(z.string().min(1).max(4096)).min(1).max(5000)
 export const PathInput = z.string().min(1).max(4096)
 export const VersionNameInput = z.string().trim().min(1).max(80)
 
-export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short' | 'not_directed'
+export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short' | 'not_directed' | 'subject_unknown'
 export interface CreationNote { code: NoteCode; value: number }
 
 export type EditorialSeverity = 'critical' | 'high' | 'medium' | 'low'

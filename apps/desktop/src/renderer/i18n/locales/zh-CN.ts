@@ -1184,6 +1184,7 @@ const zhCN: Resources = {
       events_missing_other: "视频没有展示素材中的 {{count}} 个事件。",
       kept_clips: "保留了你编辑过的 {{value}} 个片段。",
       skipped_files: "有 {{value}} 个文件无法使用。",
+      subject_unknown: "应用无法在 {{value}} 个文件中查找主体，因此画面居中裁剪。请检查这些镜头。",
       no_capture_dates: "文件没有拍摄日期，因此按文件名排序。",
       not_directed: "Gemini 未能导演此更改，因此由应用选择了镜头。",
       music_short: "音乐比视频早 {{value}} 秒结束。",

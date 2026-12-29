@@ -1257,6 +1257,7 @@ const enUS = {
       events_missing_other: "The video does not show {{count}} events of your footage.",
       kept_clips: "The app kept {{value}} clips that you edited.",
       skipped_files: "The app could not use {{value}} files.",
+      subject_unknown: "The app could not look for the subject in {{value}} files, so their crop stays in the middle. Check these shots.",
       no_capture_dates: "The files have no recording dates, so the order follows the file names.",
       not_directed: "Gemini could not direct this change, so the app chose the shots.",
       music_short: "The music ends {{value}} s before the video.",

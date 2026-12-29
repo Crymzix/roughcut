@@ -8,10 +8,11 @@ import { makeLayer, wantedMaker, type DescriptionBody } from './layers'
 import { Searcher } from './search'
 import type { LayerJob, LibraryStore, PartNote, Segment, StoredSegment } from './store'
 import { isUsable } from './usable'
-import type { Point, SubjectFrame, Vision } from './vision'
+import { VisionFailed, type Point, type SubjectFrame, type Vision } from './vision'
 
 const LONGEST_SEGMENT_US = 8_000_000
 const SUBJECT_LOOKS_KEPT = 200
+const LEAST_ANSWERS = 0.5
 const HASH = /^[0-9a-f]{64}$/
 
 export interface Span { start_us: number; end_us: number }
@@ -190,7 +191,7 @@ export class FootageLibrary {
     try { return await this.deps.vision.focus(files) } finally { await dispose() }
   }
 
-  /** Where the subjects of a part of a video are over time, or null when the app cannot know. */
+  /** Where the subjects of a part of a video are over time, or null without the picture helper. Times without an answer are absent, and it fails when most of them are. */
   async subjects(mediaId: string, startUs: number, lengthUs: number): Promise<SubjectFrame[] | null> {
     const item = this.deps.pool()?.[mediaId]
     if (item?.kind !== 'Video' || !this.deps.vision.available()) return null
@@ -200,7 +201,10 @@ export class FootageLibrary {
     const { files, timesUs, dispose } = await this.deps.strip(item, startUs, lengthUs)
     try {
       const found = files.length ? await this.deps.vision.subjects(files) : []
-      const frames = found.map((subjects, i) => ({ t_us: timesUs[i]!, subjects }))
+      const frames = found.flatMap((f, i) => f.status === 'success' ? [{ t_us: timesUs[i]!, subjects: f.subjects }] : [])
+      const problem = found.find(f => f.status === 'unknown')
+      if (problem && frames.length < found.length * LEAST_ANSWERS) throw new VisionFailed(problem.code, problem.message)
+      if (problem) return frames
       if (this.looks.size >= SUBJECT_LOOKS_KEPT) this.looks.delete(this.looks.keys().next().value!)
       this.looks.set(key, frames)
       return frames

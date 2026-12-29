@@ -8,7 +8,7 @@ import type { MediaItem } from '../state/model'
 import { FootageLibrary, splitLong, type LibraryDeps } from './library'
 import { queryTerms } from './search'
 import { LibraryStore, MAX_ATTEMPTS, type Segment } from './store'
-import type { Picture, Vision } from './vision'
+import type { Detection, Picture, Vision } from './vision'
 
 const BEACH = 'a'.repeat(64)
 const MARKET = 'b'.repeat(64)
@@ -39,7 +39,7 @@ function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over:
   const vision: Vision = {
     available: () => true,
     pixels: async files => new Uint8Array(files.length), jpeg: async files => files.map(() => ''),
-    focus: async files => files.map(() => null), subjects: async files => files.map(() => []),
+    focus: async files => files.map(() => null), subjects: async files => files.map(() => ({ status: 'success', subjects: [] })),
     look: async files => files.map(f => pictures[f] ?? picture()),
     related: async terms => Object.fromEntries(terms.map(t => [t, t === 'sea' ? [{ label: 'ocean', distance: 0.93 }, { label: 'street', distance: 1.1 }] : []])),
   }
@@ -67,6 +67,30 @@ describe('subjects over time', () => {
     expect([strip.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 1])
     deps.vision.available = () => false
     expect(await library.subjects('beach', 0, 400_000)).toBeNull()
+    library.close()
+  })
+})
+
+describe('a picture helper that fails', () => {
+  const strip = async (_: MediaItem, start: number) => ({ files: ['1', '2', '3'], timesUs: [start, start + 200_000, start + 400_000], dispose: async () => {} })
+  const bad: Detection = { status: 'unknown', code: 'detector', message: 'object: no memory' }
+  const good: Detection = { status: 'success', subjects: [] }
+
+  it('does not report a failure as a picture without a subject, and looks again the next time', async () => {
+    const { library, deps } = setup([media(BEACH, 'beach')], {}, { strip })
+    deps.vision.subjects = async () => [bad, bad, good]
+    await expect(library.subjects('beach', 0, 600_000)).rejects.toMatchObject({ code: 'detector' })
+    deps.vision.subjects = async () => [good, good, good]
+    expect(await library.subjects('beach', 0, 600_000)).toHaveLength(3)
+    library.close()
+  })
+
+  it('uses the times that have an answer, but does not keep the result', async () => {
+    const { library, deps } = setup([media(BEACH, 'beach')], {}, { strip })
+    deps.vision.subjects = async () => [good, bad, good]
+    expect((await library.subjects('beach', 0, 600_000))!.map(f => f.t_us)).toEqual([0, 400_000])
+    deps.vision.subjects = async () => [good, good, good]
+    expect(await library.subjects('beach', 0, 600_000)).toHaveLength(3)
     library.close()
   })
 })

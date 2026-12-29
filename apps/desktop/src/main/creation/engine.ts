@@ -745,6 +745,7 @@ export class CreationEngine {
 
   private run(job: CreationJob): void {
     this.matchProject(job)
+    this.blind.clear()
     const abort = new AbortController()
     this.progress = null
     const active = { job, abort, done: Promise.resolve() }
@@ -1190,16 +1191,24 @@ export class CreationEngine {
     const library = this.deps.library()!
     const { src_in_us, length_us } = shot
     const taken = others.filter(o => o.media_id === m.media_id).map(o => ({ start_us: o.src_in_us, end_us: o.src_in_us + o.length_us }))
-    const framed = m.still ? null : await frameShot(m, src_in_us, length_us, canvas, taken, (start, length) => library.subjects(m.media_id, start, length)).catch(() => null)
+    const framed = m.still ? null : await frameShot(m, src_in_us, length_us, canvas, taken, (start, length) => library.subjects(m.media_id, start, length)).catch(e => this.unseen(m, e))
     if (framed) {
       Object.assign(shot, framed)
       if (framed.kept && framed.kept.too_wide !== 'subject') this.keeps.set(keepKey(shot, canvas), framed.kept.subject)
       return
     }
     const times = m.still ? [0] : [0.2, 0.5, 0.8].map(part => Math.round(src_in_us + length_us * part))
-    const points = (await library.focus(m.media_id, times).catch(() => [])).flatMap(p => p ? [p] : [])
+    const points = (await library.focus(m.media_id, times).catch(e => this.unseen(m, e) ?? [])).flatMap(p => p ? [p] : [])
     const middle = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)]!
     if (points.length) shot.focus = { x: middle(points.map(p => p.x)), y: middle(points.map(p => p.y)) }
+  }
+
+  /** The files whose subject the app could not look for. Their crop stays in the middle. */
+  private readonly blind = new Set<string>()
+  private unseen(m: EditorialMoment, e: unknown): null {
+    console.warn('[creation] the picture analysis gave no subject', e)
+    this.blind.add(m.media_id)
+    return null
   }
 
   /** Finds other pictures for one clip. For the opening, only a clearly stronger moment counts. */
@@ -1471,6 +1480,8 @@ export class CreationEngine {
   private async finishing(job: CreationJob): Promise<void> {
     const { body } = job
     const { project_id } = this.needProject()
+    const blind = new Set(this.deps.editor.getClips().filter(c => this.blind.has(c.media_id)).map(c => c.media_id)).size
+    if (blind) body.notes.push({ code: 'subject_unknown', value: blind })
     const version = this.deps.store.versions(project_id).find(v => v.id === body.version_id)
     if (version) this.deps.store.setInfo(project_id, version.id, { ...version.info, preview: body.preview, review: body.review, notes: body.notes })
     if (!inBackground(body)) return
