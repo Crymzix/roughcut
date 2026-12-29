@@ -6,12 +6,33 @@
 
 ## Compare versions without their names
 
+Run these commands from `apps/desktop`, after `npm run build:e2e`. The checks need `ffmpeg` and `ffprobe` on the `PATH`.
+
 ```bash
 ROUGHCUT_COMPARE=A,C,D,E ROUGHCUT_EVAL=/path/to/clips ROUGHCUT_EVAL_PROFILE=/path/to/profile ROUGHCUT_SHOTS_DIR=/path/to/results npx playwright test --project=parallel --workers=1 roughcut-compare
 node e2e/scripts/compare-viewer.mjs /path/to/results
+node e2e/scripts/compare-viewer.mjs report /path/to/results
 ```
 
-Then open `compare.html` in the result folder. The page shows the videos in a random order. It shows the configuration and the measurements only after all ratings. It works without a network, and the ratings stay in the browser until the person saves them as a file.
+The second command makes `compare.html`. The page shows the videos in a random order, without names. A person gives scores of 1 to 10, chooses the better video of each pair, and saves the ratings as a file. Put that file into the results folder. The third command then shows the names and the numbers. **Do not open `key.json` before the vote.** The report refuses ratings with the old scale of 1 to 5.
+
+| Variable | Use |
+|---|---|
+| `ROUGHCUT_COMPARE` | The configurations, for example `A,E` |
+| `ROUGHCUT_EVAL` | The folder with the footage |
+| `ROUGHCUT_EVAL_PROFILE` | A profile with local models. The test copies only the models, the analysis, and the settings that change a result |
+| `ROUGHCUT_SHOTS_DIR` | The results folder |
+| `ROUGHCUT_COMPARE_LENGTH`, `ROUGHCUT_COMPARE_SHAPE` | The asked length in seconds, and the shape, for example `9:16` |
+| `ROUGHCUT_COMPARE_MODE` | `cold` starts without analysis. `warm` keeps all analysis. `planning` makes the pictures, the descriptions and their meaning again, and is the default |
+| `ROUGHCUT_COMPARE_LEARNED=1` | Copies the learned preferences too |
+| `ROUGHCUT_COMPARE_EXPORT=1` | Makes a full export, and checks it against the preview |
+| `ROUGHCUT_COMPARE_PROPOSE` | A new file for a proposal to the owner. No run starts |
+| `ROUGHCUT_COMPARE_AUTHORIZATION` | The proposal that the owner approved. Only F, F2 and F3 need it |
+| `ROUGHCUT_EVAL_KEYS` | The `cloud_keys.json` with a Gemini key. Only F, F2 and F3 need it |
+
+**Runs that cost money.** First make a proposal with `ROUGHCUT_COMPARE_PROPOSE`. It names the content of the files, the models, the results folder, the budget and the expiry date. The owner reads it and sets `approved` to `true`. No code does this. The test refuses to start for another file, another model, another results folder, a late date, or a cost above the budget. `cloud-ledger.jsonl` in the results folder keeps the cost. A run that stopped counts at its full limit.
+
+**Proof.** `run.json` says which parts were off, which models worked, and which video the timeline shows. This comes from the engine log and the databases of the app. The verdict is `valid`, `fallback` or `not_run`. Only valid runs come into the page. The report names the others after the vote. Runs with another footage, mode, length or shape get their own comparison. Older results open too, but the report says that they have no proof.
 
 | Configuration | Directions | Second look | Local story model | Repairs of the edit |
 |---|---|---|---|---|
@@ -20,8 +41,8 @@ Then open `compare.html` in the result folder. The page shows the videos in a ra
 | C. Local analysis | Yes | Yes | No | No |
 | D. Local planning | Yes | Yes | Yes | No |
 | E. All local parts | Yes | Yes | Yes | Yes |
-| F. Gemini as the director | Yes | Yes | Gemini, not local | The director changes its own draft. F uses Helium and Neon, F2 uses 3.5 Flash-Lite and Neon, F3 uses Helium for both. They send the footage to Google and cost money. `ROUGHCUT_EVAL_KEYS` is the `cloud_keys.json` of a profile with a key, and each run has a spending limit |
-| G. A cut by a person | Not available. Put a folder with `video.mp4` and `run.json` into the results to add one | | | |
+| F. Gemini as the director | Yes | Yes | Gemini, not local | The director changes its own draft. F uses Helium and Neon, F2 uses 3.5 Flash-Lite and Neon, F3 uses Helium for both. They send the footage to Google and cost money. Each run has a spending limit |
+| G. A cut by a person | Not available. Put a folder with `video.mp4` and `run.json` into the results to add one. Copy `footage`, `mode` and `asked` from another run, and set `config` to `G` | | | |
 
 Configuration A is the current engine with those four parts off. It is not the engine of an earlier release, so it already has the later corrections.
 
@@ -33,7 +54,9 @@ Configuration A is the current engine with those four parts off. It is not the e
 | Pace, opening, sound | 10 each |
 | Pictures, ending | 5 each |
 
-Each result folder holds the video, the shots without file names, the options, the story, all candidates, the repairs, the measurements, the memory, and the check of the original files. **`engine.jsonl` and `app.log` can contain descriptions of the footage and file paths. Do not share them.**
+The report gives a mean, a median and a spread for each configuration, and the votes for each pair. It warns when there are too few people, or when chance can explain the result.
+
+Each result folder holds the video, the shots without file names, the options, the story, all candidates, the repairs, the measurements, the memory, and the check of the original files. With an export, it also holds `export.mp4` and `manifest.json` with the source ranges. **`run.json`, `engine.jsonl` and `app.log` can contain descriptions of the footage and file paths. Do not share them.**
 
 ## Result of 2026-12-29
 
