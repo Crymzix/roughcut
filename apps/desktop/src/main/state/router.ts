@@ -17,6 +17,7 @@ export type Route =
   | { kind: 'tacks' }         // the user's tack actions from the agent panel (ADR 0115) — never a project write
   | { kind: 'projectSettings' } // actor.snapshot().settings
   | { kind: 'saveStatus' }    // whether project.wcpr is reaching disk (shared/save-status.ts) — READ-only
+  | { kind: 'findMoved' }   // relinks lost media from a folder of the user, by content
   | { kind: 'portability' }   // the portability check (state/portability.ts) and its cleanup — never a project write
   | { kind: 'pack' }          // Pack project and unpack (state/projectPack.ts) — no project write; an unpack opens through 'open'
   | { kind: 'open' } | { kind: 'saveAs' } | { kind: 'newWorkspace' } | { kind: 'save' } | { kind: 'close' }
@@ -196,6 +197,7 @@ export function routeChannel(channel: string): Route {
     // places, to the system trash. Neither is project content.
     case 'project_portability':
     case 'project_trash_motif_folder': return { kind: 'portability' }
+    case 'media_find_moved': return { kind: 'findMoved' }
     // A pack reads the project folder after the flush Save As makes; an
     // unpack writes a new folder and opens it as Open… does (ADR 0178).
     case 'project_pack_plan':

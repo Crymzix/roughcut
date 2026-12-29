@@ -37,7 +37,7 @@ const ALL_CHANNELS: readonly string[] = [
   // router special-cases (summary / history read / settings / persistence seam / agent-session)
   'project_summary', 'project_publication', 'project_history_view', 'get_project_settings', 'project_open', 'project_save_as',
   'project_new_workspace', 'project_save', 'project_close', 'project_save_status', 'agent_session_end', 'agent_session_begin',
-  'project_portability', 'project_trash_motif_folder',
+  'project_portability', 'project_trash_motif_folder', 'media_find_moved',
   'project_pack_plan', 'project_pack', 'project_pack_cancel', 'project_unpack_inspect', 'project_unpack',
   'review_view', 'review_activity_view', 'review_approve_all', 'review_revert_all', 'review_mark_seen',
   'agent_tacks_set_status', 'agent_tacks_delete', 'agent_tacks_create', 'agent_tacks_reply',
@@ -86,7 +86,7 @@ const NEVER_ROUTED: ReadonlySet<string> = new Set([
   'ai_overview', 'ai_set_profile',
   'video_watch_allow', 'video_watch_direct', 'video_watch_key', 'video_watch_model', 'video_watch_start', 'video_watch_state', 'video_watch_stop',
   'creation_add', 'creation_cancel', 'creation_direct', 'creation_duplicate', 'creation_favourite', 'creation_learning', 'creation_learning_reset', 'creation_pause', 'creation_preview', 'creation_refine', 'creation_rename',
-  'creation_restore', 'creation_resume', 'creation_save', 'creation_screen', 'creation_start', 'creation_state', 'creation_style_add', 'creation_style_delete', 'creation_style_rename', 'creation_watch',
+  'creation_music_folder', 'creation_restore', 'creation_resume', 'creation_save', 'creation_screen', 'creation_start', 'creation_state', 'creation_style_add', 'creation_style_delete', 'creation_style_rename', 'creation_watch',
   'library_analyze', 'library_cancel', 'library_search', 'library_status',
   'calibration_devices', 'calibration_input', 'calibration_publish',
   'companion_attach', 'companion_detach', 'companion_mirror_chunk', 'companion_mirror_config',
@@ -343,6 +343,9 @@ describe('routeChannel', () => {
   })
   it('routes no per-Motif trust channel: the project is what the user trusts (ADR 0182)', () => {
     for (const ch of ['motif_trust_summary', 'trust_motif']) expect(routeChannel(ch).kind, ch).toBe('reject')
+  })
+  it('routes the search for moved files to the host', () => {
+    expect(routeChannel('media_find_moved')).toEqual({ kind: 'findMoved' })
   })
   it('routes the portability check and its folder cleanup to the host, never to a command or rust', () => {
     for (const ch of ['project_portability', 'project_trash_motif_folder']) {

@@ -53,6 +53,39 @@ test('a linked original stays on its drive, reads as missing without it, and rel
   }
 })
 
+test('one search in a folder connects all moved originals again', async () => {
+  test.setTimeout(180_000)
+  const clips = makeFootage({ clips: 2 })
+  const before = clips.map(hashOf)
+  const drive = path.dirname(clips[0]!)
+  const { app, page } = await launchApp({ userDataDir: tmpDir('roughcut-moved-') })
+  try {
+    await newProject(page, { parentFolder: tmpDir('roughcut-moved-project-'), name: 'Moved', canvas: { width: 1280, height: 720, fpsNum: 30, fpsDen: 1 } })
+    const project = await invokeCmd<string>(page, 'workspace_dir')
+    await invokeCmd(page, 'app_settings_set', { patch: { link_originals: true } })
+    const ids: string[] = []
+    for (const mediaAbsPath of clips) ids.push((await importAndPlaceMedia(page, { mediaAbsPath })).mediaId)
+    await expect(page.locator('.media-pool-lost')).toHaveCount(0)
+
+    const away = path.join(tmpDir('roughcut-moved-to-'), 'archive', 'day')
+    mkdirSync(path.dirname(away), { recursive: true })
+    renameSync(drive, away)
+    await refocus(app)
+    const notice = page.locator('.media-pool-lost')
+    await expect(notice).toContainText('2 files')
+    if (process.env.ROUGHCUT_SHOTS_DIR) await page.screenshot({ path: path.join(process.env.ROUGHCUT_SHOTS_DIR, 'media-lost.png') })
+    await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, path.dirname(path.dirname(away)))
+    await notice.getByRole('button').click()
+    await expect(notice).toHaveCount(0)
+    for (const [i, id] of ids.entries()) expect(await mediaOf(page, id)).toMatchObject({ path: path.join(away, path.basename(clips[i]!)), available: true })
+    expect((await summary(page)).media).toHaveLength(2)
+    expect(copiesIn(project)).toEqual([])
+    expect(clips.map(c => hashOf(path.join(away, path.basename(c)))), 'the originals stay the same').toEqual(before)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the automatic video uses a HEIC photo and linked clips', async () => {
   test.skip(process.platform !== 'darwin', 'only a Mac can make and read a HEIC')
   test.setTimeout(300_000)

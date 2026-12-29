@@ -1367,6 +1367,11 @@ export async function importMedia(path: string): Promise<string> {
   return invoke<string>("import_media", { path });
 }
 
+/// Connect lost files again from a folder that the user chose, by content.
+export async function findMovedMedia(folder: string): Promise<{ found: number; missing: number }> {
+  return invoke("media_find_moved", { folder });
+}
+
 /// Remove one item from the project media pool. The guarded path rejects with
 /// `MediaInUse { referenced_by }`; callers may then offer an explicit
 /// force-confirmation, which also removes those referencing timeline layers.

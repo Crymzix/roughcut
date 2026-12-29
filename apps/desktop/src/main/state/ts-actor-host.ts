@@ -10,6 +10,7 @@ import { CommandFailure } from './errors'
 import { createAutosave, type AutosaveController, type AutosaveFs, type AutosaveSaveState } from './autosave'
 import { openProject, projectFolderOf, saveProjectAs, newWorkspace, makeEnqueueDerivatives, type WorkspaceNapi, type OrchestratorFs, type MissingMotif, type SchemaUpgradeReport } from './workspace-orchestrator'
 import type { RelinkFs, RelinkReport } from './relink'
+import { findMoved } from './findMoved'
 import { ensureGitignore, packFiles, type ProjectContentFs } from './projectContent'
 import { createProjectPacker, type PackNative, type PackSource, type ProjectPacker } from './projectPack'
 import { PROJECT_PACK_PROGRESS_EVENT } from '../../shared/projectPack'
@@ -1291,6 +1292,12 @@ export function createTsActorHost(deps: TsActorHostDeps): TsActorHost {
         return actor.snapshot().settings
       case 'saveStatus':
         return saveStatus
+      case 'findMoved': {
+        deps.exportJobs?.assertWritable()
+        const { found, missing } = await findMoved(actor.snapshot().media_pool, args.folder as string, { exists: p => deps.poolFs.stat(p) !== null, hashFile: p => deps.compute.hashMediaSource(p) })
+        for (const f of found) await mediaImporter.ensureImported(f.path, { mayLink: true })
+        return { found: found.length, missing }
+      }
       case 'portability':
         if (channel === 'project_portability') {
           // The user opened the check (or the pack dialog): copy into

@@ -52,6 +52,7 @@ import {
   compositionsDelete,
   analyzeShots,
   removeMedia,
+  findMovedMedia,
 } from "../ipc";
 import { formatMediaDuration } from "../frames";
 import { parseCommandError } from "../errors/parseCommandError";
@@ -76,6 +77,7 @@ import {
 } from "../state/selectionStore";
 import { quickProxyPath } from "../render/decodeRoute";
 import { AppIcon } from "@/components/AppIcon";
+import { open as openDialog } from "@/bridge/dialog";
 
 function isFileDrag(e: React.DragEvent): boolean {
   return Array.from(e.dataTransfer.types).includes("Files");
@@ -571,6 +573,7 @@ export function MediaPool({
           ))}
         </div>
       </div>
+      <LostMedia media={summary?.media ?? []} onFound={onMutated} />
       <div className="media-pool-inner">
         {visible.length === 0 ? (
           <p className="placeholder">
@@ -1081,5 +1084,31 @@ function RemoveMediaDialog({
         </div>
       </div>
     </AppDialog>
+  );
+}
+
+function LostMedia({ media, onFound }: { media: readonly MediaSummary[]; onFound: () => void }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState<number | null>(null);
+  const count = media.filter((m) => !m.available).length;
+  if (count === 0) return null;
+  const search = async () => {
+    const picked = await openDialog({ title: t("media_pool.find_moved_title"), directory: true });
+    if (typeof picked !== "string") return;
+    setBusy(true);
+    await tryMutate(async () => {
+      setLeft((await findMovedMedia(picked)).missing);
+      onFound();
+    }, "Find moved files");
+    setBusy(false);
+  };
+  return (
+    <div className="media-pool-lost" role="status">
+      <span>{left ? t("media_pool.find_moved_left", { count: left }) : t("media_pool.lost_files", { count })}</span>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void search()}>
+        {t(busy ? "media_pool.find_moved_busy" : "media_pool.find_moved")}
+      </Button>
+    </div>
   );
 }
