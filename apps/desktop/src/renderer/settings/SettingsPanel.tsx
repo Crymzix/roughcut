@@ -36,6 +36,7 @@ import { ACTION_DEFS } from "../shortcuts/defs";
 import { RecordingSection } from "./RecordingSection";
 import { GridOpacitySection } from "./GridOpacitySection";
 import { PerformanceSection } from "./PerformanceSection";
+import { GeminiSetup } from "../creation/GeminiSetup";
 import { FootageAiSection } from "./FootageAiSection";
 import { ModelSection } from "./ModelSection";
 import { VlmSection } from "./VlmSection";
@@ -414,6 +415,7 @@ export function SettingsPanel({
             hidden={category !== "footage"}
             className="settings-pane"
           >
+            <GeminiSetup />
             <FootageAiSection onError={setError} />
           </div>
 

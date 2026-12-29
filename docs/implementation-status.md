@@ -36,7 +36,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,022 pass, 10 skip, 2 fail. One file, `motif/watcher.test.ts`, is unstable and failed 1 or 2 tests in earlier runs, see below |
+| Unit | 15,025 pass, 10 skip. One file, `motif/watcher.test.ts`, is unstable and failed 1 or 2 tests in earlier runs, see below |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -44,6 +44,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | Build scripts, type check, lint | Pass |
 | End to end, after the second look and the finish | Not a full run. 14 tests pass: the automatic video, recovery, linked files, reference style, crop, second look, the assistant, the library, the screens, Gemini and the foundation |
 | End to end, after Gemini as the director | Not a full run. 10 tests pass: Gemini as the director, the automatic video, recovery, the second look with real local models, the assistant, the library, the screens and Gemini |
+| End to end, after the key on the start screen | Not a full run. 5 tests pass: Gemini as the director, the automatic video, recovery, the screens and Gemini |
 | Go command | Pass |
 | Rust | Not a full run. 176 tests of the media jobs and the project packs pass |
 

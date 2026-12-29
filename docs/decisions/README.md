@@ -68,3 +68,5 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Ask for one permission for all new videos | A click for each video would stop the automatic work. The cost, the monthly limit and the button to turn it off stay on the screen. |
 | Keep the first video without a model | It needs no service, and it is there when the service fails. |
 | Look for `cargo` in the Homebrew folder of `rustup` too | Homebrew does not put it on the path, so `npm run dev` stopped on a Mac with this installation. |
+| Ask for the Gemini key on the start screen | A user who has a key wants to use it from the first video. A wrong key shows before the footage, not after it. |
+| Gemini 4 Neon as the director, not Carbon | It has the same or better published scores and costs 25% less. [frontier-models.md](../frontier-models.md) has the comparison. |

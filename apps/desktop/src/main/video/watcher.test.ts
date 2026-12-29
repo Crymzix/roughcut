@@ -27,7 +27,7 @@ function setup(service: WatchService, clips: WatchableClip[], over: Partial<Vide
   const small = vi.fn(async () => Buffer.from('mp4'))
   const watcher = new VideoWatcher({
     store, project: () => 'p1', key: () => 'k', hasKey: () => true, send: () => {}, small, render: async () => '/home/u/check.mp4', waitsMs: [0, 0],
-    service: () => r => { seen.push(r); return service(r) },
+    check: async () => {}, service: () => r => { seen.push(r); return service(r) },
     library: () => ({ watchable: () => left, addNotes: (hash, _by, notes) => { added.push({ hash, notes }); const c = left.find(c => c.hash === hash)!; c.parts = c.parts.filter(p => !notes.some(n => n.start_us === p.start_us)) } }),
     ...over,
   })
@@ -189,13 +189,20 @@ describe('the director', () => {
     expect(seen).toHaveLength(1)
   })
 
+  it('refuses a wrong key before anything is saved', async () => {
+    const { watcher } = setup(async () => ({ usage, json: 1 }), [], { check: async key => { if (key !== 'good') throw new Error('wrong') } })
+    await expect(watcher.checkKey('bad')).rejects.toThrow('wrong')
+    await expect(watcher.checkKey('  ')).rejects.toThrow(/Type the key/)
+    await expect(watcher.checkKey(' good ')).resolves.toBeUndefined()
+  })
+
   it('asks the stronger model without a video, counts its price, and obeys the monthly limit', async () => {
     const { watcher, seen } = setup(async r => ({ usage: { ...usage, model: r.model }, json: 1 }), [])
     watcher.allow(true)
     watcher.setDirects(true)
     await ask(watcher)
-    expect(seen[0]).toMatchObject({ model: 'gemini-4-carbon', mp4: null, thinking: 'high' })
-    expect(store.spentMonth(new Date())).toBeCloseTo((1000 * 4 + 100 * 20) / 1e6)
+    expect(seen[0]).toMatchObject({ model: 'gemini-4-neon', mp4: null, thinking: 'high' })
+    expect(store.spentMonth(new Date())).toBeCloseTo((1000 * 3 + 100 * 15) / 1e6)
     store.setSettings({ ...DEFAULT_SETTINGS, month_limit_usd: 0.1 })
     await expect(ask(watcher)).rejects.toThrow(OverLimit)
     expect(seen).toHaveLength(1)

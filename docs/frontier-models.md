@@ -40,6 +40,7 @@ US dollars for a million tokens, from the pages of the makers.
 | GPT-6.3 Astra | 8 | 0.40 | 40 | Pictures, sound, and video through a tool |
 | GPT-6.2 Sol | 2 | 0.10 | 10 | Pictures |
 | Gemini 4 Carbon | 4 | 0.20 | 20 | Pictures, sound, video |
+| Gemini 4 Neon | 3 | 0.15 | 15 | Pictures, sound, video |
 | Gemini Helium | 1.50 | 0.075 | 7.50 | Pictures, sound, video |
 | Gemini 3.8 Flash, from 1 January 2027 | 1.50 | 0.15 | 7.50 | Pictures, sound, video |
 
@@ -67,6 +68,35 @@ US dollars for a million tokens, from the pages of the makers.
 
 The local model stays as a free and private choice.
 
+## Cost and quality of Gemini as the director
+
+Research on 2026-12-29. A model is on the frontier when no other model is at least as good and costs less. **The scores are from Google and Artificial Analysis. No model has run in this app yet.**
+
+| Job | Choice | Why | Cost for one video |
+|---|---|---|---|
+| Watch the clips | Gemini Helium | 64.6% in Video-MME-v2. Hydrogen has 64.1% for the same price | $0.29 |
+| Plan the cut, watch two drafts | Gemini 4 Neon | Vals Index 70.9%. Carbon has 70.4% and costs a third more | $0.42 |
+
+The cost is a calculation for a video of 30 seconds from 10 minutes of new footage, with the token numbers in `watcher.ts`. The total is $0.71. With Carbon as the director it was $0.85.
+
+- **Carbon is not on the frontier for this job.** Neon also has 61 in the Artificial Analysis index and Carbon has 59, but the two scores come from different versions of the index.
+- **Neon with high thought, not the highest.** The highest level has 59 points for $10.81 for each task of the index. High has 57 points for $4.36, and medium has 51 for $3.58.
+- **Gemini 3.8 Flash** costs half of Helium until 31 December 2026, and the same from 1 January 2027. No page compares the two on one video test.
+- **Gemini 3.5 Flash-Lite** ($0.30 and $2.50) can watch the clips for $0.08. Its quality on video is not published on the pages that we read, so it is a candidate for the test and not the default.
+- From 12 January 2027, Google asks 25% more for input that it stores for reuse. The highest cost on the screen includes this.
+
+### Test before the choice is final
+
+General scores do not show who cuts a better video. The test uses the same licensed clips for each row, with configuration F of [creative-evaluation.md](creative-evaluation.md), and a person compares the videos without their names.
+
+| Run | Watches | Directs | About | At most |
+|---|---|---|---|---|
+| 1. Default | Helium | Neon | $0.71 | $2.65 |
+| 2. Cheap eyes | 3.5 Flash-Lite | Neon | $0.49 | $1.90 |
+| 3. Cheap director | Helium | Helium | $0.50 | $1.83 |
+
+Together about $1.70, and at most $6.38. Runs 2 and 3 need a small change in the model list first. A cheaper run wins when the person sees no difference.
+
 ## Not known
 
 - The quality of any online model in this app, with this footage.
@@ -75,4 +105,4 @@ The local model stays as a free and private choice.
 
 ## Sources
 
-[Claude prices](https://platform.claude.com/docs/en/about-claude/pricing), [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision), [OpenAI prices](https://developers.openai.com/api/docs/pricing), [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [Gemini prices](https://aistudio.google.com/docs/pricing), [Gemini models](https://aistudio.google.com/docs/models), [Timeline-Bench](https://arxiv.org/html/2609.35143v1), [AgenticVBench](https://arxiv.org/html/2605.27705v1).
+[Claude prices](https://platform.claude.com/docs/en/about-claude/pricing), [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision), [OpenAI prices](https://developers.openai.com/api/docs/pricing), [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [Gemini prices](https://aistudio.google.com/docs/pricing), [Gemini models](https://aistudio.google.com/docs/models), [Gemini 4 Neon](https://deepmind.google/models/model-cards/gemini-4-neon/), [Gemini 4 Carbon](https://deepmind.google/models/model-cards/gemini-4-carbon/), [Gemini Helium](https://deepmind.google/models/model-cards/gemini-helium/), [Artificial Analysis](https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-gemini-4-hydrogen), [Timeline-Bench](https://arxiv.org/html/2609.35143v1), [AgenticVBench](https://arxiv.org/html/2605.27705v1).

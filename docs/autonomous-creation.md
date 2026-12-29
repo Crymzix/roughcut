@@ -79,11 +79,11 @@ Not built: stabilization, speed changes, sound that starts before its picture, a
 
 ## Gemini as the director
 
-The user turns it on with "Let Gemini direct" on the screen of the automatic video. The card shows the cost and what leaves the computer. It then works for each new video, until the user turns it off. The monthly limit of the assistant also counts here.
+The user adds the key one time, on the start screen or in Settings under "Footage analysis", before there is any footage. The app checks the key with a free request. The window shows a usual cost and what leaves the computer. The screen of each automatic video has the same switch, with the cost of that video. It then works for each new video, until the user turns it off. The monthly limit of the assistant also counts here.
 
 1. The app makes the first video on the computer, as before.
 2. Gemini watches small copies of the best clips, at most 60 minutes for one video. It never pays for the same clip two times.
-3. `gemini-4-carbon` gets the notes, the spoken words and the times of all shots. It answers with the exact cut: the shot, its start and its length.
+3. `gemini-4-neon` gets the notes, the spoken words and the times of all shots. It answers with the exact cut: the shot, its start and its length.
 4. The app corrects only the arithmetic: each cut stays inside its footage, on whole frames, and near a beat. The score of the app cannot refuse the plan.
 5. Gemini watches the draft and can change it, at most two times. This needs the open screen of the automatic video, because the draft uses the timeline.
 6. The new version stands next to the first video. The timeline of the user does not change.

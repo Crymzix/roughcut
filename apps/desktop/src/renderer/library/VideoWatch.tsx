@@ -8,11 +8,11 @@ import { AppDialog } from "../components/AppDialog";
 import { AppInput } from "../components/AppInput";
 import { AppSelect } from "../components/AppSelect";
 import { Button } from "../components/ui/button";
+import { messageOf } from "../creation/creationStore";
 import { formatMediaDuration } from "../frames";
-import { assistantSaveKey, videoWatchAllow, videoWatchModel, videoWatchStart, videoWatchState, videoWatchStop } from "../ipc";
+import { videoWatchAllow, videoWatchKey, videoWatchModel, videoWatchStart, videoWatchState, videoWatchStop } from "../ipc";
 
 const dollars = (n: number) => `$${Math.max(0.01, n).toFixed(2)}`;
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** `changed` is new after each change of the analysis. `onUnwatched` gets the seconds without notes, so the results can refresh. */
 export function VideoWatch({ changed, onUnwatched }: { changed: unknown; onUnwatched: (seconds: number) => void }) {
@@ -84,7 +84,7 @@ export function VideoWatch({ changed, onUnwatched }: { changed: unknown; onUnwat
   );
 }
 
-export function VideoWatchDialog({ state, onSaved, onClose }: { state: VideoState; onSaved: (state: VideoState) => void; onClose: () => void }) {
+export function VideoWatchDialog({ state, direct = false, onSaved, onClose }: { state: VideoState; direct?: boolean; onSaved: (state: VideoState) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [key, setKey] = useState("");
   const [model, setModel] = useState(state.model);
@@ -103,13 +103,13 @@ export function VideoWatchDialog({ state, onSaved, onClose }: { state: VideoStat
     }
   };
   const save = async () => {
-    if (key.trim()) await assistantSaveKey("gemini", key.trim());
+    if (key.trim()) await videoWatchKey(key.trim());
     if (model !== state.model) await videoWatchModel(model);
     return videoWatchAllow(true);
   };
 
   return (
-    <AppDialog title={t("video_watch.title")} onClose={onClose} dismissOnPointerOutside={!key} panelClassName="agent-connect-dialog assistant-settings">
+    <AppDialog title={t(direct ? "creation.gemini.title" : "video_watch.title")} onClose={onClose} dismissOnPointerOutside={!key} panelClassName="agent-connect-dialog assistant-settings">
       <form
         className="assistant-settings-body"
         onSubmit={(e) => {
@@ -117,8 +117,18 @@ export function VideoWatchDialog({ state, onSaved, onClose }: { state: VideoStat
           void attempt(save);
         }}
       >
-        <p>{t("video_watch.what")}</p>
-        <p>{t("video_watch.consent", { host: state.host })}</p>
+        <div className="assistant-field">
+          <span>{t("video_watch.key")}</span>
+          <div>
+            <AppInput type="password" autoFocus autoComplete="off" spellCheck={false} value={key} ariaLabel={t("video_watch.key")} placeholder={t(state.has_key ? "assistant.key_saved" : "assistant.key_missing")} onValueChange={(value) => { setKey(value); setError(null); }} />
+          </div>
+        </div>
+        {direct ? (
+          <p>{t("creation.gemini.what", { about: dollars(state.example.about_usd), most: dollars(state.example.most_usd) })}</p>
+        ) : (
+          <p>{t("video_watch.what")}</p>
+        )}
+        <p>{t(direct ? "creation.gemini.consent" : "video_watch.consent", { host: state.host })}</p>
         <p>{t("video_watch.paid_account")}</p>
         <div className="assistant-field">
           <span>{t("assistant.model")}</span>
@@ -132,17 +142,11 @@ export function VideoWatchDialog({ state, onSaved, onClose }: { state: VideoStat
             />
           </div>
         </div>
-        <div className="assistant-field">
-          <span>{t("video_watch.key")}</span>
-          <div>
-            <AppInput type="password" autoComplete="off" spellCheck={false} value={key} ariaLabel={t("video_watch.key")} placeholder={t(state.has_key ? "assistant.key_saved" : "assistant.key_missing")} onValueChange={setKey} />
-          </div>
-        </div>
         <p>{t("video_watch.limits")}</p>
         {error && <p role="alert" className="assistant-notice is-error">{error}</p>}
         <div className="assistant-settings-actions">
           {allowed && <Button variant="outline" size="lg" type="button" disabled={busy} onClick={() => void attempt(() => videoWatchAllow(false))}>{t("video_watch.turn_off")}</Button>}
-          <Button variant="default" size="lg" type="submit" disabled={busy || (!state.has_key && !key.trim())}>{t(allowed ? "assistant.save" : "video_watch.allow")}</Button>
+          <Button variant="default" size="lg" type="submit" disabled={busy || (!state.has_key && !key.trim())}>{t(allowed && (!direct || state.directs) ? "assistant.save" : direct ? "creation.director.turn_on" : "video_watch.allow")}</Button>
         </div>
       </form>
     </AppDialog>

@@ -29,6 +29,13 @@ export interface WatchRequest { model: string; /** Null for a question without a
 export interface WatchReply { json: unknown; usage: TokenUse | null }
 export type WatchService = (request: WatchRequest) => Promise<WatchReply>
 
+/** Asks for the list of models, which is free and sends nothing of the user. */
+export async function checkGeminiKey(key: string, base = GEMINI_URL, request: typeof fetch = fetch): Promise<void> {
+  const answer = await request(`${base}/v1beta/models?pageSize=1`, { redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { 'x-goog-api-key': key } })
+    .catch(() => { throw new Error('The app cannot reach Google. Check the internet connection.') })
+  if ([400, 401, 403].includes(answer.status)) throw new Error('Google did not accept this key. Check that you copied all of it.')
+}
+
 /** One video in the request itself, so the service gets no file that it stores under an address. */
 export function geminiVideo(key: string, base = GEMINI_URL, request: typeof fetch = fetch): WatchService {
   const { host } = new URL(base)

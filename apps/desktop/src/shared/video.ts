@@ -6,13 +6,13 @@ export const VIDEO_CHANGED_EVENT = 'video:changed'
 /** US dollars for a million tokens. The output price includes the thoughts of the model. */
 export const VIDEO_MODELS = [
   { id: 'gemini-helium', name: 'Gemini Helium', input: 1.5, output: 7.5 },
-  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', input: 4, output: 20 },
+  { id: 'gemini-4-neon', name: 'Gemini 4 Neon', input: 3, output: 15 },
 ] as const
 export type VideoModel = (typeof VIDEO_MODELS)[number]
 export const VideoModelId = z.enum(VIDEO_MODELS.map(m => m.id) as [VideoModel['id'], ...VideoModel['id'][]])
 
 /** The model that plans the cut and watches the draft. */
-export const DIRECTOR_MODEL = 'gemini-4-carbon' satisfies VideoModel['id']
+export const DIRECTOR_MODEL = 'gemini-4-neon' satisfies VideoModel['id']
 
 /** What the video model saw and heard in one moment. It can be wrong. */
 export interface WatchedNote {
@@ -32,6 +32,10 @@ export interface VideoState {
   permission: PicturePermission
   has_key: boolean
   model: VideoModel['id']
+  /** The service directs each new automatic video. */
+  directs: boolean
+  /** The cost of a video of 30 seconds from 10 minutes of new footage. */
+  example: { about_usd: number; most_usd: number }
   /** Analyzed clips that the model has not watched. */
   left: { clips: number; seconds: number; about_usd: number; most_usd: number }
   watched_clips: number

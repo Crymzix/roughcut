@@ -21,7 +21,8 @@ const HOST = new URL(GEMINI_URL).host
 /** Tokens for one picture and for one second of sound, from the video page of the service. */
 const PICTURE_TOKENS = { usual: 66, most: 258 }
 const SOUND_TOKENS = 32
-const SAFETY = 1.1
+/** From 12 January 2027, input that the service stores for reuse costs 25% more. */
+const SAFETY = 1.25
 
 export interface VideoDeps {
   store: AssistantStore
@@ -30,6 +31,7 @@ export interface VideoDeps {
   key: () => string | null
   hasKey: () => boolean
   service: (key: string) => WatchService
+  check: (key: string) => Promise<void>
   small: (file: string, start_us: number, end_us: number, signal: AbortSignal) => Promise<Buffer>
   /** The video on the timeline as an export makes it, in a file that is deleted after use. */
   render: (start_us: number, end_us: number, signal: AbortSignal) => Promise<string>
@@ -88,6 +90,7 @@ export class VideoWatcher {
   setDirects(on: boolean): void {
     if (on && !this.mayWatch()) throw new Error('Allow videos for Google Gemini first.')
     this.deps.store.setDirects(on)
+    this.changed()
   }
 
   /** The unwatched pieces of these files, the best files first, inside the limit for one video. */
@@ -112,8 +115,9 @@ export class VideoWatcher {
       const { start_us, end_us } = spanOf(piece)
       const seconds = (end_us - start_us) / 1e6
       cost.seconds += seconds
-      cost.about_usd += this.usd(inputTokens(seconds, PICTURE_TOKENS.usual), 500 + 150 * piece.parts.length)
-      cost.most_usd += this.most(seconds, outputLimit(piece.parts.length))
+      const watch = this.watchCost(seconds, piece.parts.length)
+      cost.about_usd += watch.about_usd
+      cost.most_usd += watch.most_usd
     }
     return cost
   }
@@ -138,6 +142,23 @@ export class VideoWatcher {
     return answer
   }
 
+  /** A wrong key must show before the user adds footage. */
+  async checkKey(key: unknown): Promise<void> {
+    if (typeof key !== 'string' || !key.trim()) throw new Error('Type the key first.')
+    await this.deps.check(key.trim())
+  }
+
+  private watchCost(seconds: number, parts: number): { about_usd: number; most_usd: number } {
+    return { about_usd: this.usd(inputTokens(seconds, PICTURE_TOKENS.usual), 500 + 150 * parts), most_usd: this.most(seconds, outputLimit(parts)) }
+  }
+
+  /** A typical video, for a user who has no footage in the app yet. */
+  private example(): VideoState['example'] {
+    const edit = this.directCost([], 30e6)
+    const piece = this.watchCost(120, 20)
+    return { about_usd: edit.about_usd + 5 * piece.about_usd, most_usd: edit.most_usd + 5 * piece.most_usd }
+  }
+
   state(): VideoState {
     const { store } = this.deps
     const clips = this.deps.library()?.watchable() ?? []
@@ -147,12 +168,13 @@ export class VideoWatcher {
       const { start_us, end_us } = spanOf(piece)
       const seconds = (end_us - start_us) / 1e6
       left.seconds += seconds
-      left.about_usd += this.usd(inputTokens(seconds, PICTURE_TOKENS.usual), 500 + 150 * piece.parts.length)
-      left.most_usd += this.most(seconds, outputLimit(piece.parts.length))
+      const watch = this.watchCost(seconds, piece.parts.length)
+      left.about_usd += watch.about_usd
+      left.most_usd += watch.most_usd
     }
     const run = this.running
     return {
-      host: HOST, permission: store.profile() === 'local' && store.videos() === 'allowed' ? 'ask' : store.videos(), has_key: this.deps.hasKey(), model: store.videoModel(), left,
+      host: HOST, permission: store.profile() === 'local' && store.videos() === 'allowed' ? 'ask' : store.videos(), has_key: this.deps.hasKey(), model: store.videoModel(), directs: this.mayDirect(), example: this.example(), left,
       watched_clips: clips.filter(c => !c.parts.length).length,
       running: run && { label: run.label, done: run.done, total: run.total }, ended: this.ended, failed: this.failed,
     }

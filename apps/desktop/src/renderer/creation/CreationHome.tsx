@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CREATION_DROP_EVENT } from "../../shared/creation";
 import { creationCancel, creationResume, creationStart } from "../ipc";
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
+import { GeminiSetup } from "./GeminiSetup";
 import { errorText, followCreation, useCreationStore } from "./creationStore";
 
 export function CreationHome({ disabled, onOpen }: { disabled: boolean; onOpen: (dir: string) => unknown }) {
@@ -55,6 +56,7 @@ export function CreationHome({ disabled, onOpen }: { disabled: boolean; onOpen: 
 
   return (
     <section className="creation-home" aria-label={t("creation.drop_title")}>
+      <GeminiSetup />
       <div
         className="creation-drop"
         data-over={over || undefined}

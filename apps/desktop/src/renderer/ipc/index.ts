@@ -854,6 +854,8 @@ export const assistantSaveKey = (provider: ProviderId, key: string): Promise<Ass
 export const assistantPictures = (host: string, allow: boolean): Promise<AssistantState> => invoke<AssistantState>("assistant_pictures", { host, allow });
 export const videoWatchState = (): Promise<VideoState> => invoke<VideoState>("video_watch_state");
 export const videoWatchAllow = (allow: boolean): Promise<VideoState> => invoke<VideoState>("video_watch_allow", { allow });
+export const videoWatchKey = (key: string): Promise<VideoState> => invoke<VideoState>("video_watch_key", { key });
+export const videoWatchDirect = (on: boolean): Promise<VideoState> => invoke<VideoState>("video_watch_direct", { on });
 export const videoWatchModel = (model: VideoModel["id"]): Promise<VideoState> => invoke<VideoState>("video_watch_model", { model });
 export const videoWatchStart = (): Promise<VideoState> => invoke<VideoState>("video_watch_start");
 export const videoWatchStop = (): Promise<VideoState> => invoke<VideoState>("video_watch_stop");

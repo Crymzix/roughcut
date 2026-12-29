@@ -4,7 +4,7 @@ import { BRAND } from '../../shared/brand'
 import type { ProviderId } from '../../shared/assistant'
 import { hasStoredKey, loadAllKeys, setKey } from '../keys'
 import type { FootageLibrary } from '../library/library'
-import { geminiVideo, GEMINI_URL } from '../video/gemini'
+import { checkGeminiKey, geminiVideo, GEMINI_URL } from '../video/gemini'
 import { smallVideo } from '../video/small'
 import { VideoWatcher } from '../video/watcher'
 import type { TsActorHost } from '../state/ts-actor-host'
@@ -65,6 +65,7 @@ export function openAssistant({ dir, scratch, refine, videoUrl = GEMINI_URL, hos
     store, library, send, project,
     hasKey: () => hasStoredKey(keyTag('gemini')), key: () => key('gemini'),
     service: secret => geminiVideo(secret, videoUrl),
+    check: secret => checkGeminiKey(secret, videoUrl),
     small: (file, start, end, signal) => smallVideo(path.join(scratch, 'small'), file, start, end, signal),
     render: (start, end, signal) => renderTimeline(host, path.join(scratch, 'timeline'), start, end, signal),
   })

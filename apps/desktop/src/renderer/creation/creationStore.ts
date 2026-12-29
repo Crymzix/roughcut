@@ -29,7 +29,7 @@ export const useCreationStore = create<CreationStore>((set) => ({
       receive(await work);
       return true;
     } catch (e) {
-      set({ error: (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*':\s*(?:\w*Error:\s*)?/, "") });
+      set({ error: messageOf(e) });
       return false;
     }
   },
@@ -39,6 +39,11 @@ export function creationShown({ state, open }: Pick<CreationStore, "state" | "op
   if (!state?.project_id) return false;
   if (open !== null) return open;
   return (state.job !== null && ["running", "paused", "failed"].includes(state.job.state)) || state.current !== null;
+}
+
+/// The words of an error from the main process, without the words of Electron.
+export function messageOf(e: unknown): string {
+  return (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*':\s*(?:\w*Error:\s*)?/, "");
 }
 
 export function errorText(t: TFunction, error: string): string {

@@ -2094,7 +2094,12 @@ void app.whenReady().then(async () => {
       if (!videos) throw new Error('The assistant cannot open. See the app log.')
       switch (channel) {
         case 'video_watch_state': return videos.state()
-        case 'video_watch_allow': return videos.allow(args.allow)
+        case 'video_watch_key':
+          await videos.checkKey(args.key)
+          assistant!.saveKey('gemini', args.key)
+          return videos.state()
+        case 'video_watch_allow': { const state = videos.allow(args.allow); creation?.refresh(); return state }
+        case 'video_watch_direct': videos.setDirects(args.on === true); creation?.refresh(); return videos.state()
         case 'video_watch_model': return videos.chooseModel(args.model)
         case 'video_watch_start': return videos.start()
         case 'video_watch_stop': return videos.stop()

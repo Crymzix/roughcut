@@ -9,7 +9,7 @@ import { useProjectStore } from "../state/projectStore";
 import { LibraryPanel } from "./LibraryPanel";
 
 const watchState = vi.hoisted((): VideoState => ({
-  host: "video.example", permission: "ask", has_key: false, model: "gemini-helium", left: { clips: 2, seconds: 65, about_usd: 0.04, most_usd: 0.2 }, watched_clips: 0, running: null, ended: null, failed: [],
+  host: "video.example", permission: "ask", has_key: false, model: "gemini-helium", directs: false, example: { about_usd: 1, most_usd: 3 }, left: { clips: 2, seconds: 65, about_usd: 0.04, most_usd: 0.2 }, watched_clips: 0, running: null, ended: null, failed: [],
 }));
 vi.mock("@/bridge/events", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("../ipc", async (original) => ({
@@ -23,7 +23,7 @@ vi.mock("../ipc", async (original) => ({
   videoWatchState: vi.fn(async () => watchState),
   videoWatchStart: vi.fn(),
   videoWatchAllow: vi.fn(),
-  assistantSaveKey: vi.fn(),
+  videoWatchKey: vi.fn(),
 }));
 
 const status = (over: Partial<LibraryStatus>): LibraryStatus => ({
@@ -86,7 +86,7 @@ it("asks before the first video leaves, and shows the cost before each run", asy
   fireEvent.change(screen.getByLabelText("Google Gemini key"), { target: { value: "secret" } });
   fireEvent.click(allow);
   expect(await screen.findByText(/2 clips \(01:05\)\. About \$0\.04, at most \$0\.20/)).toBeTruthy();
-  expect(ipc.assistantSaveKey).toHaveBeenCalledWith("gemini", "secret");
+  expect(ipc.videoWatchKey).toHaveBeenCalledWith("secret");
   expect(ipc.videoWatchStart).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Send and watch" }));
   expect(await screen.findByText(/Part 1 of 2\. Gemini watches beach\.mov/)).toBeTruthy();

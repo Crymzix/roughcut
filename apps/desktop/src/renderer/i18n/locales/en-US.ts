@@ -1210,6 +1210,16 @@ const enUS = {
       nothing_better: "The app looked deeper into your footage. It found no better version.",
       failed: "The app could not finish its deeper look. Your video did not change.",
     },
+    gemini: {
+      title: "Let Gemini direct your videos",
+      no_key: "Add your key one time. Gemini then watches your clips, chooses the cuts and checks its draft, for each new video.",
+      off: "Your key is saved. Gemini does not work until you turn it on.",
+      on: "It is on, for each new video. Drop your clips to start.",
+      add_key: "Add Gemini key",
+      change: "Change",
+      what: "Gemini watches your clips, chooses the story and the cuts, and then checks its own draft. A video of 30 seconds from 10 minutes of footage costs about {{about}}, at most {{most}}. No footage goes to Google until you add clips.",
+      consent: "For each new video, the app sends small copies of the clips and the draft with their sound, the notes about the shots and the spoken words to {{host}}, without a click. The assistant can also send the video on the timeline, to check it. People can be recognizable, and voices can be heard. The copies have no position and no file name. Your original files stay on this computer. If you turn this off, Google can still hold earlier copies. This also ends the profile “Local only”.",
+    },
     director: {
       title: "Gemini as the director.",
       offer: "Gemini watches your clips, chooses the story and the cuts, and then checks its own draft. The app sends small copies of the clips and the draft with their sound, the notes about each shot and the spoken words. For this video it sends {{length}} of new footage and costs about ${{about}}, at most ${{most}}. It then does this for each new video, inside your monthly limit.",

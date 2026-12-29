@@ -444,6 +444,9 @@ export class CreationEngine {
     return this.state()
   }
 
+  /** The permission of the video service changed. */
+  refresh(): void { this.changed() }
+
   private lastCost: CreationState['director'] = null
   private directorCost(project: Project, length_us = 60_000_000): CreationState['director'] {
     const { directorCost } = this.deps

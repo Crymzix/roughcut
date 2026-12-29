@@ -84,7 +84,7 @@ const NEVER_ROUTED: ReadonlySet<string> = new Set([
   'agent_activity_snapshot', 'agent_connections', 'agent_unlock_history',
   'assistant_configure', 'assistant_consent', 'assistant_decide', 'assistant_new_chat', 'assistant_pictures', 'assistant_review', 'assistant_save_key', 'assistant_send', 'assistant_state', 'assistant_stop',
   'ai_overview', 'ai_set_profile',
-  'video_watch_allow', 'video_watch_model', 'video_watch_start', 'video_watch_state', 'video_watch_stop',
+  'video_watch_allow', 'video_watch_direct', 'video_watch_key', 'video_watch_model', 'video_watch_start', 'video_watch_state', 'video_watch_stop',
   'creation_add', 'creation_cancel', 'creation_direct', 'creation_duplicate', 'creation_favourite', 'creation_learning', 'creation_learning_reset', 'creation_pause', 'creation_preview', 'creation_refine', 'creation_rename',
   'creation_restore', 'creation_resume', 'creation_save', 'creation_screen', 'creation_start', 'creation_state', 'creation_style_add', 'creation_style_delete', 'creation_style_rename', 'creation_watch',
   'library_analyze', 'library_cancel', 'library_search', 'library_status',

@@ -46,6 +46,7 @@ async function standIn() {
     const chunks: Buffer[] = []
     q.on('data', (d: Buffer) => chunks.push(d)).on('end', async () => {
       const raw = Buffer.concat(chunks).toString()
+      if (q.method === 'GET') { s.writeHead(200).end('{}'); return }
       if (q.url!.includes(':generateContent')) {
         const { contents } = JSON.parse(raw) as { contents: [{ parts: [{ inlineData: { data: string } }, { text: string }] }] }
         const [video, { text }] = contents[0].parts

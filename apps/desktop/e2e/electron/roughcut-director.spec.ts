@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import type { CreationState } from '../../src/shared/creation'
+import type { VideoState } from '../../src/shared/video'
 import { invokeCmd, launchApp, tmpDir } from './helpers/driver'
 import { hashOf } from './helpers/footage'
 
@@ -35,6 +36,7 @@ async function standIn() {
     const chunks: Buffer[] = []
     q.on('data', (d: Buffer) => chunks.push(d)).on('end', () => {
       const raw = Buffer.concat(chunks).toString()
+      if (q.method === 'GET') { s.writeHead(q.headers['x-goog-api-key'] === KEY ? 200 : 400).end('{}'); return }
       const { contents: [{ parts }] } = JSON.parse(raw) as { contents: [{ parts: Array<{ text?: string; inlineData?: { data: string } }> }] }
       const prompt = parts.at(-1)!.text!
       const video = parts.some(p => p.inlineData)
@@ -59,7 +61,7 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: path.join(dir, `${name}.png`) })
 }
 
-test('Gemini directs the video only after the user turns it on, watches its draft, and the first video stays', async () => {
+test('the user adds the key before the footage, then Gemini directs the video and watches its draft, and the first video stays', async () => {
   test.setTimeout(300_000)
   const service = await standIn()
   const files = footage()
@@ -70,20 +72,31 @@ test('Gemini directs the video only after the user turns it on, watches its draf
   const studied = () => expect.poll(async () => { const s = await state(); return s.job?.state === 'running' || s.study?.state === 'running' }, { timeout: 120_000, intervals: [500] }).toBe(false)
   try {
     await app.evaluate(({ app: a, BrowserWindow }, folder) => { a.setPath('documents', folder); BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900) }, tmpDir('roughcut-documents-'))
+    const home = page.getByRole('region', { name: 'Let Gemini direct your videos' })
+    await expect(page.locator('.splash-screen')).toHaveCount(0, { timeout: 20_000 })
+    await shoot(page, 'gemini-home')
+    await home.getByRole('button', { name: 'Add Gemini key' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Let Gemini direct your videos' })
+    await dialog.getByLabel('Google Gemini key').fill('wrong-key')
+    await dialog.getByRole('button', { name: 'Let Gemini direct' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Google did not accept this key. Check that you copied all of it.')
+    expect((await invokeCmd<VideoState>(page, 'video_watch_state')).has_key, 'the app does not keep a wrong key').toBe(false)
+    await dialog.getByLabel('Google Gemini key').fill(KEY)
+    await expect(dialog.getByText(/costs about \$\d/)).toBeVisible()
+    await shoot(page, 'gemini-key')
+    await dialog.getByRole('button', { name: 'Let Gemini direct' }).click()
+    await expect(home.getByText(/It is on/)).toBeVisible()
+    await shoot(page, 'gemini-on')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.locator('#settings-tab-footage').click()
+    await expect(page.locator('#settings-panel-footage').getByText(/It is on/)).toBeVisible()
+    await shoot(page, 'gemini-settings')
+    await page.keyboard.press('Escape')
+    expect(service.asked, 'the setup sends no footage').toEqual([])
     await invokeCmd(page, 'creation_start', { paths: files })
     await expect.poll(async () => { const { job } = await state(); return job?.state === 'failed' ? job.error : job?.state }, { timeout: 120_000 }).toBe('ready')
-    await studied()
     const first = await state()
-    expect(service.asked, 'nothing leaves before the permission').toEqual([])
     const card = page.getByRole('region', { name: 'Gemini as the director.' })
-    await expect(card.getByText(/costs about \$\d/)).toBeVisible()
-    await shoot(page, 'director-offer')
-    await card.getByRole('button', { name: 'Let Gemini direct' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Watch with Gemini' })
-    await dialog.getByLabel('Google Gemini key').fill(KEY)
-    await shoot(page, 'director-setup')
-    await dialog.getByRole('button', { name: 'Allow videos' }).click()
-    await expect.poll(async () => (await state()).director?.on, { timeout: 20_000 }).toBe(true)
     await studied()
 
     const done = await state()
@@ -102,7 +115,7 @@ test('Gemini directs the video only after the user turns it on, watches its draf
     expect(clips.length, 'only the clips that the video can use').toBe(listed.length)
     expect(clips.length).toBeGreaterThanOrEqual(3)
     const boss = service.asked.filter(a => !clips.includes(a))
-    expect(boss.map(a => [a.model, a.video])).toEqual([['gemini-4-carbon', false], ['gemini-4-carbon', true], ['gemini-4-carbon', true]])
+    expect(boss.map(a => [a.model, a.video])).toEqual([['gemini-4-neon', false], ['gemini-4-neon', true], ['gemini-4-neon', true]])
     for (const a of service.asked) expect(a.raw).not.toMatch(new RegExp(`${KEY}|/Users/|roughcut-director|${NAMES.map(n => `${n}\\.mov`).join('|')}`))
 
     await invokeCmd(page, 'creation_restore', { id: version.id })
@@ -119,6 +132,7 @@ test('Gemini directs the video only after the user turns it on, watches its draf
     await shoot(page, 'director-refused')
     await card.getByRole('button', { name: 'Turn off' }).click()
     await expect(card.getByRole('button', { name: 'Let Gemini direct' })).toBeVisible()
+    expect((await state()).director?.on).toBe(false)
     expect(files.map(hashOf), 'the original files stay the same').toEqual(before)
     expect(readFileSync(path.join(userDataDir, 'cloud_keys.json'), 'utf8')).not.toContain(KEY)
   } finally {

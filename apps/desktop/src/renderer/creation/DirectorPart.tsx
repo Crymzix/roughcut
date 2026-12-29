@@ -35,7 +35,7 @@ export function DirectorPart({ director, running, trouble, busy, onDirect }: Pro
       ) : (
         <Button size="sm" variant="default" disabled={busy} onClick={() => void turnOn()}>{t("creation.director.turn_on")}</Button>
       )}
-      {setup && <VideoWatchDialog state={setup} onSaved={(s) => { if (isReady(s)) void onDirect(true); }} onClose={() => setSetup(null)} />}
+      {setup && <VideoWatchDialog direct state={setup} onSaved={(s) => { if (isReady(s)) void onDirect(true); }} onClose={() => setSetup(null)} />}
     </section>
   );
 }
