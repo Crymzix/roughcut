@@ -10,6 +10,7 @@ import { FootageLibrary, type LibraryDeps, type Span } from './library'
 import { withSmallCopy } from './small-copy'
 import { LibraryStore } from './store'
 import type { Vision } from './vision'
+import { normalRange } from '../media/normalRange'
 
 export interface ShotScanner {
   analyzeShotsFloor(mediaJson: string): Promise<string>
@@ -39,7 +40,7 @@ const STRIP_LONGEST = 60
 export async function cutStrip(file: string, folder: string, startUs: number, lengthUs: number): Promise<{ files: string[]; timesUs: number[] }> {
   const rate = Math.min(STRIP_RATE, STRIP_LONGEST / (lengthUs / 1e6))
   await promisify(execFile)('ffmpeg', ['-v', 'error', '-nostdin', '-ss', String(startUs / 1e6), '-t', String(lengthUs / 1e6), '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
-    '-vf', `fps=${rate}:round=up,scale=${STRIP_SIDE}:${STRIP_SIDE}:force_original_aspect_ratio=decrease`, '-q:v', '4', path.join(folder, '%04d.jpg')], { timeout: 120_000 })
+    '-vf', `fps=${rate}:round=up,scale=${STRIP_SIDE}:${STRIP_SIDE}:force_original_aspect_ratio=decrease${await normalRange(file)}`, '-q:v', '4', path.join(folder, '%04d.jpg')], { timeout: 120_000 })
   const names = (await fs.readdir(folder)).filter(f => f.endsWith('.jpg')).sort()
   const files = names.map((_, i) => ({ file: path.join(folder, names[i]!), t: startUs + Math.round(i * 1e6 / rate) })).filter(f => f.t < startUs + lengthUs)
   return { files: files.map(f => f.file), timesUs: files.map(f => f.t) }

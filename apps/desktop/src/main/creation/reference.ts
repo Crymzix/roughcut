@@ -1,3 +1,4 @@
+import { HDR_TRANSFERS } from '../media/normalRange'
 import type { MediaItem } from '../state/model'
 import type { Span } from '../library/library'
 import { overlapUs } from './moments'
@@ -11,7 +12,6 @@ const LONGEST_REFERENCE_US = 20 * 60_000_000
 const COLOR_W = 64
 const COLOR_H = 36
 const BLACK = 0.03
-const HDR_TRANSFERS = ['smpte2084', 'arib-std-b67']
 /** No movement at all, so there is no curve of the energy. */
 const STILL = 0.001
 const QUIET_RANGE_DB = 20

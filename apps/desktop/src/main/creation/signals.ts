@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
+import { normalRange } from '../media/normalRange'
 
-export const SIGNALS_VERSION = 1
+export const SIGNALS_VERSION = 2
 export const STEP_US = 125_000
 const RATE = 1e6 / STEP_US
 const W = 160
@@ -104,7 +105,7 @@ export async function measureVideo(file: string, soundFile: string | null, signa
   const out: Signals = { light: [], clipped: [], sharp: [], change: [], pan_x: [], pan_y: [], sound: soundFile ? [] : null }
   let before: Parameters<typeof measureFrame>[1] = null
   let count = 0
-  const picture = pipe(['-hwaccel', 'auto', '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', `fps=${RATE},scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-'], signal, pieces(W * H, async raw => {
+  const picture = pipe(['-hwaccel', 'auto', '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', `fps=${RATE},scale=${W}:${H}:flags=area${await normalRange(file)},format=gray`, '-f', 'rawvideo', '-'], signal, pieces(W * H, async raw => {
     const frame = Uint8Array.from(raw)
     const m = measureFrame(frame, before)
     before = { frame, columns: m.columns, rows: m.rows }
