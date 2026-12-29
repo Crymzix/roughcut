@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { composeMotifHtml } from '../../shared/motifs/catalog'
@@ -123,6 +123,21 @@ describe('spawnMotifWatcher', () => {
   }, 2 * WATCH_REPORTS_MS)
 })
 
+/** LANDMINE: macOS also reports to a new watch the writes from just before it. Events come in order, so once a mark is reported, no later watch hears the writes before it. */
+async function earlierWritesReported(dir: string): Promise<void> {
+  let reported = false
+  const w = watch(realpathSync.native(dir), { recursive: true }, (_event, name) => { if (String(name) === 'mark') reported = true })
+  try {
+    let marks = 0
+    await vi.waitFor(() => {
+      if (!reported) writeFileSync(path.join(dir, 'mark'), String(marks++))
+      expect(reported).toBe(true)
+    }, { timeout: WATCH_REPORTS_MS })
+  } finally {
+    w.close()
+  }
+}
+
 describe('watchProjectMotifs', () => {
   const page = (id: string, n: number) => composeMotifHtml(
     { id, name: id, version: 1, size: [320, 180], default_duration_s: 2, props_schema: {} },
@@ -139,6 +154,7 @@ describe('watchProjectMotifs', () => {
     const project = new ProjectMotifStore(dir)
     write(project, 'edited', 0)
     write(project, 'untouched', 0)
+    await earlierWritesReported(dir)
     const found = project.found('edited').revision
     const heard: Array<[string, string, string | null]> = []
     project.onRevisionSeen((id, revision, cause, base) => { if (cause === 'edited-while-open') heard.push([id, revision, base]) })
@@ -172,6 +188,26 @@ describe('watchProjectMotifs', () => {
         if (told.length === 0) write(project, 'late', writes++)
         expect(told).toContain('late')
       }, { timeout: WATCH_REPORTS_MS, interval: 2 * DEBOUNCE_QUIET_MS })
+    } finally {
+      w.close()
+    }
+  }, 2 * WATCH_REPORTS_MS)
+})
+
+describe('watchProjectMotifs on a folder that the system does not report', () => {
+  let dir: string
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
+
+  it('finds a Motifs folder made while the watch started', async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'project-watch-'))
+    const project = new ProjectMotifStore(dir)
+    const silent = Object.assign(new EventEmitter(), { close: () => {} })
+    fakeWatch.next = silent
+    const told: string[] = []
+    const w = watchProjectMotifs(project, id => told.push(id))
+    try {
+      mkdirSync(path.join(project.root(), 'late'), { recursive: true })
+      await vi.waitFor(() => expect(told).toContain('late'), { timeout: WATCH_REPORTS_MS })
     } finally {
       w.close()
     }

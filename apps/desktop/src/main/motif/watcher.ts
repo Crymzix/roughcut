@@ -141,10 +141,14 @@ export function watchProjectMotifs(project: ProjectMotifStore, onChanged: Projec
     parent.on('error', () => { parent?.close(); parent = null })
   } catch { /* the project folder is gone */ }
   attach(false)
+  // LANDMINE: macOS starts a watch some time after `watch` returns and never
+  // reports a folder made in between, so look for `Motifs/` once more.
+  const lookAgain = setTimeout(() => attach(true), DEBOUNCE_QUIET_MS)
   return {
     forget(id) { told.delete(id) },
     close() {
       closed = true
+      clearTimeout(lookAgain)
       deb.cancel()
       detach()
       parent?.close()
