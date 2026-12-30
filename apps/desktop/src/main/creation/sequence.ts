@@ -35,11 +35,35 @@ export const STYLES: readonly Style[] = [
   { name: 'calm', pace: 1.2, weights: { composition: 25, motion: 4 } },
 ]
 
+/** When this moment happened. A long file covers many minutes. */
+export const happenedAt = (m: EditorialMoment, src_in_us = m.room.start_us): number | null => m.captured_ms === null ? null : m.captured_ms + src_in_us / 1000
+
+/** How many of `n` shots each event can fill before it crowds the others out. More files give an event more room, but not in proportion. */
+export function sharesOf(events: readonly FootageEvent[], n: number): Map<number, number> {
+  const files = events.map(e => Math.sqrt(new Set(e.moments.filter(m => m.usable).map(m => m.media_id)).size))
+  const all = files.reduce((a, b) => a + b, 0) || 1
+  return new Map(events.map((e, i) => [e.index, events.length < 2 ? Infinity : Math.max(2, Math.ceil(n * files[i]! / all))]))
+}
+
+/** A repair must not move the story to another time. The opening can come from any time, so it sets no limit. */
+export function betweenNeighbours(at: ReadonlyArray<{ moment: EditorialMoment; src_in_us: number }>, index: number): (r: { moment: EditorialMoment; src_in_us: number }) => boolean {
+  if (index === 0) return () => true
+  const time = (p: { moment: EditorialMoment; src_in_us: number } | undefined) => p ? happenedAt(p.moment, p.src_in_us) : null
+  const [before, now, after] = [index > 1 ? time(at[index - 1]) : null, time(at[index]), time(at[index + 1])]
+  const first = Math.min(before ?? now ?? -Infinity, now ?? Infinity)
+  const last = Math.max(after ?? now ?? Infinity, now ?? -Infinity)
+  return r => { const t = time(r); return t === null || (t >= first - LONG_AGO_MS && t <= last + LONG_AGO_MS) }
+}
+
 const BEAM = 20
 const MOST_REPEATS = 10
 /** Inside one event, clips that are nearer in time than this can go in each order. */
-const LONG_AGO_MS = 15 * 60_000
+const LONG_AGO_MS = 3 * 60_000
 const LONG_AGO_COST = 0.2
+const RETURN_COST = 0.08
+const SMEARED_COST = 0.3
+/** For each shot of one event above its share. */
+const CROWD_COST = 0.12
 const MOST_EXCHANGES = 3
 const REACH = 8
 const ENERGY = 0.08
@@ -68,7 +92,8 @@ export function meritOf(m: EditorialMoment, section: Section, weights: Weights):
   ]
   const known = parts.filter((p): p is [number, number] => p[0] !== null)
   const total = known.reduce((n, [, w]) => n + w, 0)
-  return total ? known.reduce((n, [v, w]) => n + v * w, 0) / total : 0.5
+  const smeared = m.flags.some(f => f.code === 'fast_pan') ? SMEARED_COST : 0
+  return (total ? known.reduce((n, [v, w]) => n + v * w, 0) / total : 0.5) - smeared
 }
 
 /** One look at each pair, because the search asks for the same pairs again. */
@@ -284,6 +309,7 @@ function makeOne(input: SequenceInput): Sequence {
     const keptEvents = new Set(kept.map(k => eventOf.get(k.moment.id)).filter((e): e is number => e !== undefined))
     const choices = shortlist(good, input.events, n)
     const merits = sections.map(section => new Map(choices.map(m => [m, meritOf(m, section, weights) + luck.get(m.id)! - ENERGY * Math.abs((m.scores.motion ?? section.energy) - section.energy) - (section.events && !section.events.includes(eventOf.get(m.id)!) ? OTHER_CHAPTER : 0)])))
+    const shares = sharesOf(input.events, n)
     const twins = new Set(choices.filter(m => elsewhere.some(k => same(k.moment, m))))
     let beam: Path[] = [{ picks: [], value: 0, events: keptEvents }]
     for (let i = 0; i < n; i++) {
@@ -322,7 +348,7 @@ function makeOne(input: SequenceInput): Sequence {
 
     /** The opening can come from any time, and so can an ending that the story plan wants. */
     function inTime([opening, ...rest]: readonly EditorialMoment[], near_ms: number): EditorialMoment[] {
-      const period = (m: EditorialMoment) => Math.floor((m.captured_ms ?? 0) / near_ms)
+      const period = (m: EditorialMoment) => Math.floor((happenedAt(m) ?? 0) / near_ms)
       const ending = rest.at(-1)?.id === input.ends?.closing ? rest.splice(-1) : []
       return [...(opening ? [opening] : []), ...rest.sort((a, b) => (eventOf.get(a.id) ?? 0) - (eventOf.get(b.id) ?? 0) || period(a) - period(b)), ...ending]
     }
@@ -341,7 +367,10 @@ function makeOne(input: SequenceInput): Sequence {
       const again = path.picks.reduce((k, p) => k + (p.media_id === m.media_id ? 1 : 0), 0)
       let value = merits[i]!.get(m)!
       if (input.ends && ((i === 0 && m.id === input.ends.opening) || (i === n - 1 && m.id === input.ends.closing))) value += 0.4
-      value += (weights.uniqueness / 100) * (twin ? -6 : 1 - 0.6 * Math.min(MOST_REPEATS, again))
+      value += (weights.uniqueness / 100) * (twin ? -6 : 1 - 0.3 * Math.min(MOST_REPEATS, again) * (1 + Math.min(MOST_REPEATS, again)))
+      if (again && last && last.media_id !== m.media_id) value -= RETURN_COST
+      const crowd = path.picks.reduce((k, p) => k + (eventOf.get(p.id) === event ? 1 : 0), 0) + 1 - (shares.get(event) ?? Infinity)
+      if (crowd > 0) value -= CROWD_COST * crowd
       value += RARE_GAIN * (rare.get(m.id) ?? 0)
       if (input.variety) value -= MOST_ECHO_COST * Math.min(1, path.picks.reduce((n, p) => n + echo(p, m), 0))
       if (last) value += (weights.adjacency / 100) * 2 * (follows(last, m) - 0.5)
@@ -354,7 +383,7 @@ function makeOne(input: SequenceInput): Sequence {
       if (blueprint.chronological && i > 0) {
         const back = lastEvent - event
         if (back > 0) value -= Math.min(1.2, 0.5 + 0.2 * back)
-        else if (i > 1 && eventOf.get(last!.id) === event && (last!.captured_ms ?? 0) - (m.captured_ms ?? Infinity) > LONG_AGO_MS) value -= LONG_AGO_COST
+        else if (i > 1 && eventOf.get(last!.id) === event && (happenedAt(last!) ?? 0) - (happenedAt(m) ?? Infinity) > LONG_AGO_MS) value -= LONG_AGO_COST
         const left = blueprint.coverage.filter(c => c.need === 'required' && c.event < event && !path.events.has(c.event)).length
         value -= 0.15 * left
       }

@@ -1245,6 +1245,8 @@ void app.whenReady().then(async () => {
     exportPreferences: () => appSettings.get(),
     generation: () => workspaceEvents.requireCurrent(),
     native: async (channel, args) => JSON.parse(await backend!.invoke(channel, JSON.stringify(args))),
+    // An export waits for these copies, and a study waits for the export.
+    started: () => jobsHoldFullProxies(false),
   });
   computeJobs = new ComputeJobs({
     call: (name, argsJson) => backend!.mcpCallTool(name, argsJson),

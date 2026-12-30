@@ -16,7 +16,7 @@ import { freeName, mediaIn, nameFor } from './files'
 import { captionLines } from './captions'
 import { frameToUs, usToFrames } from './frames'
 import { frameShot, holdShot } from './framing'
-import { bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
+import { contentOfClip, bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { continuityOf, sceneOf } from './audioContinuity'
 import { songsIn } from './audioRegions'
 import { songsThatGoOn } from './placeMusic'
@@ -28,7 +28,7 @@ import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type E
 import { profileOf, typeOf, type ProjectProfile } from './profile'
 import type { AppliedStyle, StyleFacts } from './reference'
 import { levelChange, roomOf, scoreOf, type PreviewFacts } from './review'
-import { mostOf, makeSequence, meritOf, otherPartsFor, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
+import { betweenNeighbours, mostOf, makeSequence, meritOf, otherPartsFor, replacementsFor, STYLES, WEIGHTS, type KeptClip, type Sequence } from './sequence'
 import type { Signals } from './signals'
 import type { CameraPath } from './camera-motion'
 import type { Size } from './crop-path'
@@ -124,7 +124,7 @@ export interface EngineDeps {
   previews: string
   /** True while the timeline cannot change, such as during an export. */
   locked: () => boolean
-  /** Keeps the large copies for the export behind the small copies that the analysis reads. */
+  /** Keeps the large copies for the export back while the app makes or improves a video. */
   holdFullCopies?: (hold: boolean) => void
   send: (event: string, payload: unknown) => void
   /** Every choice, for the evaluation of the app. It is absent in normal use. */
@@ -584,8 +584,13 @@ export class CreationEngine {
     }).finally(() => {
       if (this.study === study) this.study = null
       if (next && !abort.signal.aborted && !this.active && !this.closed) this.begin(next)
+      this.releaseFullCopies()
       this.changed()
     })
+  }
+
+  private releaseFullCopies(): void {
+    if (!this.active && !this.study) this.deps.holdFullCopies?.(false)
   }
 
   /** The files on the timeline first, then the best other files. */
@@ -831,14 +836,12 @@ export class CreationEngine {
     this.progress = null
     const active = { job, abort, done: Promise.resolve() }
     this.active = active
-    this.deps.holdFullCopies?.(!inBackground(job.body))
+    this.deps.holdFullCopies?.(!this.deps.locked())
     active.done = this.work(job, abort.signal).catch(e => { console.error('[creation] the job stopped', e) }).finally(() => {
-      if (this.active === active) {
-        this.active = null
-        this.deps.holdFullCopies?.(false)
-      }
+      if (this.active === active) this.active = null
       this.progress = null
       this.lookDeeper(job)
+      this.releaseFullCopies()
       this.changed()
     })
     this.changed()
@@ -1221,7 +1224,7 @@ export class CreationEngine {
     body.hybrid = choice?.changes ? { changes: choice.changes } : null
     body.direction = pick.direction
     body.directions = directionsFor(profile, material).map(d => d.id)
-    this.deps.record?.({ kind: 'candidates', without: [...this.deps.without ?? []], options: body.options, profile, events: events.map(e => ({ id: e.id, firm: e.firm, files: [...new Set(e.moments.map(m => m.hash))] })), concept: body.concept ?? null,
+    this.deps.record?.({ kind: 'candidates', without: [...this.deps.without ?? []], content: Object.fromEntries(material.clips.map(c => [c.hash, contentOfClip(c).kind])), options: body.options, profile, events: events.map(e => ({ id: e.id, firm: e.firm, files: [...new Set(e.moments.map(m => m.hash))] })), concept: body.concept ?? null,
       chosen: rated.indexOf(pick), list: rated.map(c => ({ direction: c.direction, planned: !!c.plan, score: c.score, missing: c.sequence.missing_events.length, shots: c.sequence.shots.map(s => ({ moment: s.moment.id, role: s.role, src_in_us: s.src_in_us, frames: s.frames })) })) })
     if (Math.abs(best.frames - best.target) >= 1) body.notes.push({ code: 'length_short', value: seconds(frameToUs(best.frames - best.target, profile.fps)) })
     body.story = requirementsOf(best.coverage, events)
@@ -1486,7 +1489,8 @@ export class CreationEngine {
     const gaps = missing(timeline)
     const keepsStory = (r: { moment: EditorialMoment; src_in_us: number }) => missing(timeline.map((c, i) => i === index ? { ...c, media_id: r.moment.media_id, src_in_us: r.src_in_us } : c)) <= gaps
     const beside = [at[index - 1], at[index + 1]].flatMap(n => n ? [n.moment] : [])
-    const all = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, beside, section)
+    const inTime = betweenNeighbours(at, index)
+    const all = replacementsFor({ moment: now.moment, length_us: now.length_us, role }, at, moments, beside, section).filter(r => why === 'asked' || inTime(r))
     const asked = () => all[0] ?? otherPartsFor(now.length_us, at, moments, beside, section)[0]
     const best = all.find(keepsStory) ?? (why === 'asked' ? asked() : undefined)
     if (!best || (why === 'better' && best.value < meritOf(now.moment, section, WEIGHTS) + BETTER_SHOT)) return null

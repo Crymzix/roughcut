@@ -8,7 +8,7 @@ import type { VideoModel, VideoState } from '../../src/shared/video'
 import { readPermit, readSpent, refusalOf, writeLedger } from '../lib/compare-authorization.mjs'
 import { measure } from '../lib/compare-export.mjs'
 import { copyGeminiKey, modeOf } from '../lib/compare-profile.mjs'
-import { provenanceOf, spendingIn, storedIn } from '../lib/compare-verdict.mjs'
+import { datasetOf, provenanceOf, spendingIn, storedIn } from '../lib/compare-verdict.mjs'
 import { exportAndCheck, footageIn, launchWithKeychain, profileCopy, projectOf, shapeInput, writeProposal, type CompareRun } from './helpers/compare'
 import { invokeCmd, launchApp, tmpDir } from './helpers/driver'
 import { hashOf } from './helpers/footage'
@@ -33,8 +33,10 @@ const WITHOUT: Record<string, string[]> = {
   H: [], H2: [], H3: [],
   // The same from a saved answer, without a request. R0 is the saved cut as it was.
   H4: [], R0: NEW,
+  // Phase 5: the same engine choices, but the results keep their own names. An L from before this line is not a P5-L.
+  'P5-L': ['video_director'], 'P5-HR': [], 'P5-H': [], 'P5-F': ['hybrid'],
 }
-const REPLAYED = ['H4', 'R0']
+const REPLAYED = ['H4', 'R0', 'P5-HR']
 /** These send the footage to Google and cost money, so each one needs a file that the owner approved. ROUGHCUT_EVAL_KEYS is the key file of a profile with a Gemini key; the app encrypts it. */
 const CLOUD: Record<string, { watches: VideoModel['id']; directs: VideoModel['id']; limit_usd: number }> = {
   F: { watches: 'gemini-helium', directs: 'gemini-4-neon', limit_usd: 2.65 },
@@ -43,6 +45,8 @@ const CLOUD: Record<string, { watches: VideoModel['id']; directs: VideoModel['id
   H: { watches: 'gemini-helium', directs: 'gemini-4-neon', limit_usd: 2.65 },
   H2: { watches: 'gemini-3.5-flash-lite', directs: 'gemini-4-neon', limit_usd: 1.9 },
   H3: { watches: 'gemini-helium', directs: 'gemini-helium', limit_usd: 1.83 },
+  'P5-H': { watches: 'gemini-helium', directs: 'gemini-4-neon', limit_usd: 2.65 },
+  'P5-F': { watches: 'gemini-helium', directs: 'gemini-4-neon', limit_usd: 2.65 },
 }
 const WANTED = (process.env.ROUGHCUT_COMPARE ?? '').split(',').filter(c => WITHOUT[c])
 const FOOTAGE = process.env.ROUGHCUT_EVAL ?? ''
@@ -152,7 +156,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
       video: { version: shown.id, kind: shown.kind, directed: shown.directed !== null, on_timeline: after.current === shown.id && !after.edited, same_file: hashOf(video) === hashOf(shown.preview!), same_length: Math.abs(length_us - shown.length_us) <= 1e6 / fps },
     })
     const run: CompareRun = {
-      ...about, provenance, first_s, all_s, memory_mb: Math.round(memory / 1024), better_version: !!better, study: study?.state ?? null,
+      ...about, dataset: datasetOf(engine), provenance, first_s, all_s, memory_mb: Math.round(memory / 1024), better_version: !!better, study: study?.state ?? null,
       length_s: shown.length_us / 1e6, width: shown.width, height: shown.height, direction: shown.direction, story: shown.story, review: shown.review, notes: shown.notes, options: now.options, originals_unchanged: false,
       shots: now.shots.map((s, i) => ({ n: i + 1, at_s: s.t_start_us / 1e6, length_s: s.length_us / 1e6 })), engine,
       ...(replay ? { replayed: { ...(({ from_run, missing }: { from_run: string; missing: string[] }) => ({ from_run, missing }))(JSON.parse(readFileSync(REPLAY, 'utf8'))), adjusted: shown.adjusted } } : {}),

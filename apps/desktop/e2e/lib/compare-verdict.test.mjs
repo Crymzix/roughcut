@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { provenanceOf, storedIn } from './compare-verdict.mjs'
+import { datasetOf, provenanceOf, storedIn } from './compare-verdict.mjs'
 
 const video = { version: 'v2', kind: 'enhanced', directed: false, on_timeline: true, same_file: true, same_length: true }
 const layers = ['pictures', 'description'].map(layer => ({ layer, model: 'local-1', files: 2, this_run: 2 }))
@@ -82,4 +82,12 @@ void test('the databases say which models worked on this footage, and when', () 
     layers: [{ layer: 'pictures', model: 'local-1@x', files: 1, this_run: 1 }, { layer: 'speech', model: 'local-2@y', files: 1, this_run: 0 }],
     notes: [{ model: 'watch-1', parts: 1, this_run: 1 }], calls: [{ model: 'watch-1', calls: 2, usd: 0.75 }],
   })
+})
+
+test('footage of moved photos is a technical test, not a creative one', () => {
+  const of = (...kinds) => datasetOf([{ kind: 'candidates', content: Object.fromEntries(kinds.map((k, i) => [String(i), k])) }]).kind
+  assert.equal(of('animated_photo', 'animated_photo', 'genuine_motion'), 'technical')
+  assert.equal(of('genuine_motion', 'static_live_video', 'still_photo'), 'creative')
+  assert.equal(of('unknown', 'unknown', 'genuine_motion'), 'unknown')
+  assert.equal(datasetOf([]).kind, 'unknown')
 })

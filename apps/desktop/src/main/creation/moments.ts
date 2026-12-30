@@ -7,9 +7,9 @@ import { songsIn, voicesIn } from './audioRegions'
 import { STEP_US, type Signals } from './signals'
 import { contentOf, isPhoto, livingIn, type ContentKind, type SourceContent } from './sourceContent'
 
-export const MOMENTS_VERSION = 3
+export const MOMENTS_VERSION = 4
 
-export type FlagCode = 'black' | 'dark' | 'blown_out' | 'blurred' | 'shaky' | 'frozen' | 'screen_or_document' | 'low_score' | 'too_short'
+export type FlagCode = 'black' | 'dark' | 'blown_out' | 'blurred' | 'shaky' | 'fast_pan' | 'frozen' | 'screen_or_document' | 'low_score' | 'too_short'
 export interface Flag { code: FlagCode; value: number }
 
 /** 0 to 1. Null means that the app did not measure it, never that it is bad. */
@@ -188,6 +188,11 @@ export function contentOfClip(clip: Clip): SourceContent {
   })
 }
 
+/** Shares of the picture side in one step. At the second speed, a detail crosses the picture in 2.5 seconds, and the shutter smears it. */
+const CALM_PAN = 0.02
+const SMEARED_PAN = 0.05
+const calmIn = (s: Signals): number[] => s.pan_x.map((x, i) => clamp((SMEARED_PAN - Math.hypot(x, s.pan_y[i] ?? 0)) / (SMEARED_PAN - CALM_PAN)))
+
 export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
   const measured = clips.flatMap(c => c.signals ? [c.signals] : [])
   const usualChange = at(measured.flatMap(s => s.change), 0.9) || 0.05
@@ -196,6 +201,7 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
   return clips.flatMap(clip => {
     const { signals: s } = clip
     const shake = s && shakeOf(s)
+    const calm = s && calmIn(s)
     const content = contentOfClip(clip)
     const voices = voicesIn({ kinds: s?.kinds ?? null, transcribed: !!clip.transcribed, phrases: clip.speech })
     const songs = songsIn(s?.kinds ?? null)
@@ -224,15 +230,15 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
       let light = segment.brightness
       let pan: number | null = null
       let loud: number | null = null
-      if (s && shake && part(s.light).length) {
+      if (s && shake && calm && part(s.light).length) {
         const sharp = part(s.sharp).map(v => clamp(v / usualSharp))
         const steady = part(shake).map(v => clamp(1 - v / (2 * SHAKE_LIMIT)))
         const open = part(s.light).map((v, i) => clamp(1 - Math.max(0, DARK - v) / DARK - 2 * part(s.clipped)[i]!))
         // A shaking camera changes the picture too, but it is not action.
         const active = part(s.change).map((v, i) => clamp(v / usualChange) * steady[i]!)
         const heard = s.sound && usualSound !== null ? part(s.sound).map(v => clamp((v - usualSound) / 18)) : null
-        curve = sharp.map((v, i) => 0.35 * v + 0.25 * steady[i]! + 0.15 * open[i]! + 0.18 * active[i]! + 0.07 * (heard?.[i] ?? 0))
-        technical = clamp(0.4 * mean(sharp) + 0.35 * mean(steady) + 0.25 * mean(open))
+        curve = sharp.map((v, i) => 0.35 * v + 0.25 * steady[i]! + 0.15 * open[i]! + 0.18 * active[i]! + 0.07 * (heard?.[i] ?? 0) - 0.5 * (1 - part(calm)[i]!))
+        technical = clamp(0.4 * mean(sharp) + 0.35 * mean(steady) + 0.25 * mean(open)) * (0.5 + 0.5 * mean(part(calm)))
         motion = clamp(mean(active))
         sound = heard && mean(heard)
         light = Math.round(mean(part(s.light)))
@@ -244,6 +250,7 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
         if (light > BLOWN) flag('blown_out', light)
         if (mean(sharp) < 0.3) flag('blurred', mean(sharp))
         if (mean(part(shake)) > SHAKE_LIMIT) flag('shaky', mean(part(shake)))
+        if (!clip.still && mean(part(calm)) < 0.35) flag('fast_pan', 1 - mean(part(calm)))
         if (part(s.change).slice(1).every(v => v < FROZEN) && part(s.change).length > 8) flag('frozen', mean(part(s.change)))
       } else if (segment.flags.includes('black')) flag('black', segment.brightness ?? 0)
       if (segment.utility) flag('screen_or_document', 1)

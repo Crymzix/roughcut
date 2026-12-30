@@ -14,7 +14,7 @@ import type { VideoModel } from '../../../src/shared/video'
 import { proposalOf } from '../../lib/compare-authorization.mjs'
 import { continuityOf, faultsOf, manifestOf, measure } from '../../lib/compare-export.mjs'
 import { copyProfile, type Mode } from '../../lib/compare-profile.mjs'
-import type { provenanceOf } from '../../lib/compare-verdict.mjs'
+import type { datasetOf, provenanceOf } from '../../lib/compare-verdict.mjs'
 import { invokeCmd, MAIN, summary, tmpDir } from './driver'
 import { hashOf } from './footage'
 
@@ -26,6 +26,7 @@ export interface CompareRun extends Pick<CreationVersion, 'direction' | 'story' 
   /** The content of the footage folder as one hash. */
   footage: string
   asked: { length_s?: number | undefined; shape?: string | undefined }
+  dataset: ReturnType<typeof datasetOf>
   provenance: ReturnType<typeof provenanceOf>
   export?: Awaited<ReturnType<typeof exportAndCheck>>
   without: string[]; files: number; first_s: number; all_s: number; memory_mb: number; better_version: boolean; study: string | null

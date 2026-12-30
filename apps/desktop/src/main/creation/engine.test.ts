@@ -857,6 +857,19 @@ describe('the second look at the footage', () => {
     expect(e.state().job!.state).toBe('ready')
   })
 
+  it('keeps the large copies back until the second look ends', async () => {
+    const look = deep()
+    const said: boolean[] = []
+    let during: boolean | undefined
+    const e = engine({ library: look.library, ...better(), holdFullCopies: hold => { said.push(hold) }, send: () => { if (look.looked()) during ??= said.at(-1) } })
+    await e.setScreen(true)
+    await e.start(files)
+    await e.settled()
+    await e.studied()
+    expect(during).toBe(true)
+    expect(said.at(-1)).toBe(false)
+  })
+
   it('goes on after a crash during the second look', async () => {
     const wait = library()
     const e = engine({ library: () => ({ ...wait, unseen: () => 9, progress: (l: readonly string[]) => ({ done: 0, total: l.includes('description') ? 5 : 0 }) }) as unknown as FootageLibrary })

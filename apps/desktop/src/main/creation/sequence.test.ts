@@ -4,10 +4,10 @@ import { alike } from '../library/similar'
 import { frameGrid, snapOnGrid } from '../state/snap'
 import { eventsOf } from './events'
 import { cutsToBeats, frameToUs, shareFrames, usToFrames, type Fps } from './frames'
-import { momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
+import { bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { musicStart } from './music'
 import { profileOf } from './profile'
-import { dice, makeSequence, otherPartsFor, replacementsFor, STYLES, type KeptClip, type SequenceInput } from './sequence'
+import { betweenNeighbours, dice, makeSequence, meritOf, otherPartsFor, replacementsFor, STYLES, WEIGHTS, type KeptClip, type SequenceInput } from './sequence'
 import { levelChange, MOST_LIMITING_DB } from './review'
 import { blueprintOf, sectionsFor } from './story'
 import { capturedAt, dateInName } from './capture'
@@ -170,6 +170,17 @@ describe('what the app knows about the footage', () => {
     expect(momentsOf([clip({ segments: night.map((s, i) => ({ ...s, quality: i ? 0.4 : -0.5 })) })]).map(m => m.usable)).toEqual([false, true, true, true])
   })
 
+  it('prefers the calm part of a shot, and a calm shot over a fast turn of the camera', () => {
+    const turning = (still: (i: number) => boolean) => ({ ...signals(() => 0.02), pan_x: Array.from({ length: steps }, (_, i) => still(i) ? 0.002 : 0.07) })
+    const [calm, half, fast] = [() => true, (i: number) => i >= steps / 2, () => false].map(f => momentsOf([clip({ signals: turning(f) })])[0]!)
+    expect(fast!.flags.map(f => f.code)).toContain('fast_pan')
+    expect(calm!.flags.map(f => f.code)).not.toContain('fast_pan')
+    expect(bestStart(half!, S)).toBeGreaterThanOrEqual((half!.room.start_us + half!.room.end_us) / 2 - S / 4)
+    const section = { role: 'build', wants: {}, tempo: 1, energy: 0.5 } as unknown as Parameters<typeof meritOf>[1]
+    expect(meritOf(calm!, section, WEIGHTS)).toBeGreaterThan(meritOf(fast!, section, WEIGHTS))
+    expect(fast!.usable, 'a project with only fast shots still gets a video').toBe(true)
+  })
+
   it('says why footage is not usable and keeps unknown values empty', () => {
     const [black] = momentsOf([clip({ signals: signals(() => 0.01, 2) })])
     expect(black).toMatchObject({ usable: false })
@@ -233,5 +244,29 @@ describe('order of time', () => {
     const order = makeSequence(given).shots.slice(1).map(s => eventOf.get(s.moment.id)!)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(new Set(order).size).toBe(n)
+  })
+
+  it('does not go back and forth between two long files of one event', () => {
+    const long = (file: number, from: number) => Array.from({ length: 12 }, (_, i) => moment(file * 100 + i, { media_id: `long${file}`, captured_ms: at(1, from), room: { start_us: i * 40 * S, end_us: (i * 40 + 5) * S } }))
+    const given = input([...long(1, 0), ...long(2, 10), ...Array.from({ length: 6 }, (_, i) => moment(i, { captured_ms: at(2, i) }))], { length_s: 40 })
+    const files = makeSequence(given).shots.slice(1).map(s => s.moment.media_id).filter(id => id.startsWith('long'))
+    expect(new Set(files).size).toBe(2)
+    expect(files.filter((f, i) => i > 0 && f !== files[i - 1])).toHaveLength(1)
+  })
+
+  it('leaves room for each event when one event has most of the footage', () => {
+    const market = Array.from({ length: 80 }, (_, i) => moment(i, { media_id: `m${i % 4}`, captured_ms: at(1, 0), room: { start_us: i * 10 * S, end_us: (i * 10 + 5) * S } }))
+    const dinner = Array.from({ length: 24 }, (_, i) => moment(100 + i, { media_id: `d${i % 4}`, captured_ms: at(2, 0), room: { start_us: i * 10 * S, end_us: (i * 10 + 5) * S } }))
+    const { shots } = makeSequence(input([...market, ...dinner], { length_s: 60 }))
+    const late = shots.filter(s => s.moment.media_id.startsWith('d')).length
+    expect(late).toBeGreaterThanOrEqual(Math.floor(shots.length * 0.35))
+  })
+
+  it('lets a repair take only footage from the same time', () => {
+    const place = (i: number, minute: number) => ({ moment: moment(i, { captured_ms: at(1, minute) }), src_in_us: 0 })
+    const fits = betweenNeighbours([place(0, 50), place(1, 0), place(2, 1), place(3, 2)], 2)
+    expect(fits(place(4, 1))).toBe(true)
+    expect(fits(place(5, 40))).toBe(false)
+    expect(betweenNeighbours([place(0, 50), place(1, 0)], 0)(place(5, 40))).toBe(true)
   })
 })

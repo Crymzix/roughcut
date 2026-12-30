@@ -108,6 +108,14 @@ it('deduplicates before busy/default resolution and retains terminal records', a
   expect(s.jobs.status()).toBeNull();
 });
 
+it('says that an export started, before it waits for anything', async () => {
+  const s = await setup(); const started = vi.fn();
+  Object.assign((s.jobs as unknown as { deps: object }).deps, { started });
+  await s.jobs.start({});
+  expect(started).toHaveBeenCalledTimes(1);
+  s.close();
+});
+
 it('waits for the matching renderer and rejects stale ownership', async () => {
   const s = await setup(); const job = await s.jobs.start({});
   expect(job.phase).toBe('waiting_for_renderer'); expect(s.send.mock.calls.some(([c]) => c === 'export:run')).toBe(false);

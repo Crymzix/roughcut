@@ -31,6 +31,21 @@ export function storedIn(profile, engine, began) {
   }
 }
 
+const MOVED_PHOTO = ['animated_photo', 'still_photo', 'frozen_video']
+
+/**
+ * What the footage can prove. Photos with an artificial move test the machine, but a person cannot judge an edit of real video from them.
+ * @param {Array<Record<string, any>>} engine
+ * @returns {{ kind: 'creative' | 'technical' | 'unknown', files: Record<string, number> }}
+ */
+export function datasetOf(engine) {
+  const files = {}
+  for (const kind of Object.values(engine.findLast(e => e.kind === 'candidates')?.content ?? {})) files[kind] = (files[kind] ?? 0) + 1
+  const count = kinds => kinds.reduce((n, k) => n + (files[k] ?? 0), 0)
+  const all = count(Object.keys(files)), known = all - (files.unknown ?? 0)
+  return { kind: !known || known < all / 2 ? 'unknown' : count(MOVED_PHOTO) > known / 2 ? 'technical' : 'creative', files }
+}
+
 /** Every request to a service, also one that failed. @param {string} profile @returns {ServiceUse[]} */
 export const spendingIn = profile => read(path.join(profile, 'data', 'assistant', 'assistant.db'), db => db.prepare('SELECT model, count(*) AS calls, sum(usd) AS usd FROM spending GROUP BY 1 ORDER BY 1').all())
 

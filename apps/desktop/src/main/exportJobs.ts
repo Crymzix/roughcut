@@ -54,6 +54,7 @@ interface Deps {
   exportPreferences?: () => ExportPresetPreferences;
   readyTimeoutMs?: number;
   generation?: () => number;
+  started?: () => void;
 }
 const canonical = (v: unknown): string => JSON.stringify(v, (_k, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
@@ -426,6 +427,7 @@ export class ExportJobs {
       staging: '', video: '', audio: '', policy, session, dispatched: false, cancelling: false, published: false, preparation: Promise.resolve()
     };
     this.active = j; this.entries.set(j.view.job_id, j);
+    this.deps.started?.();
     // The job names what it exports as soon as the request resolves, so a UI
     // job the gate refuses still shows its settings and file.
     const adopt = ({ resolved, destination, allow10 }: Requested) => {
