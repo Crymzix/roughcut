@@ -220,3 +220,18 @@ describe('sound', () => {
     expect(musicStart(samples, [], 10 * S, 20 * S)).toBe(0)
   })
 })
+
+describe('order of time', () => {
+  const at = (day: number, minute: number) => Date.UTC(2024, 0, day, 10, minute)
+  const days = (n: number, each: number) => Array.from({ length: n * each }, (_, i) => moment(i, { captured_ms: at(1 + Math.floor(i / each), i % each) }))
+
+  it.each([[4, 12, 60], [3, 20, 45], [2, 9, 30]])('shows %i periods in their order after the opening', (n, each, length_s) => {
+    const moments = days(n, each)
+    const given = input(moments, { length_s })
+    expect(given.profile.chronological).toBe(true)
+    const eventOf = new Map(given.events.flatMap(e => e.moments.map(m => [m.id, e.index] as const)))
+    const order = makeSequence(given).shots.slice(1).map(s => eventOf.get(s.moment.id)!)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(new Set(order).size).toBe(n)
+  })
+})

@@ -36,6 +36,10 @@ export const STYLES: readonly Style[] = [
 ]
 
 const BEAM = 20
+const MOST_REPEATS = 10
+/** Inside one event, clips that are nearer in time than this can go in each order. */
+const LONG_AGO_MS = 15 * 60_000
+const LONG_AGO_COST = 0.2
 const MOST_EXCHANGES = 3
 const REACH = 8
 const ENERGY = 0.08
@@ -292,9 +296,11 @@ function makeOne(input: SequenceInput): Sequence {
     }
     const covered = (p: Path) => blueprint.coverage.filter(c => c.need === 'required' && p.events.has(c.event)).length
     const total = (p: Path) => p.value + covered(p) / Math.max(1, required)
+    const start: Path = { picks: [], value: 0, events: keptEvents }
+    // A late event pays at once and its cost comes later, so the search alone can take it too early.
+    if (blueprint.chronological) beam.push(...[Infinity, LONG_AGO_MS, 1].flatMap(near_ms => beam.map(p => inTime(p.picks, near_ms).reduce<Path>((path, m, i) => step(path, m, i), start))))
     let best = beam.reduce((a, b) => total(b) > total(a) ? b : a)
     // The search fills the places from the first to the last, so an exchange of two places can still be better.
-    const start: Path = { picks: [], value: 0, events: keptEvents }
     for (let pass = 0; pass < MOST_EXCHANGES && n > 2; pass++) {
       let better = total(best) + 1e-9
       let found: EditorialMoment[] | null = null
@@ -314,6 +320,13 @@ function makeOne(input: SequenceInput): Sequence {
     }
     return best
 
+    /** The opening can come from any time, and so can an ending that the story plan wants. */
+    function inTime([opening, ...rest]: readonly EditorialMoment[], near_ms: number): EditorialMoment[] {
+      const period = (m: EditorialMoment) => Math.floor((m.captured_ms ?? 0) / near_ms)
+      const ending = rest.at(-1)?.id === input.ends?.closing ? rest.splice(-1) : []
+      return [...(opening ? [opening] : []), ...rest.sort((a, b) => (eventOf.get(a.id) ?? 0) - (eventOf.get(b.id) ?? 0) || period(a) - period(b)), ...ending]
+    }
+
     function latest(path: Path): number { return path.picks.reduce((e, m, i) => i ? Math.max(e, eventOf.get(m.id) ?? 0) : e, 0) }
 
     function step(path: Path, m: EditorialMoment, i: number): Path {
@@ -328,7 +341,7 @@ function makeOne(input: SequenceInput): Sequence {
       const again = path.picks.reduce((k, p) => k + (p.media_id === m.media_id ? 1 : 0), 0)
       let value = merits[i]!.get(m)!
       if (input.ends && ((i === 0 && m.id === input.ends.opening) || (i === n - 1 && m.id === input.ends.closing))) value += 0.4
-      value += (weights.uniqueness / 100) * (twin ? -6 : 1 - 0.6 * Math.min(3, again))
+      value += (weights.uniqueness / 100) * (twin ? -6 : 1 - 0.6 * Math.min(MOST_REPEATS, again))
       value += RARE_GAIN * (rare.get(m.id) ?? 0)
       if (input.variety) value -= MOST_ECHO_COST * Math.min(1, path.picks.reduce((n, p) => n + echo(p, m), 0))
       if (last) value += (weights.adjacency / 100) * 2 * (follows(last, m) - 0.5)
@@ -338,9 +351,10 @@ function makeOne(input: SequenceInput): Sequence {
         value += (weights.story / 100) * (wanted === 'required' ? 1.6 : wanted === 'preferred' ? 0.8 : 0.2)
       }
       if (m.shape !== 'square' && profile.shape !== '1:1' && (m.shape === 'portrait') !== (profile.shape === '9:16')) value -= 0.12
-      if (blueprint.chronological && i > 1) {
+      if (blueprint.chronological && i > 0) {
         const back = lastEvent - event
         if (back > 0) value -= Math.min(1.2, 0.5 + 0.2 * back)
+        else if (i > 1 && eventOf.get(last!.id) === event && (last!.captured_ms ?? 0) - (m.captured_ms ?? Infinity) > LONG_AGO_MS) value -= LONG_AGO_COST
         const left = blueprint.coverage.filter(c => c.need === 'required' && c.event < event && !path.events.has(c.event)).length
         value -= 0.15 * left
       }
