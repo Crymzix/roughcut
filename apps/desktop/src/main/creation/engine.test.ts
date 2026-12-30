@@ -93,6 +93,15 @@ describe('the automatic video', () => {
     editor.getClips().forEach((c, i, all) => { expect(c.t_start_us).toBe(i ? all[i - 1]!.t_end_us : 0) })
   })
 
+  it('keeps the large copies back until the first video is ready', async () => {
+    const said: boolean[] = []
+    const during: Array<boolean | undefined> = []
+    const e = engine({ holdFullCopies: hold => { said.push(hold) }, importFile: async file => { during.push(said.at(-1)); return put(file) } })
+    await make(e)
+    expect(new Set(during)).toEqual(new Set([true]))
+    expect(said.at(-1)).toBe(false)
+  })
+
   it('follows a subject that moves through wide footage, and keeps the numbers', async () => {
     const wide = (file: string) => {
       const id = put(file)

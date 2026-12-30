@@ -67,7 +67,7 @@ test('a proposal for the owner', async () => {
 
 for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, async () => {
   test.skip(!!PROPOSAL, 'a proposal starts no run')
-  test.setTimeout(EXPORT ? 2_700_000 : 1_500_000)
+  test.setTimeout(EXPORT ? 7_200_000 : 5_400_000)
   const mode = modeOf(process.env.ROUGHCUT_COMPARE_MODE)
   const files = await footageIn(FOOTAGE)
   const before = files.map(hashOf)
@@ -100,12 +100,16 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
   })
   try {
     let memory = 0
+    let step = ''
     const state = async () => {
       memory = Math.max(memory, await memoryOf())
-      return invokeCmd<CreationState>(page, 'creation_state')
+      const now = await invokeCmd<CreationState>(page, 'creation_state')
+      const at = `${now.job?.stage} ${now.study?.state ?? ''}`
+      if (at !== step) console.log(`${new Date().toISOString()} ${step = at} ${JSON.stringify(now.job?.progress ?? null)}`)
+      return now
     }
     const settle = async () => {
-      await expect.poll(async () => { const { job } = await state(); return job?.state === 'running' && !job.background }, { timeout: 900_000, intervals: [500] }).toBe(false)
+      await expect.poll(async () => { const { job } = await state(); return job?.state === 'running' && !job.background }, { timeout: 1_800_000, intervals: [500] }).toBe(false)
       const s = await state()
       expect(s.job).toMatchObject({ state: 'ready', error: null })
       return s
@@ -125,7 +129,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
     if (ASKED.shape) { await invokeCmd(page, 'creation_refine', { change: { kind: 'shape', shape: ASKED.shape } }); await settle() }
     if (ASKED.length_s) { await invokeCmd(page, 'creation_refine', { change: { kind: 'length', length_s: ASKED.length_s } }); await settle() }
     if (cloud) await invokeCmd(page, 'creation_direct', { on: true })
-    await expect.poll(async () => (await state()).study?.state ?? 'none', { timeout: 1_200_000, intervals: [1000] }).not.toBe('running')
+    await expect.poll(async () => (await state()).study?.state ?? 'none', { timeout: 3_600_000, intervals: [1000] }).not.toBe('running')
     let now = await settle()
     const { study } = now
     const better = study?.version

@@ -140,7 +140,7 @@ import { MODEL_EVENTS, isCloudBackend, speechModelLanguages, type ModelUseReques
 import { stalledEncoderLimitMs } from './exportE2EStall.js'
 
 const require_ = createRequire(import.meta.url)
-const { Backend, jobsConfigureQuickProxies, guardProcess, releaseProcess } = require_('@weftcut/core') as typeof import('@weftcut/core')
+const { Backend, jobsConfigureQuickProxies, jobsHoldFullProxies, guardProcess, releaseProcess } = require_('@weftcut/core') as typeof import('@weftcut/core')
 
 let backend: import('@weftcut/core').Backend | null = null
 // E2E builds only (exportE2EStall.ts). A production build folds the flag to
@@ -1448,7 +1448,7 @@ void app.whenReady().then(async () => {
   if (appEditor) try {
     const { openCreation } = await import('./creation/host.js')
     creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => e2eCreation?.documents ?? app.getPath('documents'),
-      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, backend: backend!,
+      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, holdFullCopies: jobsHoldFullProxies, backend: backend!,
       think: () => localModels?.chatModel() ? (prompt, schema, signal) => localModels!.answer(prompt, schema, signal) : null })
   } catch (error) { console.warn('[creation] not available', error) }
   const videoDeps = {

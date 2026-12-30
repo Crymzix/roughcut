@@ -121,6 +121,8 @@ export interface EngineDeps {
   previews: string
   /** True while the timeline cannot change, such as during an export. */
   locked: () => boolean
+  /** Keeps the large copies for the export behind the small copies that the analysis reads. */
+  holdFullCopies?: (hold: boolean) => void
   send: (event: string, payload: unknown) => void
   /** Every choice, for the evaluation of the app. It is absent in normal use. */
   record?: (entry: Record<string, unknown>) => void
@@ -826,8 +828,12 @@ export class CreationEngine {
     this.progress = null
     const active = { job, abort, done: Promise.resolve() }
     this.active = active
+    this.deps.holdFullCopies?.(!inBackground(job.body))
     active.done = this.work(job, abort.signal).catch(e => { console.error('[creation] the job stopped', e) }).finally(() => {
-      if (this.active === active) this.active = null
+      if (this.active === active) {
+        this.active = null
+        this.deps.holdFullCopies?.(false)
+      }
       this.progress = null
       this.lookDeeper(job)
       this.changed()

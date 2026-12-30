@@ -1,13 +1,17 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { closeSync, openSync, readSync } from 'node:fs'
 import path from 'node:path'
 import { tmpDir } from './driver'
 
 const VIEWS = ['testsrc2', 'mandelbrot', 'smptehdbars', 'gradients=c0=0x1b4a8e:c1=0xf0a35e:speed=0.05:seed=3', 'rgbtestsrc', 'cellauto=rule=18:scroll=1', 'gradients=c0=0x0b5a3a:c1=0xf4dca0:speed=0.03:seed=9', 'yuvtestsrc', 'life=mold=10:ratio=0.3:death_color=0xC83232:life_color=0x00ff80']
 
 export const ffmpeg = (...args: string[]) => execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', ...args], { timeout: 60_000 })
-export const hashOf = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+export function hashOf(file: string): string {
+  const hash = createHash('sha256'), part = Buffer.allocUnsafe(8 << 20), fd = openSync(file, 'r')
+  try { for (let n; (n = readSync(fd, part, 0, part.length, null)) > 0;) hash.update(part.subarray(0, n)) } finally { closeSync(fd) }
+  return hash.digest('hex')
+}
 
 /** Different invented views with sound. Each one has its own recording time. */
 export function makeFootage({ clips = 6, seconds = 5, size = '1280x720', rate = '30', black = false, music = false, photo = false } = {}): string[] {

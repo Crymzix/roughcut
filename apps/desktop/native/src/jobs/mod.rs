@@ -37,9 +37,10 @@ pub use waveform::read_peaks_file;
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use crate::events::EventSink;
+use tokio::sync::watch;
 use tracing::{debug, info, warn};
 
 use crate::cache::CacheLayout;
@@ -59,6 +60,21 @@ static BUILD_QUICK_PROXIES_ON_IMPORT: AtomicBool = AtomicBool::new(true);
 #[napi_derive::napi]
 pub fn jobs_configure_quick_proxies(build_on_import: bool) {
     BUILD_QUICK_PROXIES_ON_IMPORT.store(build_on_import, Ordering::Relaxed);
+}
+
+/// True while Main waits for quick proxies: the full proxies of an import stay
+/// out of the background lane, because one long source can hold a slot for minutes.
+static HOLD_FULL_PROXIES: LazyLock<watch::Sender<bool>> =
+    LazyLock::new(|| watch::Sender::new(false));
+
+#[cfg_attr(test, allow(dead_code))] // NAPI exports have no callers in the Rust test binary.
+#[napi_derive::napi]
+pub fn jobs_hold_full_proxies(hold: bool) {
+    HOLD_FULL_PROXIES.send_replace(hold);
+}
+
+async fn full_proxies_released(mut hold: watch::Receiver<bool>) {
+    let _ = hold.wait_for(|held| !held).await;
 }
 
 /// Emit a completed job's derivative patch as `media:derivatives {media_id,
@@ -1001,6 +1017,10 @@ fn spawn_quick_proxy(
         if then_full {
             // Full proxy chains after the quick proxy. The media's hash is real
             // (baked at enqueue — hash-first import), so no re-read is needed.
+            tokio::select! {
+                _ = full_proxies_released(HOLD_FULL_PROXIES.subscribe()) => {}
+                _ = cache.cancelled() => return,
+            }
             spawn_proxy(events, log_slot, cache, media);
         }
     });
@@ -1347,6 +1367,19 @@ mod tests {
     /// disk but the (stale-persisted) route says un-built, the decision path
     /// must ADOPT it — commit `full_proxy_landed` — and must NOT re-run the
     /// routing decision (no `set_route` reset, no full rebuild).
+    #[tokio::test]
+    async fn a_full_proxy_waits_until_the_hold_ends() {
+        let hold = watch::Sender::new(true);
+        let mut release = Box::pin(full_proxies_released(hold.subscribe()));
+        assert!(futures_now(&mut release).await.is_none());
+        hold.send_replace(false);
+        assert!(futures_now(&mut release).await.is_some());
+    }
+
+    async fn futures_now<F: std::future::Future + Unpin>(f: &mut F) -> Option<F::Output> {
+        tokio::select! { biased; out = f => Some(out), _ = std::future::ready(()) => None }
+    }
+
     #[tokio::test]
     async fn proxy_decision_adopts_on_disk_master_without_redeciding() {
         use crate::events::VecEventSink;

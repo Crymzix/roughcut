@@ -22,7 +22,7 @@ import { CreationStore } from './store'
 
 const SHORTEST_REFERENCE_SHOT_US = 200_000
 
-export function openCreation({ dir, previews, documents, host, library, editor, send, think, videos, evaluate, backend }: {
+export function openCreation({ dir, previews, documents, host, library, editor, send, think, videos, evaluate, holdFullCopies, backend }: {
   dir: string
   previews: string
   documents: () => string
@@ -34,6 +34,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   videos: () => Pick<VideoWatcher, 'mayWatch' | 'mostForVideo' | 'watchVideo' | 'mayDirect' | 'directCost' | 'watchFor' | 'direct'> | null
   /** Only a test build gives it. */
   evaluate?: { log: string; without: string[]; replay?: string } | null
+  holdFullCopies: (hold: boolean) => void
   backend: ShotScanner & { probeMedia(file: string): Promise<string>; hashMediaSource(file: string): Promise<string> }
 }): CreationEngine {
   mkdirSync(dir, { recursive: true })
@@ -46,7 +47,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   }
   const locked = () => host.exportJobs!.isActive() || !!host.projectOperationPending?.()
   return new CreationEngine({
-    store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked, think,
+    store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked, holdFullCopies, think,
     watch: () => {
       const v = videos()
       return v?.mayWatch() ? { most_usd: us => v.mostForVideo(us), look: (us, mark, known, signal) => v.watchVideo(us, mark, known, signal) } : null
