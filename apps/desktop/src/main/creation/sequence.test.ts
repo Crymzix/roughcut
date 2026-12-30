@@ -298,4 +298,18 @@ describe('order of time', () => {
     expect(ending(place('one', 40))).toBe(true)
     expect(ending(place('one', 5))).toBe(false)
   })
+
+  it('shows one longer shot in place of two almost equal views of one clip', () => {
+    const view = (kind: number) => Float32Array.from({ length: 8 }, (_, k) => k === kind ? 1 : 0)
+    const parts = (seconds: number) => Array.from({ length: 8 }, (_, i) => moment(i, { media_id: `m${Math.floor(i / 2)}`, view: view(Math.floor(i / 2)), captured_ms: at(1 + Math.floor(i / 4), Math.floor(i / 2) * 5), room: { start_us: i * 10 * S, end_us: (i * 10 + seconds) * S } }))
+    const jumpsIn = (seconds: number, length_s: number) => {
+      const { shots, frames, target } = makeSequence(input(parts(seconds), { length_s }))
+      expect(frames, 'the length of the video stays').toBe(target)
+      for (const s of shots) expect(s.src_in_us + frameToUs(s.frames, { num: 30, den: 1 }), 'the shot stays inside its source').toBeLessThanOrEqual(s.moment.room.end_us)
+      const pairs = shots.slice(1).flatMap((s, i) => i > 0 && s.moment.media_id === shots[i]!.moment.media_id ? [frameToUs(s.frames + shots[i]!.frames, { num: 30, den: 1 })] : [])
+      return { all: pairs.length, needless: pairs.filter(us => us <= seconds * S).length }
+    }
+    expect(jumpsIn(5.4, 20).needless).toBe(0)
+    expect(jumpsIn(2.2, 16).all, 'a source with too little time keeps its two shots').toBeGreaterThan(0)
+  })
 })

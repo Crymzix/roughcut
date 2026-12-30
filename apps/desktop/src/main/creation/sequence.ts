@@ -145,12 +145,33 @@ function rare(moments: readonly EditorialMoment[]): Map<string, number> {
   return new Map(seen.map((m, i) => [m.id, spread < 0.01 ? 0 : Math.max(0, Math.min(1, (mean - nearest[i]!) / (2 * spread)))]))
 }
 
+const JUMP_VIEW = 0.93
+/** A cut between two almost equal views of one file looks like a mistake. */
+const jumps = (last: EditorialMoment, next: EditorialMoment, same: boolean): boolean =>
+  last.media_id === next.media_id && !last.still && (last.view && next.view ? near(last.view, next.view)! > JUMP_VIEW : same)
+
+/** One longer shot in place of two that jump, where the source has the time for it. */
+function joinJumps(shots: readonly Shot[], fps: ProjectProfile['fps'], same: (a: EditorialMoment, b: EditorialMoment) => boolean): Shot[] {
+  const out = [...shots]
+  for (let i = 0; i < out.length - 1;) {
+    const [a, b] = [out[i]!, out[i + 1]!]
+    const frames = a.frames + b.frames
+    const length_us = frameToUs(frames, fps)
+    const free = (m: EditorialMoment, start_us: number) => !out.some(o => o !== a && o !== b && o.moment.media_id === m.media_id && overlapUs({ start_us, end_us: start_us + length_us }, { start_us: o.src_in_us, end_us: o.src_in_us + frameToUs(o.frames, fps) }) > 0)
+    const joined = i > 0 && jumps(a.moment, b.moment, same(a.moment, b.moment))
+      ? [a, b].filter(s => length_us <= mostOf(s.moment)).sort((x, y) => worthOf(y.moment) - worthOf(x.moment)).map(s => ({ ...s, frames, src_in_us: bestStart(s.moment, length_us), role: b.role === 'closing' ? b.role : a.role })).find(s => free(s.moment, s.src_in_us))
+      : undefined
+    if (joined) out.splice(i, 2, joined); else i++
+  }
+  return out
+}
+
 /** How well `next` follows `last`: 1 is a good change of view, 0 is almost the same view. An unknown value does not count. */
 export function followsWell(last: EditorialMoment, next: EditorialMoment, same: boolean): number {
   if (same) return 0
   const shared = next.tags.filter(t => last.tags.includes(t)).length / Math.max(1, Math.min(last.tags.length, next.tags.length))
   let value = (last.media_id === next.media_id ? 0.3 : 0.7) + 0.3 * (1 - shared)
-  if (last.media_id === next.media_id && (near(last.view, next.view) ?? 0) > 0.93) value -= 0.2
+  if (last.media_id === next.media_id && (near(last.view, next.view) ?? 0) > JUMP_VIEW) value -= 0.2
   if (last.pan !== null && next.pan !== null && last.pan * next.pan < 0 && Math.min(Math.abs(last.pan), Math.abs(next.pan)) > PAN) value -= 0.25
   if (last.light !== null && next.light !== null && Math.abs(last.light - next.light) > LIGHT_JUMP) value -= 0.12
   if (last.about?.shot && next.about?.shot) {
@@ -305,6 +326,7 @@ function makeOne(input: SequenceInput): Sequence {
     else break
   }
 
+  shots = joinJumps(shots, profile.fps, same)
   const all = placeKept(shots, kept, eventOf, input.events)
   return { shots: all, frames: all.reduce((n, s) => n + s.frames, 0), target, value: path.value / Math.max(1, path.picks.length), coverage, missing_events: missingIn(all, coverage, input.events) }
 
