@@ -12,7 +12,7 @@ import type { Embedder } from './embedder'
 import { transcribe, type Speech, type SpeechFiles } from './speech'
 
 /** Raise the number of a layer when its stored form or its method changes. */
-const PIPELINE: Record<Layer, number> = { pictures: 1, speech: 1, description: DESCRIBE_PROMPT_VERSION, meaning: 1 }
+const PIPELINE: Record<Layer, number> = { pictures: 1, speech: 2, description: DESCRIBE_PROMPT_VERSION, meaning: 1 }
 const DESCRIBE_SIDE = 640
 const ANSWER_LIMIT_MS = 180_000
 /** A blue square, for a test of the description model. */

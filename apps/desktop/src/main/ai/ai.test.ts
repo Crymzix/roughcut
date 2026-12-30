@@ -8,7 +8,7 @@ import { Describer } from './describer'
 import { Embedder, type EmbedChild } from './embedder'
 import type { EmbedAnswer, EmbedFiles, EmbedRequest } from './embed-protocol'
 import { LocalModels, type LocalModelsDeps } from './local-models'
-import { NO_SPEECH, parseSpeech } from './speech'
+import { NO_SPEECH, parseSpeech, voicedIn } from './speech'
 
 let dir: string
 beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), 'ai-')) })
@@ -18,11 +18,21 @@ describe('speech', () => {
   const said = (...rows: Array<[number, number, string]>) => ({ result: { language: 'fr' }, transcription: rows.map(([from, to, text]) => ({ offsets: { from, to }, text })) })
 
   it('keeps spoken phrases, and drops the names of sounds', () => {
-    expect(parseSpeech(said([0, 1500, ' Bonjour [rires] à tous '], [1500, 2000, '[Music]'], [2000, 3000, '♪♪ ...'])))
+    expect(parseSpeech(said([0, 1500, ' Bonjour [rires] à tous '], [1500, 2000, '[Music]'], [2000, 3000, '♪♪ ...'], [3000, 4000, '*laughs*'])))
       .toEqual({ language: 'fr', phrases: [{ start_us: 0, end_us: 1_500_000, text: 'Bonjour à tous' }] })
   })
 
   it('reports no language for a file without speech', () => expect(parseSpeech(said([0, 900, '(waves)']))).toEqual(NO_SPEECH))
+
+  it('puts words back in the time of the file, and does not hold a phrase over a silence', () => {
+    const voiced = voicedIn('whisper_vad: vad_segment_info: orig_start: 5.00, orig_end: 6.00, vad_start: 0.00, vad_end: 1.00\nwhisper_vad: vad_segment_info: orig_start: 90.00, orig_end: 92.00, vad_start: 1.20, vad_end: 3.20\n')
+    const token = (text: string, from: number, to: number) => ({ text, offsets: { from, to } })
+    const raw = { result: { language: 'en' }, transcription: [{ offsets: { from: 5000, to: 92_000 }, text: ' Come here. Look', tokens: [token(' Come', 0, 400), token(' here', 400, 900), token('.', 1200, 1200), token(' Look', 1300, 1700)] }] }
+    expect(parseSpeech(raw, voiced).phrases.map(({ start_us, end_us, text }) => ({ start_us, end_us, text }))).toEqual([
+      { start_us: 5_000_000, end_us: 6_000_000, text: 'Come here.' }, { start_us: 90_100_000, end_us: 90_500_000, text: 'Look' },
+    ])
+  })
+
   it('refuses an answer in an unknown form', () => expect(() => parseSpeech({ transcription: 'x' })).toThrow())
 })
 
