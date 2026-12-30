@@ -46,6 +46,16 @@ export async function cutStrip(file: string, folder: string, startUs: number, le
   return { files: files.map(f => f.file), timesUs: files.map(f => f.t) }
 }
 
+function smallOf(item: MediaItem): string | null {
+  const small = item.kind === 'Video' && item.decode_route.route !== 'bypass' ? item.decode_route.quick_proxy : null
+  return small && existsSync(small) ? small : null
+}
+
+export async function cutFrame(file: string, timeUs: number, to: string): Promise<void> {
+  await promisify(execFile)('ffmpeg', ['-v', 'error', '-nostdin', '-ss', String(timeUs / 1e6), '-i', file, '-map', '0:v:0', '-frames:v', '1', '-q:v', '3', to], { timeout: 60_000 })
+  if (!existsSync(to)) throw new Error(`No picture at ${timeUs / 1e6} s`)
+}
+
 export async function findShots(backend: ShotScanner, item: MediaItem, shortest_us?: number): Promise<Span[]> {
   const { sensitivity, min_shot_us } = JSON.parse(backend.shotDefaultOpts()) as { sensitivity: number; min_shot_us: number }
   const scan = await backend.analyzeShotsFloor(JSON.stringify(item))
@@ -74,11 +84,11 @@ export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): Fo
       JSON.stringify(spans.map(s => ({ t_start_us: s.start_us, t_end_us: s.end_us }))))) as Awaited<ReturnType<LibraryDeps['stats']>>,
     strip: async (item, startUs, lengthUs) => {
       const now = await withSmallCopy(item, rest.pool)
-      const small = now.decode_route.route === 'bypass' ? null : now.decode_route.quick_proxy
+      const small = smallOf(now)
       const folder = path.join(scratch, randomUUID())
       await fs.mkdir(folder, { recursive: true })
       const dispose = () => fs.rm(folder, { recursive: true, force: true })
-      try { return { ...await cutStrip(small && existsSync(small) ? small : now.path_abs, folder, startUs, lengthUs), dispose } } catch (e) { await dispose(); throw e }
+      try { return { ...await cutStrip(small ?? now.path_abs, folder, startUs, lengthUs), dispose } } catch (e) { await dispose(); throw e }
     },
     frames: async (item, timesUs) => {
       if (item.kind === 'Image') return { files: [item.path_abs], dispose: async () => {} }
@@ -86,9 +96,10 @@ export function openLibrary({ dir, scratch, backend, ...rest }: LibraryHost): Fo
       await fs.mkdir(folder, { recursive: true })
       const dispose = () => fs.rm(folder, { recursive: true, force: true })
       const files = timesUs.map((_, i) => path.join(folder, `${i}.jpg`))
+      const small = smallOf(await withSmallCopy(item, rest.pool))
       try {
         for (let i = 0; i < files.length; i += FRAMES_AT_ONCE) {
-          await Promise.all(files.slice(i, i + FRAMES_AT_ONCE).map((file, j) => frame(item, timesUs[i + j]!, file)))
+          await Promise.all(files.slice(i, i + FRAMES_AT_ONCE).map((file, j) => small ? cutFrame(small, timesUs[i + j]!, file) : frame(item, timesUs[i + j]!, file)))
         }
       } catch (e) { await dispose(); throw e }
       return { files, dispose }
