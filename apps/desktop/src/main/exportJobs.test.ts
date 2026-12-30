@@ -108,11 +108,11 @@ it('deduplicates before busy/default resolution and retains terminal records', a
   expect(s.jobs.status()).toBeNull();
 });
 
-it('says that an export started, before it waits for anything', async () => {
+it.each([['an export of the user', false, 1], ['a render that the app makes for itself', true, 0]])('says when %s starts, before it waits for anything, only when it is not temporary', async (_name, temporary, times) => {
   const s = await setup(); const started = vi.fn();
   Object.assign((s.jobs as unknown as { deps: object }).deps, { started });
-  await s.jobs.start({});
-  expect(started).toHaveBeenCalledTimes(1);
+  await s.jobs.start({}, true, temporary);
+  expect(started).toHaveBeenCalledTimes(times);
   s.close();
 });
 

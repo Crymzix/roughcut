@@ -427,7 +427,7 @@ export class ExportJobs {
       staging: '', video: '', audio: '', policy, session, dispatched: false, cancelling: false, published: false, preparation: Promise.resolve()
     };
     this.active = j; this.entries.set(j.view.job_id, j);
-    this.deps.started?.();
+    if (!temporary) this.deps.started?.();
     // The job names what it exports as soon as the request resolves, so a UI
     // job the gate refuses still shows its settings and file.
     const adopt = ({ resolved, destination, allow10 }: Requested) => {
