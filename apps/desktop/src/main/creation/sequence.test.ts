@@ -306,10 +306,9 @@ describe('order of time', () => {
       const { shots, frames, target } = makeSequence(input(parts(seconds), { length_s }))
       expect(frames, 'the length of the video stays').toBe(target)
       for (const s of shots) expect(s.src_in_us + frameToUs(s.frames, { num: 30, den: 1 }), 'the shot stays inside its source').toBeLessThanOrEqual(s.moment.room.end_us)
-      const pairs = shots.slice(1).flatMap((s, i) => i > 0 && s.moment.media_id === shots[i]!.moment.media_id ? [frameToUs(s.frames + shots[i]!.frames, { num: 30, den: 1 })] : [])
-      return { all: pairs.length, needless: pairs.filter(us => us <= seconds * S).length }
+      return shots.slice(1).filter((s, i) => i > 0 && s.moment.media_id === shots[i]!.moment.media_id).length
     }
-    expect(jumpsIn(5.4, 20).needless).toBe(0)
-    expect(jumpsIn(2.2, 16).all, 'a source with too little time keeps its two shots').toBeGreaterThan(0)
+    expect(jumpsIn(5.4, 20)).toBe(0)
+    expect(jumpsIn(2.2, 16), 'sources with too little time keep their shots, so the video keeps its length').toBeGreaterThan(0)
   })
 })

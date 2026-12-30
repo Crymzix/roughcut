@@ -150,18 +150,18 @@ const JUMP_VIEW = 0.93
 const jumps = (last: EditorialMoment, next: EditorialMoment, same: boolean): boolean =>
   last.media_id === next.media_id && !last.still && (last.view && next.view ? near(last.view, next.view)! > JUMP_VIEW : same)
 
-/** One longer shot in place of two that jump, where the source has the time for it. */
-function joinJumps(shots: readonly Shot[], fps: ProjectProfile['fps'], same: (a: EditorialMoment, b: EditorialMoment) => boolean): Shot[] {
-  const out = [...shots]
-  for (let i = 0; i < out.length - 1;) {
+interface Place { moment: EditorialMoment; section: Section; limits: LengthLimits }
+
+/** One longer shot in place of neighbours that jump, while the sources can still fill the video. */
+function joinJumps(places: readonly Place[], frames: number, same: (a: EditorialMoment, b: EditorialMoment) => boolean): Place[] {
+  const out = [...places]
+  for (let i = 1; i < out.length - 1;) {
     const [a, b] = [out[i]!, out[i + 1]!]
-    const frames = a.frames + b.frames
-    const length_us = frameToUs(frames, fps)
-    const free = (m: EditorialMoment, start_us: number) => !out.some(o => o !== a && o !== b && o.moment.media_id === m.media_id && overlapUs({ start_us, end_us: start_us + length_us }, { start_us: o.src_in_us, end_us: o.src_in_us + frameToUs(o.frames, fps) }) > 0)
-    const joined = i > 0 && jumps(a.moment, b.moment, same(a.moment, b.moment))
-      ? [a, b].filter(s => length_us <= mostOf(s.moment)).sort((x, y) => worthOf(y.moment) - worthOf(x.moment)).map(s => ({ ...s, frames, src_in_us: bestStart(s.moment, length_us), role: b.role === 'closing' ? b.role : a.role })).find(s => free(s.moment, s.src_in_us))
-      : undefined
-    if (joined) out.splice(i, 2, joined); else i++
+    const want = a.limits.want + b.limits.want
+    const [best, other] = [a, b].sort((x, y) => Math.min(want, y.limits.max) - Math.min(want, x.limits.max) || worthOf(y.moment) - worthOf(x.moment)) as [Place, Place]
+    if (jumps(a.moment, b.moment, same(a.moment, b.moment)) && out.reduce((n, p) => n + p.limits.max, 0) - other.limits.max >= frames) {
+      out.splice(i, 2, { moment: best.moment, section: b.section.role === 'closing' ? b.section : a.section, limits: { ...best.limits, want: Math.min(want, best.limits.max) } })
+    } else i++
   }
   return out
 }
@@ -316,17 +316,17 @@ function makeOne(input: SequenceInput): Sequence {
     const sections = sectionsFor(blueprint, path.picks.length)
     // With one scene in the whole video, a neighbour of the same scene says nothing.
     const mixed = new Set(path.picks.map(sceneOf)).size > 1
-    const limits = path.picks.map((m, i) => limitsOf(m, sections[i]!, shot_us, profile, input.motivated ? { sameScene: mixed && i > 0 && sceneOf(m) !== undefined && sceneOf(m) === sceneOf(path.picks[i - 1]!) } : null))
+    const places = joinJumps(path.picks.map((m, i) => ({ moment: m, section: sections[i]!, limits: limitsOf(m, sections[i]!, shot_us, profile, input.motivated ? { sameScene: mixed && i > 0 && sceneOf(m) !== undefined && sceneOf(m) === sceneOf(path.picks[i - 1]!) } : null) })), free, same)
+    const limits = places.map(p => p.limits)
     const lengths = shareFrames(limits, free)
     const got = lengths.reduce((n, v) => n + v, 0)
     const onBeat = input.beats_us?.length && !kept.length ? cutsToBeats(lengths, limits, input.beats_us.map(b => usToFrames(b, profile.fps)), usToFrames(BEAT_REACH_US, profile.fps)) : lengths
-    shots = path.picks.map((moment, i) => ({ moment, frames: onBeat[i]!, role: sections[i]!.role, keep: null, src_in_us: bestStart(moment, frameToUs(onBeat[i]!, profile.fps)) }))
+    shots = places.map(({ moment, section }, i) => ({ moment, frames: onBeat[i]!, role: section.role, keep: null, src_in_us: bestStart(moment, frameToUs(onBeat[i]!, profile.fps)) }))
     if (got < free && count < good.length) count = Math.min(good.length, count + Math.max(1, Math.ceil(((free - got) / free) * count)))
     else if (got > free && count > 1) count--
     else break
   }
 
-  shots = joinJumps(shots, profile.fps, same)
   const all = placeKept(shots, kept, eventOf, input.events)
   return { shots: all, frames: all.reduce((n, s) => n + s.frames, 0), target, value: path.value / Math.max(1, path.picks.length), coverage, missing_events: missingIn(all, coverage, input.events) }
 
