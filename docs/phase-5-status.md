@@ -31,9 +31,12 @@ The owner rated both videos of Phase 4 as bad and gave no reasons. The files sho
 | Songs of the restaurant broke at cuts | Each shot had only its own sound | The sound of one clip goes on |
 | The better version took four minutes to render | The large copies for the export were made at the same time | They wait until the study ends. An export of the user starts them at once. The first correction failed, because the app's own preview released them too |
 | Shots of one long clip went back in time | Parts nearer than three minutes could go in each order | The parts of one file go forward. Each shot compares with the latest time already shown in its event |
+| A clip still went back in time without a repair | A better picture gained more than the cost of the wrong order | The cost is higher. A replay of the day had no step back in the styles that follow the time. The value of the video fell by at most 0.015 |
 | A repair turned the time back inside a clip | The repair allowed three minutes, also between parts of one file | A repair keeps the parts of one file in order |
 | The readiness said that words are not clear | The check compared a background sound with the picture above it | Only the sound of the shot itself must match its picture |
 | The small timeline pictures slowed down the analysis | They used software decode | Hardware decode, with software as the reserve. One 4K clip: 22 s before, 3 s after, the same pictures |
+
+A run of the comparison can miss the local model, because macOS deletes old files from temporary folders and the test profile was there. The run then has the state `fallback` and does not count.
 
 ## Known faults without a correction
 
