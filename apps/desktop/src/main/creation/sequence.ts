@@ -57,7 +57,7 @@ export function betweenNeighbours(at: ReadonlyArray<{ moment: EditorialMoment; s
 
 const BEAM = 20
 const MOST_REPEATS = 10
-/** Inside one event, clips that are nearer in time than this can go in each order. */
+/** Inside one event, different files that are nearer in time than this can go in each order. */
 const LONG_AGO_MS = 3 * 60_000
 const LONG_AGO_COST = 0.2
 const RETURN_COST = 0.08
@@ -383,7 +383,7 @@ function makeOne(input: SequenceInput): Sequence {
       if (blueprint.chronological && i > 0) {
         const back = lastEvent - event
         if (back > 0) value -= Math.min(1.2, 0.5 + 0.2 * back)
-        else if (i > 1 && eventOf.get(last!.id) === event && (happenedAt(last!) ?? 0) - (happenedAt(m) ?? Infinity) > LONG_AGO_MS) value -= LONG_AGO_COST
+        else if (path.picks.some((p, k) => k > 0 && eventOf.get(p.id) === event && (happenedAt(p) ?? 0) - (happenedAt(m) ?? Infinity) > (p.media_id === m.media_id ? 0 : LONG_AGO_MS))) value -= LONG_AGO_COST
         const left = blueprint.coverage.filter(c => c.need === 'required' && c.event < event && !path.events.has(c.event)).length
         value -= 0.15 * left
       }

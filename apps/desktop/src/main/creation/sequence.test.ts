@@ -254,6 +254,14 @@ describe('order of time', () => {
     expect(files.filter((f, i) => i > 0 && f !== files[i - 1])).toHaveLength(1)
   })
 
+  it('goes forward inside one file, also when the parts are near in time', () => {
+    const parts = [30, 10, 50, 20, 60, 0, 40, 70].map((at_s, i) => moment(i, { media_id: 'one', captured_ms: at(1, 0), room: { start_us: at_s * S, end_us: (at_s + 5) * S } }))
+    const next = Array.from({ length: 6 }, (_, i) => moment(20 + i, { captured_ms: at(2, i) }))
+    const shown = makeSequence(input([...parts, ...next], { length_s: 30 })).shots.slice(1).filter(s => s.moment.media_id === 'one').map(s => s.src_in_us)
+    expect(shown.length).toBeGreaterThan(2)
+    expect(shown).toEqual([...shown].sort((a, b) => a - b))
+  })
+
   it('leaves room for each event when one event has most of the footage', () => {
     const market = Array.from({ length: 80 }, (_, i) => moment(i, { media_id: `m${i % 4}`, captured_ms: at(1, 0), room: { start_us: i * 10 * S, end_us: (i * 10 + 5) * S } }))
     const dinner = Array.from({ length: 24 }, (_, i) => moment(100 + i, { media_id: `d${i % 4}`, captured_ms: at(2, 0), room: { start_us: i * 10 * S, end_us: (i * 10 + 5) * S } }))
