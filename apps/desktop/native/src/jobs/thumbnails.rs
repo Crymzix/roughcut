@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use crate::ffmpeg::{ffmpeg_is_installed, Bound};
+use crate::ffmpeg::ffmpeg_is_installed;
 use crate::io::probe::probe_video_end_us_scoped;
 use anyhow::{anyhow, Context, Result};
 
@@ -88,38 +88,36 @@ pub async fn run(cache: &CacheLayout, media: &MediaItem) -> Result<PathBuf> {
             cache.check_active()?;
             let time = duration_s * (index as f64 + 0.5) / THUMB_COUNT as f64;
             let dest = tmp_dir.join(format!("{:03}.jpg", index + 1));
-            let mut command = crate::ffmpeg::command(Bound::Timeout(crate::ffmpeg::FRAME_TIMEOUT));
-            command
-                .args([
-                    "-y",
-                    "-hide_banner",
-                    "-nostats",
-                    "-loglevel",
-                    "error",
-                    "-ss",
-                    &format!("{time:.6}"),
-                    "-i",
-                ])
-                .arg(&media.path_abs)
-                .args([
-                    "-an",
-                    "-vf",
-                    &scale,
-                    "-frames:v",
-                    "1",
-                    "-q:v",
-                    "5",
-                    "-update",
-                    "1",
-                ])
-                .arg(dest)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped());
-            let output = cache
-                .command_output(&mut command)
-                .await
-                .context("seek thumbnail")?;
+            let output = super::hwaccel::output_with_hw_decode_fallback_scoped(
+                cache,
+                "thumbnail",
+                |hw, command| {
+                    command.args(["-y", "-hide_banner", "-nostats", "-loglevel", "error"]);
+                    if hw {
+                        super::hwaccel::push_hwaccel_args(command);
+                    }
+                    command
+                        .args(["-ss", &format!("{time:.6}"), "-i"])
+                        .arg(&media.path_abs)
+                        .args([
+                            "-an",
+                            "-vf",
+                            &scale,
+                            "-frames:v",
+                            "1",
+                            "-q:v",
+                            "5",
+                            "-update",
+                            "1",
+                        ])
+                        .arg(&dest)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::piped());
+                },
+            )
+            .await
+            .context("seek thumbnail")?;
             anyhow::ensure!(
                 output.status.success(),
                 "thumbnail seek failed: {}",
@@ -127,30 +125,37 @@ pub async fn run(cache: &CacheLayout, media: &MediaItem) -> Result<PathBuf> {
             );
         }
     } else {
-        let mut command = crate::ffmpeg::command(Bound::watchdog());
-        let command = command
-            .args(["-y", "-hide_banner", "-nostats", "-loglevel", "error", "-i"])
-            .arg(&media.path_abs)
-            .args([
-                "-an",
-                "-vf",
-                &format!("fps={fps:.6},{scale}"),
-                "-frames:v",
-                &THUMB_COUNT.to_string(),
-                "-q:v",
-                "5",
-                "-fps_mode",
-                "passthrough",
-            ])
-            .arg(&pattern)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        let status = cache
-            .command_output(command)
-            .await
-            .context("spawn ffmpeg for thumbnails")?
-            .status;
+        let status = super::hwaccel::output_with_hw_decode_fallback_scoped(
+            cache,
+            "thumbnails",
+            |hw, command| {
+                command.args(["-y", "-hide_banner", "-nostats", "-loglevel", "error"]);
+                if hw {
+                    super::hwaccel::push_hwaccel_args(command);
+                }
+                command
+                    .arg("-i")
+                    .arg(&media.path_abs)
+                    .args([
+                        "-an",
+                        "-vf",
+                        &format!("fps={fps:.6},{scale}"),
+                        "-frames:v",
+                        &THUMB_COUNT.to_string(),
+                        "-q:v",
+                        "5",
+                        "-fps_mode",
+                        "passthrough",
+                    ])
+                    .arg(&pattern)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped());
+            },
+        )
+        .await
+        .context("spawn ffmpeg for thumbnails")?
+        .status;
 
         if !status.success() {
             let _ = tokio::fs::remove_dir_all(&tmp_dir).await;

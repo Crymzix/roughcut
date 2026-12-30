@@ -95,4 +95,5 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Write a shortened song as a new sound file | Two music pieces on the timeline block “delete and close the gap” when the second one starts under a clip. |
 | Hold the large copies back until the better version is ready | They made its render take four minutes. An export of the user starts them at once. |
 | Give each event a share of the shots, by the square root of its number of files | One long event filled two thirds of a day. |
+| Decode the small timeline pictures with the hardware, with software as the reserve | One 4K clip of 13 s needed 22 s in software and 3 s in hardware, with the same pictures. This step competed with the analysis of the new video. |
 | Send the style only when the user writes one | The key of the voice cache then stays the same for old voiceovers, and nobody pays for them again. |
