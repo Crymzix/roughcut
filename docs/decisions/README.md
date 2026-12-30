@@ -93,7 +93,9 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Use the sound classifier of macOS next to the speech model | The speech model misses distant voices. The classifier runs on the Mac and needs no download. |
 | Do not use a sound under another shot when the app does not know what it holds | A missing transcript is not proof that nobody talks. |
 | Write a shortened song as a new sound file | Two music pieces on the timeline block “delete and close the gap” when the second one starts under a clip. |
-| Hold the large copies back until the better version is ready | They made its render take four minutes. An export of the user starts them at once. |
+| Hold the large copies back until the better version is ready, and stop one that runs when a new video starts | They made its render take four minutes, and one made the next video fail. An export of the user starts them at once. |
 | Give each event a share of the shots, by the square root of its number of files | One long event filled two thirds of a day. |
 | Decode the small timeline pictures with the hardware, with software as the reserve | One 4K clip of 13 s needed 22 s in software and 3 s in hardware, with the same pictures. This step competed with the analysis of the new video. |
 | Send the style only when the user writes one | The key of the voice cache then stays the same for old voiceovers, and nobody pays for them again. |
+| Let the user write the story, one sentence for each step, and find the shots for it | The owner missed a cohesive story. The local model could not write one: its steps repeated places and invented feelings. |
+| Give the narration of the automatic video a level of its own, with the other sound 12 dB lower under it | A viewer must understand each word, and the place must still be there between the sentences. |

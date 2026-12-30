@@ -18,6 +18,8 @@ const PICTURE_MATCH = { from: 0.085, full: 0.135 }
 const MEANING_MATCH = { from: 0.82, full: 0.85 }
 const MOST_QUERIES = 100
 const QUOTE = 240
+/** A shared word helps, but the models know the meaning better. */
+const NAMED_SHARE = 0.3
 
 export const queryTerms = (text: string): string[] =>
   [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].filter(word => !STOP_WORDS.has(word)).slice(0, 12)
@@ -79,6 +81,42 @@ export class Searcher {
       this.queries.set(key, v)
     }
     return v && { v, maker: route.maker }
+  }
+
+  /** How well each part of the footage fits one sentence, next to all the other parts. `seen` is false when nothing fits it. */
+  async nearness(items: ReadonlyMap<string, MediaItem>, text: string): Promise<{ parts: Array<{ media_id: string; start_us: number; end_us: number; near: number }>; seen: boolean }> {
+    const [seen, meant] = await Promise.all([this.vector('caption', 'pictures', text), this.vector('query', 'meaning', text)])
+    this.load([...items.keys()])
+    const terms = queryTerms(text)
+    const raw = this.store.segments([...items.keys()]).map(s => {
+      const item = items.get(s.hash)!
+      const { pictures, meaning, description, notes } = this.files.get(s.hash)!
+      const image = item.kind === 'Image'
+      const best = (list: Array<number | null>) => list.reduce<number | null>((a, b) => b === null ? a : a === null ? b : Math.max(a, b), null)
+      const picture = seen && pictures?.table && pictures.by.startsWith(seen.maker)
+        ? best(pictures.at.map((time, i) => image || (time >= s.start_us && time < s.end_us) ? dot(seen.v, pictures.table!.vectors, i * pictures.table!.size) : null)) : null
+      const sense = meant && meaning?.table && meaning.by.startsWith(meant.maker)
+        ? best(meaning.of.map((part, i) => part.from === 'description' && (image || overlaps(part, s)) ? dot(meant.v, meaning.table!.vectors, i * meaning.table!.size) : null)) : null
+      const shows = description?.moments.find(m => m.start_us === s.start_us && m.end_us === s.end_us)?.shows
+      const about = words([shows?.text, shows?.setting, ...shows?.activities ?? [], ...shows?.objects ?? [], notes.find(n => n.start_us === s.start_us && n.end_us === s.end_us)?.note.text, ...s.tags.map(t => t.name)].join(' '))
+      const named = terms.length ? terms.filter(t => t.length > 2 && about.some(w => w.startsWith(t.slice(0, Math.max(4, t.length - 2))))).length / terms.length : 0
+      return { media_id: item.id, start_us: s.start_us, end_us: s.end_us, picture, sense, named }
+    })
+    const usual = (key: 'picture' | 'sense' | 'named') => {
+      const v = raw.flatMap(r => r[key] === null ? [] : [r[key]])
+      const mean = v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)
+      const spread = Math.sqrt(v.reduce((n, x) => n + (x - mean) ** 2, 0) / Math.max(1, v.length))
+      return (x: number | null) => x === null || spread < 1e-6 ? null : (x - mean) / spread
+    }
+    const [asPicture, asSense, asNamed] = [usual('picture'), usual('sense'), usual('named')]
+    return {
+      parts: raw.map(({ picture, sense, named, ...r }) => {
+        const [p, q] = [asPicture(picture), asSense(sense)]
+        const known = [p, q].filter(x => x !== null)
+        return { ...r, near: known.length ? known.reduce((a, b) => a + b, 0) / known.length + NAMED_SHARE * (asNamed(named) ?? 0) : asNamed(named) ?? 0 }
+      }),
+      seen: raw.some(r => (r.picture ?? 0) > PICTURE_MATCH.from || (r.sense ?? 0) > MEANING_MATCH.from || r.named > 0),
+    }
   }
 
   async search(items: ReadonlyMap<string, MediaItem>, query: LibraryQuery, limit = LIBRARY_SEARCH_LIMIT): Promise<LibrarySearchResult> {

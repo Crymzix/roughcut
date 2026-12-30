@@ -55,6 +55,8 @@ const OUT = process.env.ROUGHCUT_SHOTS_DIR ?? ''
 /** From e2e/scripts/replay-from-run.mjs. */
 const REPLAY = process.env.ROUGHCUT_COMPARE_REPLAY ?? ''
 const ASKED = { length_s: Number(process.env.ROUGHCUT_COMPARE_LENGTH) || undefined, shape: shapeInput(process.env.ROUGHCUT_COMPARE_SHAPE) }
+/** A text file with the sentences of the owner, one on each line. */
+const STORY = process.env.ROUGHCUT_COMPARE_STORY ?? ''
 const PROPOSAL = process.env.ROUGHCUT_COMPARE_PROPOSE ?? ''
 const LEARNED = process.env.ROUGHCUT_COMPARE_LEARNED === '1'
 const EXPORT = process.env.ROUGHCUT_COMPARE_EXPORT === '1'
@@ -141,6 +143,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
     const spent_usd = cloud ? (await invokeCmd<AssistantState>(page, 'assistant_state')).spent_month_usd : 0
     const failed = cloud ? (await invokeCmd<VideoState>(page, 'video_watch_state')).failed.map(f => f.error) : []
     if (better) { await invokeCmd(page, 'creation_restore', { id: better }); now = await state() }
+    if (STORY) { await invokeCmd(page, 'creation_refine', { change: { kind: 'told', lines: readFileSync(STORY, 'utf8').split('\n').filter(l => l.trim()).map(text => ({ text })) } }); now = await settle() }
     const version = now.versions.find(v => v.id === now.current)!
     if (!version.preview) { await invokeCmd(page, 'creation_preview'); now = await settle() }
     const shown = now.versions.find(v => v.id === now.current)!

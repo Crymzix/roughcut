@@ -45,6 +45,7 @@ function put(file: string): string {
 const library = () => ({
   analyze: vi.fn(), resume: vi.fn(), cancel: vi.fn(), viewsOf: () => [], watchedOf: () => [], unseen: () => 0, progress: () => ({ done: 1, total: 1 }), failures: () => new Map(), notesOf: () => ({ speech, moments: [] }), focus: async () => [],
   music: () => Object.values(actor.snapshot().media_pool).filter(m => m.kind === 'Audio'), beats: async () => ({ beats_us: Array.from({ length: 120 }, (_, i) => i * S / 2) }),
+  nearness: async (text: string) => ({ seen: !text.includes('submarine'), parts: files.map((_, i) => ({ media_id: idOf(i + 1), start_us: 0, end_us: 6 * S, near: text.includes(`file ${i}`) ? 3 : 0 })) }),
   segments: (id: string) => {
     const n = parseInt(id.slice(0, 8), 16)
     const r = dice(n)
@@ -1041,5 +1042,72 @@ describe('the video service as the director', () => {
     expect(JSON.stringify(layers())).toBe(mine)
     await e.restore(e.state().study!.version!)
     expect(editor.getClips().filter(c => !c.mine).map(c => c.id)).toEqual([clip.id])
+  })
+})
+
+describe('the story of the user', () => {
+  const voices = { cleanVoice: async (sound: Uint8Array) => path.join(dir, `voice-${20 + sound[0]!}.m4a`) }
+  const spoken = async (e: CreationEngine, n: number, text: string) => ({ text, voice: await e.addVoice(new Uint8Array([n])) })
+  const voiceLayers = () => layers().filter(l => l.params.kind === 'Audio' && l.params.role === 'voiceover')
+  /** The voices of this test are 60 s songs in the fixture, so they get a short length. */
+  const short = <T extends { voice: { media_id: string; length_us: number } }>(l: T): T => ({ ...l, voice: { ...l.voice, length_us: 3 * S } })
+  const tellIt = async (e: CreationEngine, lines: unknown[]) => { await e.refine({ kind: 'told', lines }); await e.settled(); return e.state() }
+  const shown = () => editor.getClips().map(c => parseInt(c.media_id.slice(0, 8), 16) - 1)
+
+  it('shows the pictures of each sentence, and puts the words on the screen without a voice', async () => {
+    const e = engine()
+    await make(e)
+    const state = await tellIt(e, [{ text: 'It starts with file 2.' }, { text: 'It ends with file 7.' }])
+    expect(state.job).toMatchObject({ state: 'ready', error: null })
+    expect(shown().indexOf(2)).toBeGreaterThanOrEqual(0)
+    expect(shown().indexOf(2)).toBeLessThan(shown().indexOf(7))
+    expect(layers().flatMap(l => l.params.kind === 'Text' ? [l.params.content] : []).join(' ')).toContain('It starts with file 2.')
+    expect(state.story_lines).toHaveLength(2)
+  })
+
+  it('lays each voice one time, lowers the other sound under it, and never uses a voice as music', async () => {
+    const e = engine(voices)
+    await make(e)
+    const lines = [short(await spoken(e, 1, 'File one: file 1.')), short(await spoken(e, 2, 'Then file 6.'))]
+    expect((await tellIt(e, lines)).job).toMatchObject({ state: 'ready', error: null })
+    await e.refine({ kind: 'faster' })
+    await e.settled()
+    expect(voiceLayers().map(l => l.params.kind === 'Audio' && l.params.media)).toEqual(lines.map(l => l.voice.media_id))
+    expect(layers().some(l => l.params.kind === 'Audio' && l.params.role === 'music')).toBe(false)
+    const [voice] = voiceLayers()
+    const under = layers().filter(l => l.params.kind === 'Audio' && l.params.role !== 'voiceover' && l.t_start_us <= voice!.t_start_us && l.t_end_us > voice!.t_start_us)
+    expect(under.length).toBeGreaterThan(0)
+    for (const l of under) {
+      if (l.params.kind !== 'Audio' || l.params.gain_db.mode !== 'Keyframed') throw new Error('The sound does not go down.')
+      const levels = l.params.gain_db.value.map(k => k.value)
+      expect(Math.min(...levels)).toBeLessThan(Math.max(...levels))
+    }
+  })
+
+  it('takes the story away and comes back to the choice of the app', async () => {
+    const e = engine(voices)
+    await make(e)
+    await tellIt(e, [short(await spoken(e, 1, 'Only file 4.'))])
+    expect(voiceLayers()).toHaveLength(1)
+    expect((await tellIt(e, [])).options.told).toBeUndefined()
+    expect(voiceLayers()).toHaveLength(0)
+  })
+
+  it('does not remove a clip that the user changed', async () => {
+    const e = engine()
+    await make(e)
+    const [, clip] = editor.getClips()
+    call('trim_layer', { layer_id: clip!.id, edge: 'out', t_edge_us: clip!.t_end_us - S / 2 })
+    const before = spans()
+    await expect(tellIt(e, [{ text: 'It starts with file 2.' }])).rejects.toThrow('told_edited')
+    expect(spans()).toEqual(before)
+  })
+
+  it('says which sentence no picture fits, and keeps sentences that no video uses yet', async () => {
+    const e = engine()
+    await make(e)
+    e.saveStory([{ text: 'A draft.' }])
+    expect(e.state().story_lines).toEqual([{ text: 'A draft.', voice: null }])
+    expect((await tellIt(e, [{ text: 'It starts with file 2.' }, { text: 'Then a submarine came.' }])).notes).toContainEqual({ code: 'line_unseen', value: 2 })
   })
 })

@@ -168,7 +168,7 @@ function refinementOf({ change, clip, length_s, shape, look, title }: z.infer<ty
 }
 const CHANGE_TITLES: Record<RefineInput['kind'], string> = {
   opening: 'A stronger opening', replace: 'A different shot', shorter: 'A shorter video', longer: 'A longer video', length: 'A new length', faster: 'A faster video', calmer: 'A calmer video',
-  people: 'More people', variation: 'A variation', shape: 'A new shape', direction: 'A different story', ending: 'A better ending', music: 'Music', captions: 'Captions', steady: 'Steady picture', style: 'A new style', look: 'A new look', title: 'A title',
+  people: 'More people', variation: 'A variation', shape: 'A new shape', direction: 'A different story', ending: 'A better ending', music: 'Music', captions: 'Captions', steady: 'Steady picture', style: 'A new style', look: 'A new look', title: 'A title', told: 'Your story',
 }
 
 const LOOKS = ['look_at_footage', 'look_at_video', 'watch_video']

@@ -1,6 +1,6 @@
 # Phase 5: from automatic editing to videos that people share
 
-**The question of this phase has no answer yet.** Only a person can say that a video is worth sharing. The owner has one video of real footage to rate since 2026-12-30.
+**The question of this phase has no answer yet.** Only a person can say that a video is worth sharing.
 
 This page uses the labels of [phase-4-status.md](phase-4-status.md).
 
@@ -8,13 +8,19 @@ This page uses the labels of [phase-4-status.md](phase-4-status.md).
 
 The owner rated both videos of Phase 4 as bad and gave no reasons. The files show three facts: most clips were moved photos, no music played, and the score did not see either. [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30) has the numbers.
 
+## The rating of the real day, 2026-12-30
+
+The owner said about the fourth video: it gets better, it has no cohesive story, it needs narration, and they are not sure that they would share it.
+
+The files agree. The app saw only four events in the day, the story model chose only the order of these four blocks, one block filled more than half of the video, and no words joined the parts. A test asked the local model for five to seven steps from the descriptions of all shots. The steps were weak: neighbor shots, repeated places and invented feelings. Only the person who was there knows the story, so the app now asks for it.
+
 ## State of each release
 
 | Release | State | What works | Open |
 |---|---|---|---|
 | A. Understand the poor results | Verified, real footage. Awaits a person | One real day of the owner replaces the photo clips. Real movement against moved photos. Voices stay out of the background. A judgment of readiness apart from the comparison | The rating. More kinds of footage |
 | B. Sound | Verified with made music. Awaits real songs | Music of a place goes on over cuts. A song gets the length of the video and keeps its ending. Songs without a singer under words | Real songs with a license |
-| C. Story | Partial | The order of time inside an event, a share for each event, fewer jumps between two files | A story model that knows cause and result |
+| C. Story | Partial | The order of time inside an event, a share for each event, fewer jumps between two files. The video follows the sentences of the user, with the voice of the user over it | The rating of a video with a story and a voice. A draft of the sentences from a strong model |
 | D. Comparisons | Partial | New names P5-L, P5-HR, P5-H and P5-F, so old results keep their meaning. Technical and creative footage are apart | Paid runs need an approval. P5-R does not exist |
 | E. Picture | Partial | Fast turns of the camera lose | White balance, slow motion |
 | F. Product | Not started in this phase | | See [production-readiness.md](production-readiness.md) |
@@ -35,6 +41,7 @@ The owner rated both videos of Phase 4 as bad and gave no reasons. The files sho
 | Almost equal shots of one clip followed each other | In the order of time, the parts of a long clip stand together. A higher cost only brought back steps in time | One of the shots goes away before the app shares the time, if the other sources can still fill the video. In a replay with two saved analyses, such cuts fell from 43 to 0 and from 26 to 0, with no step back in the styles that follow the time. The next video of the real day has none |
 | A repair turned the time back inside a clip | The repair allowed three minutes, also between parts of one file | A repair keeps the parts of one file in order |
 | The readiness said that words are not clear | The check compared a background sound with the picture above it | Only the sound of the shot itself must match its picture |
+| A new video failed when the user asked for it just after the last one | A large copy of one 4K file had just started. It kept the memory for more than six minutes, and the render of the preview had none | A new video stops the large copy, which starts again after it |
 | The small timeline pictures slowed down the analysis | They used software decode | Hardware decode, with software as the reserve. One 4K clip: 22 s before, 3 s after, the same pictures |
 
 A run of the comparison can miss the local model, because macOS deletes old files from temporary folders and the test profile was there. The run then has the state `fallback` and does not count.
@@ -52,7 +59,7 @@ A run of the comparison can miss the local model, because macOS deletes old file
 
 | Missing | Why |
 |---|---|
-| The rating of the owner, with the two worst points | The corrections above come from measurements and from pictures, not from a person |
+| The real sentences and the voice of the owner | The test sentences come from the pictures, and no video has narration of a person yet |
 | Songs that the owner may use | No video has intended music yet |
 | A day with friends or family, an action day, a concert, a video with talk to the camera, a real photo album, a mix | One day is one kind of footage, and it is now development footage |
 | One video that a person cut from the same day | Without it, nobody knows how far the app is from a person |

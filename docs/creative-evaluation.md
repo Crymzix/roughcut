@@ -23,6 +23,7 @@ The second command makes `compare.html`. The page shows the videos in a random o
 | `ROUGHCUT_EVAL_PROFILE` | A profile with local models. The test copies only the models, the analysis, and the settings that change a result |
 | `ROUGHCUT_SHOTS_DIR` | The results folder |
 | `ROUGHCUT_COMPARE_LENGTH`, `ROUGHCUT_COMPARE_SHAPE` | The asked length in seconds, and the shape, for example `9:16` |
+| `ROUGHCUT_COMPARE_STORY` | A text file with a sentence on each line. After the first video, the app makes a video that follows these sentences |
 | `ROUGHCUT_COMPARE_MODE` | `cold` starts without analysis. `warm` keeps all analysis. `planning` makes the pictures, the descriptions and their meaning again, and is the default |
 | `ROUGHCUT_COMPARE_LEARNED=1` | Copies the learned preferences too |
 | `ROUGHCUT_COMPARE_EXPORT=1` | Makes a full export, and checks it against the preview |

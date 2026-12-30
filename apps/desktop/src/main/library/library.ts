@@ -141,6 +141,8 @@ export class FootageLibrary {
     return this.searcher.search(this.items(), query, limit)
   }
 
+  nearness(text: string): ReturnType<Searcher['nearness']> { return this.searcher.nearness(this.items(), text) }
+
   /** The analyzed parts of one file, by media id. */
   segments(mediaId: string): StoredSegment[] {
     const hash = this.deps.pool()?.[mediaId]?.file_hash_blake3

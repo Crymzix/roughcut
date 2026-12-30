@@ -145,7 +145,7 @@ function rare(moments: readonly EditorialMoment[]): Map<string, number> {
   return new Map(seen.map((m, i) => [m.id, spread < 0.01 ? 0 : Math.max(0, Math.min(1, (mean - nearest[i]!) / (2 * spread)))]))
 }
 
-const JUMP_VIEW = 0.93
+export const JUMP_VIEW = 0.93
 /** A cut between two almost equal views of one file looks like a mistake. */
 const jumps = (last: EditorialMoment, next: EditorialMoment, same: boolean): boolean =>
   last.media_id === next.media_id && !last.still && (last.view && next.view ? near(last.view, next.view)! > JUMP_VIEW : same)

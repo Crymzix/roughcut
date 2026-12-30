@@ -91,6 +91,10 @@ export interface Cut {
   music: { media_id: string; length_us: number; src_in_us: number; gain_db: number; duck: Array<{ start_us: number; end_us: number }> } | null
   fade_out_us: number
   title?: string | undefined
+  /** The voice that tells the story. The other sound is lower under it. */
+  narration?: ReadonlyArray<{ media_id: string; start_us: number; length_us: number }>
+  /** The words of the story, for a video without a voice. */
+  told?: readonly CaptionLine[]
 }
 /** The timelines of a project at one time, for a saved version. */
 export type Cutting = Pick<Project, 'compositions' | 'root_id'>
@@ -146,6 +150,7 @@ const secondsOf = (us: number) => Math.round(us / 10_000) / 100
 const microseconds = (s: number) => Math.round(s * 1_000_000)
 
 const rootOf = (p: Project): Composition => p.compositions[p.root_id]!
+const isVoice = (l: Layer) => l.params.kind === 'Audio' && l.params.role === 'voiceover'
 export const isMusic = (l: Layer) => l.params.kind === 'Audio' && l.params.role === 'music'
 const isVisual = (l: Layer) => l.params.kind === 'VideoClip' || l.params.kind === 'ImageOverlay'
 export const visuals = (t: Track) => t.layers.filter(isVisual).sort((a, b) => a.t_start_us - b.t_start_us)
@@ -404,7 +409,8 @@ class Rehearsal {
     const beds = this.musicBeds()
     const titles = everyLayer(this.root()).map(x => x.layer).filter(l => l.params.kind === 'Text' && this.mine(l)
       && !this.storyClips().some(c => kept.has(c.id) && l.t_start_us >= c.t_start_us && l.t_start_us < c.t_end_us))
-    const gone = [...old.flatMap(l => [l.id, ...this.partners(l)]), ...beds.map(l => l.id), ...titles.map(l => l.id)]
+    const voices = everyLayer(this.root()).map(x => x.layer).filter(l => isVoice(l) && this.mine(l))
+    const gone = [...old.flatMap(l => [l.id, ...this.partners(l)]), ...[...beds, ...titles, ...voices].map(l => l.id)]
     const riders = new Map(this.storyClips().filter(l => kept.has(l.id) && !pinned.has(l.id)).map(l => [l.id, this.textsIn(l.t_start_us, l.t_end_us).map(t => t.id)]))
     if (gone.length) this.call('delete_layers', { layer_ids: gone })
     let far = Math.max(0, ...everyLayer(this.root()).map(({ layer }) => layer.t_end_us)) + cut.shots.reduce((n, s) => n + s.length_us, 0) + 1_000_000
@@ -433,7 +439,8 @@ class Rehearsal {
     const last = this.storyClips().at(-1)
     if (last && this.made.has(last.id) && cut.fade_out_us) this.call('update_layer_params', { layer_id: last.id, patch: { kind: last.params.kind, fade_out_us: Math.min(cut.fade_out_us, Math.floor((last.t_end_us - last.t_start_us) / 2)) } })
     if (cut.music && !everyLayer(this.root()).some(({ layer }) => isMusic(layer))) this.layBed(cut.music, t, cut.fade_out_us)
-    this.caption(spans.flatMap(s => captionsAt(s, s.start)))
+    if (cut.narration?.length) this.narrate(cut.narration, t)
+    this.caption([...cut.told ?? [], ...spans.flatMap(s => captionsAt(s, s.start))])
     if (cut.title) this.title(cut.title)
     fresh.forEach((s, i) => {
       if (s.linger_us) this.lingers.set(ids[i]!, s.linger_us)
@@ -586,18 +593,39 @@ class Rehearsal {
     const id = layers[0]!.layer_id
     this.made.add(id)
     this.patchSound(id, { fade_out_us: Math.min(Math.max(fade, MUSIC_FADE_US), Math.floor(stop / 2)), gain_db: music.gain_db })
-    const spans = music.duck.filter(d => d.start_us < stop && d.end_us > d.start_us)
+    this.duck(this.layer(id), music.gain_db, music.duck)
+  }
+
+  /** Lowers a sound under each span, with a short slope before and after it. */
+  private duck(l: Layer, gain_db: number, under: ReadonlyArray<{ start_us: number; end_us: number }>): void {
+    const [from, stop] = [l.t_start_us, l.t_end_us]
+    const spans = under.filter(d => d.start_us < stop && d.end_us > from && d.end_us > d.start_us)
     if (!spans.length) return
     const keys = new Map<number, number>()
     for (const { start_us, end_us } of spans) {
-      const before = this.grid(Math.max(0, start_us - DUCK_RAMP_US))
+      const before = this.grid(Math.max(from, start_us - DUCK_RAMP_US))
       const after = this.grid(Math.min(stop, end_us + DUCK_RAMP_US))
-      if (!keys.has(before)) keys.set(before, music.gain_db)
-      keys.set(this.grid(start_us), music.gain_db + DUCK_DB)
-      keys.set(this.grid(Math.min(stop, end_us)), music.gain_db + DUCK_DB)
-      if (after < stop) keys.set(after, music.gain_db)
+      if (!keys.has(before)) keys.set(before, gain_db)
+      keys.set(this.grid(Math.max(from, start_us)), gain_db + DUCK_DB)
+      keys.set(this.grid(Math.min(stop, end_us)), gain_db + DUCK_DB)
+      if (after < stop) keys.set(after, gain_db)
     }
-    this.call('set_param_track', { layer_id: id, param_key: 'gain_db', track: { mode: 'Keyframed', value: [...keys].sort((a, b) => a[0] - b[0]).map(([t_us, value]) => ({ t_us, value })) } })
+    this.call('set_param_track', { layer_id: l.id, param_key: 'gain_db', track: { mode: 'Keyframed', value: [...keys].sort((a, b) => a[0] - b[0]).map(([t_us, value]) => ({ t_us, value })) } })
+  }
+
+  /** Lays the voice of the story, and lowers the sound of the shots under it. The music already knows the voice. A voice that the user moved stays where it is. */
+  private narrate(list: NonNullable<Cut['narration']>, end: number): void {
+    const moved = new Set(everyLayer(this.root()).flatMap(({ layer: l }) => isVoice(l) && l.params.kind === 'Audio' ? [l.params.media] : []))
+    const spans = list.map(v => ({ ...v, start: this.grid(v.start_us), stop: Math.min(end, this.grid(v.start_us + v.length_us)) })).filter(v => v.stop > v.start && !moved.has(v.media_id))
+    if (!spans.length) return
+    const track_id = this.newTrack()
+    const { layers } = this.call<{ layers: Array<{ layer_id: string }> }>('add_layers', { layers: spans.map(v => ({ track_id, t_start_us: v.start, t_end_us: v.stop, content: { kind: 'audio', media_id: v.media_id, src_in_us: 0, role: 'voiceover' } })) })
+    for (const { layer_id } of layers) this.made.add(layer_id)
+    const under = spans.map(v => ({ start_us: v.start, end_us: v.stop }))
+    for (const { layer: l, track } of everyLayer(this.root())) {
+      if (l.params.kind !== 'Audio' || isVoice(l) || isMusic(l) || l.params.mute || l.params.gain_db.mode !== 'Static' || layerEditLock(l, track) || !(this.made.has(l.id) || this.mine(l))) continue
+      this.duck(l, l.params.gain_db.value, under)
+    }
   }
 
   private layer(id: string): Layer { return everyLayer(this.root()).find(x => x.layer.id === id)!.layer }
@@ -714,7 +742,7 @@ class Rehearsal {
       const next = this.soundOf(this.layer(ids[0]!))[0]?.id
       if (sound && next) this.follows.set(sound, next)
     }
-    this.caption(spans.flatMap(({ shot, start }) => captionsAt(shot, start)), clip.t_start_us, clip.t_end_us)
+    if (shots.some(s => s.captions)) this.caption(spans.flatMap(({ shot, start }) => captionsAt(shot, start)), clip.t_start_us, clip.t_end_us)
   }
 
   level(delta: number): void {

@@ -1,4 +1,4 @@
-import type { CreationState, RefineInput } from "../../shared/creation";
+import type { CreationState, StoryLine, RefineInput } from "../../shared/creation";
 import type { AssistantSend, AssistantSettings, AssistantState, ProviderId } from "../../shared/assistant";
 import type { VideoModel, VideoState } from "../../shared/video";
 import type { LibraryQuery, LibrarySearchResult, LibraryStatus } from "../../shared/library";
@@ -885,6 +885,8 @@ export const creationLearning = (on: boolean): Promise<CreationState> => invoke<
 export const creationLearningReset = (): Promise<CreationState> => invoke<CreationState>("creation_learning_reset");
 export const creationScreen = (open: boolean): Promise<void> => invoke<void>("creation_screen", { open });
 export const creationDirect = (on: boolean): Promise<CreationState> => invoke<CreationState>("creation_direct", { on });
+export const creationStory = (lines: StoryLine[]): Promise<CreationState> => invoke<CreationState>("creation_story", { lines });
+export const creationVoice = (sound: Uint8Array): Promise<{ media_id: string; length_us: number }> => invoke("creation_voice", { sound });
 export const creationWatch = (id: string): Promise<CreationState> => invoke<CreationState>("creation_watch", { id });
 
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");

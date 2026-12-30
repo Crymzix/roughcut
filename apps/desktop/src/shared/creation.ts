@@ -34,6 +34,18 @@ export const LOOKS = {
   film: { contrast: -8, highlights: -25, saturation: -14 },
 } as const satisfies Record<LookId, Partial<Record<'contrast' | 'highlights' | 'saturation', number>>>
 export const LONGEST_TITLE = 80
+export const MOST_LINES = 24
+export const LONGEST_LINE = 300
+
+/** One sentence of the user's story. With a sound, a voice speaks it in the video. */
+export const StoryLine = z.strictObject({
+  text: z.string().trim().min(1).max(LONGEST_LINE),
+  voice: z.strictObject({ media_id: z.string().min(1).max(64), length_us: z.number().int().positive(),
+    /** A voice service made it from the text, so new text needs a new voice. */
+    made: z.boolean().default(false) }).nullable().default(null),
+})
+export type StoryLine = z.infer<typeof StoryLine>
+export const StoryLines = z.array(StoryLine).max(MOST_LINES)
 
 export const CreationOptions = z.strictObject({
   length_s: z.number().min(SHORTEST_VIDEO_S).max(LONGEST_VIDEO_S).optional(),
@@ -49,6 +61,8 @@ export const CreationOptions = z.strictObject({
   look: z.enum(LOOK_IDS).optional(),
   /** The words of the user. The app never writes a title. */
   title: z.string().max(LONGEST_TITLE).optional(),
+  /** The story in the words of the user. The app finds the shots for each sentence. */
+  told: StoryLines.optional(),
   seed: z.number().int().min(0).max(1_000_000).default(0),
   /** The rhythm of a reference video. Without it, the app decides. */
   style: z.strictObject({ id: z.string().min(1).max(64), intensity: z.number().min(0).max(1) }).optional(),
@@ -66,6 +80,7 @@ export const RefineInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('steady'), on: z.boolean() }),
   z.strictObject({ kind: z.literal('look'), look: z.enum(LOOK_IDS) }),
   z.strictObject({ kind: z.literal('title'), text: z.string().trim().max(LONGEST_TITLE) }),
+  z.strictObject({ kind: z.literal('told'), lines: StoryLines }),
   z.strictObject({ kind: z.literal('replace'), clip: z.string().min(1).max(64) }),
   z.strictObject({ kind: z.literal('style'), id: z.string().min(1).max(64).nullable(), intensity: z.number().min(0).max(1).default(1) }),
 ])
@@ -75,7 +90,7 @@ export const PathsInput = z.array(z.string().min(1).max(4096)).min(1).max(5000)
 export const PathInput = z.string().min(1).max(4096)
 export const VersionNameInput = z.string().trim().min(1).max(80)
 
-export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short' | 'not_directed' | 'subject_unknown'
+export type NoteCode = 'length_short' | 'events_missing' | 'no_better_shot' | 'no_long_shot' | 'kept_clips' | 'skipped_files' | 'no_capture_dates' | 'music_short' | 'not_directed' | 'subject_unknown' | 'line_unseen'
 export interface CreationNote { code: NoteCode; value: number }
 
 export type EditorialSeverity = 'critical' | 'high' | 'medium' | 'low'
@@ -245,6 +260,8 @@ export interface CreationState {
   /** What the last finished job says about its result. */
   notes: CreationNote[]
   options: CreationOptions
+  /** The sentences of the user, also before a video uses them. */
+  story_lines: StoryLine[]
   has_music: boolean
   /** The folder with music that the user chose, or null. */
   music_folder: string | null

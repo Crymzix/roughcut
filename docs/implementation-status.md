@@ -37,6 +37,7 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 | Voiceover: choose a service from the dialog, listen first, and clone a voice from the microphone with a confirmation | `roughcut-voice.spec.ts`, with a stand-in service, and Rust tests of each request. No real voice request has run |
 | Moved photos are not movement, and the app says it | `sourceContent.test.ts`, `ownMovement.test.ts`, `roughcut-source-content.spec.ts`, and 75 real clips. See [source-understanding.md](source-understanding.md) |
 | A weak video says that it needs work, shows no score, and the user can still export it | `shareReadiness.test.ts`, `roughcut-share-readiness.spec.ts` |
+| The user writes the story, one sentence for each step. The app finds the shots, keeps the order, and lays the recorded or made voice over them with the other sound lower | `told.test.ts`, `engine.test.ts`, `StoryPart.test.tsx`, `roughcut-story.spec.ts` with a recording from the test microphone. No real voice request has run |
 | No unknown voice under another shot, and the music of a place goes on over cuts | `audioRegions.test.ts`, `placeMusic.test.ts` |
 | A song gets the length of the video and keeps its own ending | `soundtrack.test.ts`, with made music |
 | Similar shots | `roughcut-library.spec.ts` |
@@ -73,7 +74,7 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 - **The app package has no real signature.** `electron-builder --mac dir` makes `Roughcut.app`, and it opens on this Mac with macOS 14 as the minimum. The seal is local only, so another Mac can refuse the app.
 - **No real request has tested the new voices or the cloned voices.** The requests follow the documents of Google, Alibaba and ElevenLabs. The address of Qwen-Audio is the most uncertain part. See [frontier-models.md](frontier-models.md#voices-for-voiceover).
 - **The cost of a voiceover is not in the month limit** of the assistant. The dialog shows an estimate.
-- **The automatic video does not speak.** The user adds a voiceover in the editor.
+- **The automatic video speaks only the sentences of the user.** The app does not write a story by itself. A test of the local model gave weak and invented steps.
 - **The assistant on this computer is experimental.** It makes plans, and it replaces one named shot through the creation engine.
 - **No real model has looked at the pictures yet.** The app sends them correctly to a stand-in, but the effect on the quality of a reel is not known. The assistant on this computer gets no pictures.
 - **Gemini directed four real videos from licensed clips.** They cost $0.47 to $0.71 each and took 6 to 11 minutes. No person has rated them, so the quality is not known. See [creative-evaluation.md](creative-evaluation.md).

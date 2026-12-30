@@ -23,6 +23,7 @@ import { sungIn } from './audioRegions'
 import { joinSong } from './soundtrack'
 import { soundKinds } from './soundKinds'
 import { CreationStore } from './store'
+import { cleanVoice } from './voice'
 
 const SHORTEST_REFERENCE_SHOT_US = 200_000
 
@@ -73,7 +74,8 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       if (!answer.ok) throw new Error(answer.error.message)
     },
     joinSong: (item, parts, signal) => joinSong({ file: item.path_abs, label: item.label ?? path.basename(item.path_abs) }, parts, path.join(previews, 'music'), signal),
-    importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: !file.startsWith(path.join(previews, 'music')) })).mediaId,
+    cleanVoice: (sound, signal) => cleanVoice(sound, path.join(previews, 'voices'), signal),
+    importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: !['music', 'voices'].some(d => file.startsWith(path.join(previews, d))) })).mediaId,
     measure: async (item, signal) => {
       const { path_abs, metadata, picture } = await smallOf(item, signal)
       const [signals, kinds] = await Promise.all([measureVideo(picture, metadata.audio ? path_abs : null, signal), metadata.audio ? soundKinds(path_abs, hear, signal) : null])

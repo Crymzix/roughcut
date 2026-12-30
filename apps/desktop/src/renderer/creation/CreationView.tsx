@@ -16,6 +16,7 @@ import {
 } from "../ipc";
 import { LearnedPart, StylePart } from "./CreationStyle";
 import { DirectorPart } from "./DirectorPart";
+import { StoryPart } from "./StoryPart";
 import { creationShown, errorText, followCreation, useCreationStore } from "./creationStore";
 
 const LENGTHS = [15, 30, 60] as const;
@@ -193,6 +194,7 @@ function Results({ state }: { state: CreationState }) {
             <ul>{version.adjusted.map((c) => <li key={c.code}>{t(`creation.director.change.${c.code}`, { count: c.count })}</li>)}</ul>
           </details>
         )}
+        {(isCurrent || state.edited) && !looked && <StoryPart key={state.project_id} lines={state.story_lines} told={!!state.options.told} disabled={busy} act={act} onUse={(lines) => refine({ kind: "told", lines })} />}
         {version?.review?.readiness && <ReadinessView readiness={version.review.readiness} />}
         {version && <Notes version={version} />}
         {version && <Watched version={version} usd={isCurrent ? state.watch_usd : null} busy={busy || state.watching} watching={state.watching} onWatch={() => void act(() => run(creationWatch(version.id)))} />}
