@@ -73,8 +73,22 @@ pub fn jobs_hold_full_proxies(hold: bool) {
     HOLD_FULL_PROXIES.send_replace(hold);
 }
 
-async fn full_proxies_released(mut hold: watch::Receiver<bool>) {
-    let _ = hold.wait_for(|held| !held).await;
+/// Runs the job that `start` makes while nothing holds the full proxies. A hold
+/// drops the running job, which ends its ffmpeg, and the job starts again after
+/// the hold: one 4K source keeps its memory for minutes, and a preview that a
+/// person waits for fails without it.
+async fn unless_held<F: std::future::Future>(
+    mut hold: watch::Receiver<bool>,
+    mut start: impl FnMut() -> F,
+) -> F::Output {
+    loop {
+        let _ = hold.wait_for(|held| !held).await;
+        tokio::select! {
+            biased;
+            out = start() => return out,
+            _ = hold.wait_for(|held| *held) => {}
+        }
+    }
 }
 
 /// Emit a completed job's derivative patch as `media:derivatives {media_id,
@@ -469,7 +483,7 @@ pub fn enqueue_full_proxy(
     cache: CacheLayout,
     media: MediaItem,
 ) {
-    spawn_proxy(events, log_slot, cache, media);
+    spawn_proxy(events, log_slot, cache, media, false);
 }
 
 /// On-demand quick-proxy build (per-clip "Generate proxy" / global Prefer
@@ -555,6 +569,7 @@ pub fn enqueue_for_media(
                     log_slot.clone(),
                     cache.clone(),
                     media.clone(),
+                    true,
                 );
             }
             spawn_quick_proxy(events, log_slot, cache, media, false, None);
@@ -1017,11 +1032,7 @@ fn spawn_quick_proxy(
         if then_full {
             // Full proxy chains after the quick proxy. The media's hash is real
             // (baked at enqueue — hash-first import), so no re-read is needed.
-            tokio::select! {
-                _ = full_proxies_released(HOLD_FULL_PROXIES.subscribe()) => {}
-                _ = cache.cancelled() => return,
-            }
-            spawn_proxy(events, log_slot, cache, media);
+            spawn_proxy(events, log_slot, cache, media, true);
         }
     });
 }
@@ -1031,6 +1042,7 @@ fn spawn_proxy(
     log_slot: LogBusSlot,
     cache: CacheLayout,
     media: MediaItem,
+    yields: bool,
 ) {
     let cache = cache.snapshot();
     let log_slot = log_slot.snapshot();
@@ -1040,14 +1052,23 @@ fn spawn_proxy(
             return;
         }
         let media_id = media.id;
-        let result = run_derivative(
-            &events,
-            &cache,
-            &media,
-            JobKind::Proxy,
-            proxy::run(&cache, &media),
-        )
-        .await;
+        let start = || {
+            run_derivative(
+                &events,
+                &cache,
+                &media,
+                JobKind::Proxy,
+                proxy::run(&cache, &media),
+            )
+        };
+        let result = if yields {
+            tokio::select! {
+                result = unless_held(HOLD_FULL_PROXIES.subscribe(), start) => result,
+                _ = cache.cancelled() => return,
+            }
+        } else {
+            start().await
+        };
         if cache.is_cancelled() {
             return;
         }
@@ -1370,10 +1391,38 @@ mod tests {
     #[tokio::test]
     async fn a_full_proxy_waits_until_the_hold_ends() {
         let hold = watch::Sender::new(true);
-        let mut release = Box::pin(full_proxies_released(hold.subscribe()));
-        assert!(futures_now(&mut release).await.is_none());
+        let mut job = Box::pin(unless_held(hold.subscribe(), || std::future::ready(())));
+        assert!(futures_now(&mut job).await.is_none());
         hold.send_replace(false);
-        assert!(futures_now(&mut release).await.is_some());
+        assert!(futures_now(&mut job).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_hold_stops_a_running_full_proxy_and_it_starts_again_after_the_hold() {
+        let hold = watch::Sender::new(false);
+        let running = Arc::new(());
+        let started = std::cell::Cell::new(0);
+        let done = tokio::sync::Notify::new();
+        let mut job = Box::pin(unless_held(hold.subscribe(), || {
+            started.set(started.get() + 1);
+            let (running, done) = (running.clone(), &done);
+            async move {
+                done.notified().await;
+                drop(running);
+            }
+        }));
+        assert!(futures_now(&mut job).await.is_none());
+        assert_eq!(Arc::strong_count(&running), 2);
+
+        hold.send_replace(true);
+        assert!(futures_now(&mut job).await.is_none());
+        assert_eq!(Arc::strong_count(&running), 1, "the held job is gone");
+
+        hold.send_replace(false);
+        assert!(futures_now(&mut job).await.is_none());
+        assert_eq!(started.get(), 2);
+        done.notify_one();
+        assert!(futures_now(&mut job).await.is_some());
     }
 
     async fn futures_now<F: std::future::Future + Unpin>(f: &mut F) -> Option<F::Output> {
