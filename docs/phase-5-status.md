@@ -29,7 +29,9 @@ The owner rated both videos of Phase 4 as bad and gave no reasons. The files sho
 | A market shot came between the dinner and the hotel | A repair looked only at the picture | A repair takes only footage from the same time |
 | Smeared pictures | An even, fast turn counted as steady | The speed of the turn counts |
 | Songs of the restaurant broke at cuts | Each shot had only its own sound | The sound of one clip goes on |
-| The better version took four minutes to render | The large copies for the export were made at the same time | They wait until the study ends. An export of the user starts them at once |
+| The better version took four minutes to render | The large copies for the export were made at the same time | They wait until the study ends. An export of the user starts them at once. The first correction failed, because the app's own preview released them too |
+| Shots of one long clip went back in time | Parts nearer than three minutes could go in each order | The parts of one file go forward. Each shot compares with the latest time already shown in its event |
+| The small timeline pictures slowed down the analysis | They used software decode | Hardware decode, with software as the reserve. One 4K clip: 22 s before, 3 s after, the same pictures |
 
 ## What blocks a better answer
 
