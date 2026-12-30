@@ -29,7 +29,7 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 | Reference style and learned preferences | `roughcut-reference-style.spec.ts`, `reference.test.ts`, `preferences.test.ts` |
 | Second look with local models, with an edit of the user during the work | `roughcut-enhancement.spec.ts`, on request |
 | Blind comparison of versions, with proof of the parts that ran and a check of the full export | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. The owner rated one pair. See [creative-evaluation.md](creative-evaluation.md) |
-| Loudness at -14 LUFS with a true peak of -1.5 dBTP at most | Rust tests of the export, and two full exports of real clips |
+| Loudness at -14 LUFS at most, with a true peak of -1.5 dBTP at most before the AAC encoder. The encoder can add about 1.2 dB, and one real export had -0.3 dBFS | Rust tests of the export, and two full exports of real clips |
 | A video from files with and without sound has no silence of one second or more, also in the exported file | `roughcut-audio-continuity.spec.ts`, with generated clips |
 | The hybrid cut: the director gives the story, the app corrects the exact cut and names each change | `narrativeOptimizer.test.ts`, `hybridDirector.test.ts`, `roughcut-director.spec.ts` with a stand-in, and one run with the old answer of Gemini and real clips |
 | A sound that starts before its picture stays with it when the user deletes a clip and closes the gap | `plan.test.ts`, `finishing.test.ts` |
@@ -57,8 +57,9 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 | End to end, after the key on the start screen | Not a full run. 5 tests pass: Gemini as the director, the automatic video, recovery, the screens and Gemini |
 | End to end, after the new voices | Not a full run. 10 tests pass: the voices, the model settings, the assistant, Gemini as the director, the foundation and the screens |
 | End to end, after the hybrid cut and the search for moved files | Not a full run. 9 tests pass: sound without gaps, the automatic video, recovery, Gemini as the director, the screens, linked files and the crop |
+| End to end, after the real day and the share readiness | Not a full run. 16 tests pass: the automatic video, recovery, sound without gaps, source content, share readiness, the second look with real local models, Gemini as the director with a stand-in service, the library, linked files, reference style, crop, the foundation and the screens |
 | Go command | Pass |
-| Rust, main library | 931 pass, 9 ignored, 0 fail |
+| Rust, main library | 932 pass, 9 ignored, 0 fail |
 | Scripts | 424 pass, 1 skip, 0 fail |
 
 **Two end-to-end tests still fail, and they also fail on the unchanged upstream source on this Mac:** `motif-library.spec.ts:62` and `shortcuts.spec.ts:147`. A third, `timeline-snap-feedback.spec.ts:229`, failed there too, but it passed in the last run. A fourth file, `motif-params-page.spec.ts`, is unstable. Its test at line 271 failed 1 of 5 times on the source before this change and 4 of 5 times after it, and 3 of 5 times on upstream source in an earlier check. The tests at lines 170 and 223 failed one time each here, and pass when they run again. The cause is not known.
