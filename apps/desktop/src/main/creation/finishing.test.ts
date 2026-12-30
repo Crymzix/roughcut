@@ -260,6 +260,11 @@ describe('music and words', () => {
     expect(fitOf(steady, { ...plan, talk: 1 })).toBeGreaterThan(fitOf(wild, { ...plan, talk: 1 }))
   })
 
+  it('prefers music without a singer under words, and does not care without words', () => {
+    expect(fitOf(song(120, { sung: 0 }), { ...plan, talk: 1 })).toBeGreaterThan(fitOf(song(120, { sung: 0.8 }), { ...plan, talk: 1 }))
+    expect(fitOf(song(120, { sung: 0 }), plan)).toBe(fitOf(song(120, { sung: 0.8 }), plan))
+  })
+
   it('measures the level in decibels', () => {
     const { mean_db, spread_db } = loudnessOf(new Float32Array(11_025 * 4).fill(0.1))
     expect(mean_db).toBeCloseTo(-20, 1)

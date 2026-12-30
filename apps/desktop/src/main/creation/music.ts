@@ -30,7 +30,10 @@ export function musicStart(samples: Float32Array, beats_us: readonly number[], l
   return spare - last < NEAR_THE_END_US && power(last, last + video_us) >= high * REAL_ENDING ? last : best
 }
 
-export interface Sound { length_us: number; bpm: number | null; loud: { mean_db: number; spread_db: number } }
+export interface Sound { length_us: number; bpm: number | null; loud: { mean_db: number; spread_db: number }
+  /** The share of the time with a singer, or null when the app does not know. */
+  sung?: number | null
+}
 
 /** The level of the music, and how much it changes. Music that hardly changes is better under speech. */
 export function loudnessOf(samples: Float32Array): Sound['loud'] {
@@ -45,11 +48,11 @@ export function loudnessOf(samples: Float32Array): Sound['loud'] {
   return { mean_db, spread_db: Math.sqrt(levels.reduce((n, l) => n + (l - mean_db) ** 2, 0) / levels.length) }
 }
 
-/** How well a piece of music fits, 0 to 1. The length counts the most, then the tempo for the length of the shots, then a steady level under speech. */
-export function fitOf({ length_us, bpm, loud }: Sound, { target_us, shot_us, talk }: { target_us: number; shot_us: number; talk: number }): number {
+/** How well a piece of music fits, 0 to 1. The length counts the most, then the tempo for the length of the shots, then a steady level under speech. A singer disturbs the words of other people. */
+export function fitOf({ length_us, bpm, loud, sung }: Sound, { target_us, shot_us, talk }: { target_us: number; shot_us: number; talk: number }): number {
   const wanted = Math.min(140, Math.max(75, 60 * BEATS_IN_A_SHOT / (shot_us / 1e6)))
   const tempo = bpm === null ? 0.4 : Math.exp(-((Math.log2(bpm / wanted) / 0.6) ** 2))
   const steady = Math.exp(-((loud.spread_db / 6) ** 2))
   const heard = loud.mean_db > -45 ? 1 : 0
-  return heard * (0.5 * Math.min(1, length_us / target_us) + (0.4 - 0.2 * talk) * tempo + (0.1 + 0.2 * talk) * steady)
+  return heard * (0.5 * Math.min(1, length_us / target_us) + (0.4 - 0.2 * talk) * tempo + (0.1 + 0.2 * talk) * steady) * (1 - 0.6 * talk * (sung ?? 0))
 }

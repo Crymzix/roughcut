@@ -21,9 +21,10 @@ import { continuityOf, sceneOf } from './audioContinuity'
 import { songsIn } from './audioRegions'
 import { songsThatGoOn } from './placeMusic'
 import { readinessOf } from './shareReadiness'
-import { fitOf, loudnessOf, musicStart } from './music'
+import { fitOf, loudnessOf } from './music'
+import { fitSong, type SongPart } from './soundtrack'
 import { bedsFor, silentShare, type BedShot } from './soundBeds'
-import { songFrom, type SongDeps } from './songs'
+import { songFacts, songFrom, type SongDeps } from './songs'
 import { askedAfter, evidenceOf, learnedFrom, preferencesFor, type Asked, type Edits, type SOURCE_WEIGHT } from './preferences'
 import { profileOf, typeOf, type ProjectProfile } from './profile'
 import type { AppliedStyle, StyleFacts } from './reference'
@@ -106,6 +107,8 @@ export interface EngineDeps {
   createProject: (args: { parentFolder: string; name: string; width: number; height: number; fpsNum: number; fpsDen: number }) => Promise<{ dir: string }>
   setCanvas: (patch: { width: number; height: number; fps: { num: number; den: number } }) => void
   importFile: (file: string) => Promise<string>
+  /** Writes the parts of a song as one new sound file and gives its path. The song itself stays the same. */
+  joinSong?: (item: MediaItem, parts: readonly SongPart[], signal: AbortSignal) => Promise<string>
   measure: (item: MediaItem, signal: AbortSignal) => Promise<Signals>
   /** The movement of the camera in one part of a video. Without it, no shot gets a correction. */
   camera?: (item: MediaItem, size: Size, start_us: number, length_us: number, fps: Project['compositions'][string]['fps'], signal: AbortSignal) => Promise<CameraPath>
@@ -181,6 +184,7 @@ const keepKey = (s: Pick<CutShot, 'media_id' | 'src_in_us' | 'length_us'>, c: { 
 const hasContent = (p: Project) => rootOf(p).tracks.some(t => t.layers.length)
 
 const stillLooks = (body?: JobBody) => body?.study === 'wait' || body?.study === 'running'
+const cutSong = (hash: string) => `song_cut:${hash}`
 const inBackground = (body: JobBody) => body.refine?.kind === 'enhance'
 
 export class CreationEngine {
@@ -1235,22 +1239,44 @@ export class CreationEngine {
     const library = this.deps.library()!
     const shots = moments.filter(m => m.usable)
     const talk = shots.filter(m => m.speech.length).length / Math.max(1, shots.length)
-    if (!library.music().length) await this.bringSong({ target_us, shot_us, talk })
-    const items = library.music().filter(m => (m.metadata.duration_us ?? 0) > 3_000_000)
+    if (!library.music().some(m => !this.deps.store.fact(cutSong(m.file_hash_blake3)))) await this.bringSong({ target_us, shot_us, talk })
+    const items = library.music().filter(m => (m.metadata.duration_us ?? 0) > 3_000_000 && !this.deps.store.fact(cutSong(m.file_hash_blake3)))
       .sort((a, b) => Math.min(b.metadata.duration_us!, target_us) - Math.min(a.metadata.duration_us!, target_us))
-    let best: { media_id: string; length_us: number; src_in_us: number; beats_us: number[]; bpm: number | null; fit: number } | null = null
+    let best: { media_id: string; parts: SongPart[]; beats_us: number[]; bpm: number | null; fit: number } | null = null
     for (const item of items.slice(0, MOST_MUSIC)) {
       try {
         const { beats_us, bpm } = await library.beats(item.id)
         const length_us = item.metadata.duration_us!
         const samples = await this.deps.sound(item)
-        const fit = fitOf({ length_us, bpm, loud: loudnessOf(samples) }, { target_us, shot_us, talk })
+        const known = this.deps.songs ? await songFacts(item.path_abs, item.file_hash_blake3, { ...this.deps.songs, samples: async () => samples, ...this.songStore() }) : null
+        const fit = fitOf({ length_us, bpm, loud: loudnessOf(samples), sung: known?.sung ?? null }, { target_us, shot_us, talk })
         if (best && fit <= best.fit) continue
-        const src_in_us = musicStart(samples, beats_us, length_us, target_us)
-        best = { media_id: item.id, length_us, src_in_us, fit, bpm: bpm ?? null, beats_us: beats_us.map(b => b - src_in_us).filter(b => b > 0) }
+        best = { media_id: item.id, fit, bpm: bpm ?? null, ...fitSong(samples, beats_us, length_us, target_us) }
       } catch (e) { console.warn('[creation] this music cannot be read', e) }
     }
     return best
+  }
+
+  private songStore(): Pick<SongDeps, 'known' | 'remember'> {
+    return { known: h => this.deps.store.fact(`song:${h}`), remember: (h, facts) => { this.deps.store.setFact(`song:${h}`, facts) } }
+  }
+
+  /** A song of several parts becomes one new file, because a layer that starts under a clip stops the user from closing a gap there. */
+  private async songOf({ media_id, parts }: NonNullable<Awaited<ReturnType<CreationEngine['chooseMusic']>>>, signal: AbortSignal): Promise<{ media_id: string; src_in_us: number; length_us: number }> {
+    const item = this.needProject().media_pool[media_id]!
+    const plain = { media_id, src_in_us: parts[0]!.src_in_us, length_us: item.metadata.duration_us! }
+    if (parts.length < 2 || !this.deps.joinSong) return plain
+    try {
+      const file = await this.deps.joinSong(item, parts, signal)
+      const id = await this.deps.importFile(file)
+      const { file_hash_blake3, metadata } = this.needProject().media_pool[id]!
+      this.deps.store.setFact(cutSong(file_hash_blake3), true)
+      return { media_id: id, src_in_us: 0, length_us: metadata.duration_us! }
+    } catch (e) {
+      if (signal.aborted) throw new Interrupted()
+      console.warn('[creation] the song stays in one piece', e)
+      return plain
+    }
   }
 
   private async bringSong(wish: Parameters<typeof fitOf>[1]): Promise<void> {
@@ -1258,7 +1284,7 @@ export class CreationEngine {
     const folder = store.fact<string>('music_folder')
     if (!folder || !songs || !exists(folder)) return
     try {
-      const file = await songFrom(folder, wish, { ...songs, known: h => store.fact(`song:${h}`), remember: (h, facts) => { store.setFact(`song:${h}`, facts) } })
+      const file = await songFrom(folder, wish, { ...songs, ...this.songStore() })
       if (file) await this.deps.importFile(file)
     } catch (e) { console.warn('[creation] the music folder cannot be read', e) }
   }
@@ -1329,7 +1355,7 @@ export class CreationEngine {
     if (!music) for (const [i, bed] of this.bedsOf(sequence.shots.map((s, n) => ({ ...s, length_us: shots[n]!.length_us })), this.material())) shots[i]!.bed = bed
     if (!music) this.letSongsGoOn(shots, sequence.shots)
     return { title: this.titleNow(), width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
-      music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4 + (profile.music_db ?? 0), duck } }
+      music: music && { ...await this.songOf(music, signal), gain_db: -4 + (profile.music_db ?? 0), duck } }
   }
 
   private letSongsGoOn(shots: CutShot[], planned: Sequence['shots']): void {

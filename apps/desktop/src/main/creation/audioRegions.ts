@@ -49,3 +49,6 @@ export function regionsOf({ room, speech, voices }: { room: Span; speech: readon
     ...free.map((p): AudioRegion => p.end_us - p.start_us >= shortest_us ? { ...p, eligible: true } : { ...p, eligible: false, why: 'too_short' }),
   ].sort((a, b) => a.start_us - b.start_us)
 }
+
+/** The share of the time with a singer, or null when the app cannot tell. */
+export const sungIn = (kinds: SoundKinds | null): number | null => kinds?.singing.length ? kinds.singing.filter(v => v >= VOICE).length / kinds.singing.length : null

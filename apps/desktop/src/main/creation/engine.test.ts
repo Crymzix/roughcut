@@ -507,6 +507,28 @@ describe('the places that the user chose', () => {
     expect(layer.t_start_us).toBe(editor.getClips().find(c => c.id === clip.id)!.t_start_us)
   })
 
+  it('lays a song that it shortened as one layer, and starts again from the song itself for the next cut', async () => {
+    const parts: number[] = []
+    const from: string[] = []
+    const e = engine({ joinSong: async (item, list) => { parts.push(list.length); from.push(item.label!); return path.join(dir, `song-${20 + parts.length}.m4a`) } })
+    writeFileSync(path.join(dir, 'song-9.m4a'), 'x')
+    await make(e, [...files, path.join(dir, 'song-9.m4a')])
+    const music = () => layers().flatMap(l => l.params.kind === 'Audio' && l.params.role === 'music' ? [l.params.media] : [])
+    expect(music()).toEqual([idOf(22)])
+    expect(parts[0]).toBeGreaterThan(1)
+    await e.refine({ kind: 'length', length_s: 20 })
+    await e.settled()
+    expect(new Set(from)).toEqual(new Set(['song-9.m4a']))
+    expect(music()).toHaveLength(1)
+  })
+
+  it('keeps the song in one piece when the new file fails', async () => {
+    const e = engine({ joinSong: async () => { throw new Error('the disk is full') } })
+    writeFileSync(path.join(dir, 'song-9.m4a'), 'x')
+    await make(e, [...files, path.join(dir, 'song-9.m4a')])
+    expect(layers().filter(l => l.params.kind === 'Audio' && l.params.role === 'music')).toMatchObject([{ params: { media: idOf(10) } }])
+  })
+
   it('keeps music that the user moved', async () => {
     const e = engine()
     writeFileSync(path.join(dir, 'song-9.m4a'), 'x')

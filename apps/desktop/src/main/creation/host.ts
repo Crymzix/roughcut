@@ -19,6 +19,8 @@ import { measureReference } from './reference'
 import { ReplayedPlan } from './replay'
 import { measurePreview } from './review'
 import { measureVideo } from './signals'
+import { sungIn } from './audioRegions'
+import { joinSong } from './soundtrack'
 import { soundKinds } from './soundKinds'
 import { CreationStore } from './store'
 
@@ -70,7 +72,8 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       const answer = host.actor.mcpCall('update_composition', JSON.stringify({ patch }))
       if (!answer.ok) throw new Error(answer.error.message)
     },
-    importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: true })).mediaId,
+    joinSong: (item, parts, signal) => joinSong({ file: item.path_abs, label: item.label ?? path.basename(item.path_abs) }, parts, path.join(previews, 'music'), signal),
+    importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: !file.startsWith(path.join(previews, 'music')) })).mediaId,
     measure: async (item, signal) => {
       const { path_abs, metadata, picture } = await smallOf(item, signal)
       const [signals, kinds] = await Promise.all([measureVideo(picture, metadata.audio ? path_abs : null, signal), metadata.audio ? soundKinds(path_abs, hear, signal) : null])
@@ -81,7 +84,8 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       probe: async f => JSON.parse(await backend.probeMedia(f)) as MediaItem, hash: f => backend.hashMediaSource(f), shots: item => findShots(backend, item, SHORTEST_REFERENCE_SHOT_US),
     }, signal),
     captured: capturedAt, sound: item => decodeMono(item.path_abs),
-    songs: { files: async folder => (await mediaIn([folder])).files.filter(isSound), hash: f => backend.hashMediaSource(f), samples: decodeMono, beats: findBeats, rate: BEAT_RATE },
+    songs: { files: async folder => (await mediaIn([folder])).files.filter(isSound), hash: f => backend.hashMediaSource(f), samples: decodeMono, beats: findBeats, rate: BEAT_RATE,
+      sung: async file => sungIn(await soundKinds(file, hear, new AbortController().signal)) },
     check: async (file, signal) => { const facts = await measurePreview(file, signal); return { ...facts, kinds: facts.lufs === null ? null : await soundKinds(file, hear, signal) } },
     render: async (file, height, signal, progress) => {
       await fs.mkdir(path.dirname(file), { recursive: true })

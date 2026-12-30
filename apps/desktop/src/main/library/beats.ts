@@ -50,6 +50,21 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
+const FINE = 2048
+
+/** The energy of each frequency in the time from `from_us` to `to_us`. */
+export function spectra(samples: Float32Array, from_us: number, to_us: number): Array<{ hz: number; energy: Float64Array }> {
+  const out: Array<{ hz: number; energy: Float64Array }> = []
+  const from = Math.round(from_us / 1e6 * BEAT_RATE)
+  for (let start = from; start === from || start + FINE / 2 < to_us / 1e6 * BEAT_RATE; start += FINE) {
+    const re = Float64Array.from({ length: FINE }, (_, i) => (samples[start + i] ?? 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FINE)))
+    const im = new Float64Array(FINE)
+    fft(re, im)
+    out.push({ hz: BEAT_RATE / FINE, energy: Float64Array.from({ length: FINE / 2 }, (_, k) => re[k]! ** 2 + im[k]! ** 2) })
+  }
+  return out
+}
+
 /** How much louder each band gets from one frame to the next. */
 async function onsets(samples: Float32Array): Promise<Float64Array> {
   const count = Math.max(0, Math.floor((samples.length - SIZE) / HOP) + 1)
