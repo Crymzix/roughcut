@@ -2,7 +2,7 @@
 
 This page follows the Phase 4 work. It separates what the code does, what a test proves, what a real file proves, and what a person said.
 
-**The central question is still open:** would a person share the video without a manual edit? No person has rated a video of this phase.
+**The answer to the central question is no for now:** the owner would share neither video of this phase. The test clips are mostly photos, so the test does not show how the app works with real video. See [the first rating](creative-evaluation.md#the-first-rating-2026-12-30).
 
 ## Labels
 
@@ -34,7 +34,7 @@ This page follows the Phase 4 work. It separates what the code does, what a test
 
 | Missing | Effect |
 |---|---|
-| Ratings of a person | Nobody knows which video is better |
+| Ratings with real video | The only rating is for clips that are mostly photos |
 | Licensed music, or a music folder of the owner | More than half of each test video is silent, because these scenes have no recorded sound |
 | Real phone footage: people, talk, food, a concert, a walk, fast movement | Most test clips are moves over photos, so they say little about action, words and stabilization |
 | An approval for a new paid run | The hybrid result uses one stored answer of Gemini |

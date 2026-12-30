@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-29. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-4-status.md](phase-4-status.md) has the current work, and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. No person has rated a video.
+Last update: 2026-12-30. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-4-status.md](phase-4-status.md) has the current work, and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. The owner rated two later videos and would share neither. See [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30).
 
 ## What works, with proof
 
@@ -28,7 +28,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 | The crop follows a subject in the rendered file | `roughcut-reframe.spec.ts`, `crop-path.test.ts` |
 | Reference style and learned preferences | `roughcut-reference-style.spec.ts`, `reference.test.ts`, `preferences.test.ts` |
 | Second look with local models, with an edit of the user during the work | `roughcut-enhancement.spec.ts`, on request |
-| Blind comparison of versions, with proof of the parts that ran and a check of the full export | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. No person has rated yet. See [creative-evaluation.md](creative-evaluation.md) |
+| Blind comparison of versions, with proof of the parts that ran and a check of the full export | `roughcut-compare.spec.ts` and `compare-viewer.mjs`. The owner rated one pair. See [creative-evaluation.md](creative-evaluation.md) |
 | Loudness at -14 LUFS with a true peak of -1.5 dBTP at most | Rust tests of the export, and two full exports of real clips |
 | A video from files with and without sound has no silence of one second or more, also in the exported file | `roughcut-audio-continuity.spec.ts`, with generated clips |
 | The hybrid cut: the director gives the story, the app corrects the exact cut and names each change | `narrativeOptimizer.test.ts`, `hybridDirector.test.ts`, `roughcut-director.spec.ts` with a stand-in, and one run with the old answer of Gemini and real clips |
@@ -77,7 +77,7 @@ Last update: 2026-12-29. The app makes a finished video from dropped files, with
 - **The notes of Gemini match by word only**, not by meaning.
 - **A move that changes only a gap does not protect a clip** from the assistant or from a new automatic cut. A new place in the order, a trim or a lock protects it. The app saves the timeline as a version first, so the user can go back.
 - **The automatic video has no** speed changes and no white balance. For its other limits, see [autonomous-creation.md](autonomous-creation.md).
-- **Only one real clip of the owner and no real song yet.** Other tests use generated clips and openly licensed clips of Thailand. No person has rated a video.
+- **Only one real clip of the owner and no real song yet.** Other tests use generated clips and openly licensed clips of Thailand, and most of those are photos with a slow move. The owner would share neither of the two videos from them.
 - **Phase 2 remainder:** collections, editable transcripts and search by place. [semantic-search.md](semantic-search.md) lists the faults of the search.
 - **Imports copy the media** into the project folder, unless the user turns on **Link imported files, do not copy them** in Settings. A linked file does not go into a pack or a Save As copy; the portability check lists it. After a move, **Find in a folder…** in the media panel connects the files again. Files that an agent imports are always copies.
 - **HEIC photos need a Mac.** The app makes a JPEG copy in the project folder, with 8 bits for each color and without the HDR data or the Live Photo video.

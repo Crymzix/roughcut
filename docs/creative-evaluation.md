@@ -2,7 +2,7 @@
 
 ## State
 
-**No person has rated a video yet.** The tools for the ratings are ready. The numbers on this page come from the app itself. They find faults, and they do not measure if a video is good.
+**The owner rated the two videos of Phase 4 on 2026-12-30: both are bad, and the owner would share neither.** Of the two, the owner prefers the hybrid cut (H4) to the local cut (L). The app gave 88 of 100 points to both, so **its score does not measure if a video is good.** See [the first rating](#the-first-rating-2026-12-30).
 
 ## Compare versions without their names
 
@@ -111,7 +111,7 @@ The same detector plans the crop and measures it, so a subject that the detector
 | Exchange of one shot | Requests where only the named clip changed. A correct refusal is counted apart | 3 of 3 with the local model |
 | Subject in the picture | Mean part of the subject inside the crop | 0.99 to 1.00, with the limit above |
 | Export | Exports that decode without an error, of all exports | All in the tests. The sample is too small for a rate |
-| A person accepts the video | Videos that need no or small changes, of all rated videos | **Not measured** |
+| A person accepts the video | Videos that need no or small changes, of all rated videos | **0 of 2** |
 | A person prefers the new version | Comparisons won against A, of all comparisons | **Not measured** |
 
 ## Footage
@@ -206,10 +206,10 @@ The same 50 clips, no new cost. E and F are the videos of Phase 3 and did not ch
 | | Length | Shots | Silent time | Longest silence | First video | Better version | Cost | Rating of a person |
 |---|---|---|---|---|---|---|---|---|
 | E. Local, Phase 3 | 55.5 s | 26 | 50.4 s | Not recorded | 46 s | 218 s | $0 | Not measured |
-| L. Local now | 55.5 s | 26 | 36.4 s | 10.8 s | 49 s | 225 s | $0 | Not measured |
+| L. Local now | 55.5 s | 26 | 36.4 s | 10.8 s | 49 s | 225 s | $0 | Would not share |
 | F. Gemini, Phase 3 | 54.3 s | 16 | 37.7 s | Not recorded | 48 s | 463 s | $0.71 | Not measured |
 | R0. Plan of F, exact cut | 54.3 s | 16 | 38.1 s | 18.3 s | 50 s | 223 s | $0, the plan is stored | Not measured |
-| H4. Hybrid now | 53.8 s | 16 | 28.9 s | 11.0 s | 51 s | 220 s | $0, the plan is stored | Not measured |
+| H4. Hybrid now | 53.8 s | 16 | 28.9 s | 11.0 s | 51 s | 220 s | $0, the plan is stored | Would not share. Better than L |
 
 - All exports have 1080 × 1920 pixels, 30 fps, no technical fault, and the original files did not change. The loudness is -13.7 to -14.0 LUFS and the true peak is -1.5 dBTP at most for L and H4.
 - A new live hybrid run would take about as long as F and cost about the same.
@@ -230,6 +230,21 @@ The model that wrote this code looked at one still picture of each shot. **It di
 | Ending | A person walks in front of a sunset | A tower with lights at night |
 
 The first hybrid run put the two added shots inside other scenes. The pictures showed that fault, and the scores did not. The app now puts them between scenes.
+
+## The first rating, 2026-12-30
+
+The owner saw both videos without their names. The owner did not give reasons, so the causes below come from the files and not from the owner.
+
+| | L | H4 |
+|---|---|---|
+| Time filled by photos with a slow move | 49.6 s of 55.5 s | 50.8 s of 53.8 s |
+| Shots from real video | 4 of 26 | 1 of 16 |
+| Music | None | None |
+
+- **The test clips cannot give a good video.** 40 of the 50 clips are photos with a slow move, by many authors and without a common event. The result is a slide show.
+- **The voices in the test clips are synthetic.** Eight clips have a sentence from the speech program of macOS, in three languages. The app treats them as real speech, and it also puts parts of them under other shots.
+- **The score of the app did not see this.** It checks faults and rules. It has no part for “this is a slide show”.
+- One rating of one person with this footage does not say how the app works with real video. **Do not use these 50 clips again to judge quality.** They stay useful for speed, recovery and technical checks.
 
 ## Default strategy
 
