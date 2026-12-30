@@ -30,6 +30,8 @@ The second command makes `compare.html`. The page shows the videos in a random o
 | `ROUGHCUT_COMPARE_AUTHORIZATION` | The proposal that the owner approved. Only F, F2 and F3 need it |
 | `ROUGHCUT_EVAL_KEYS` | The `cloud_keys.json` with a Gemini key. Only F, F2 and F3 need it |
 
+**Creative or technical footage.** `run.json` has a `dataset`. It is `technical` when more than half of the known files are moved photos. Do not judge the creative quality from such a run. See [source-understanding.md](source-understanding.md).
+
 **Runs that cost money.** First make a proposal with `ROUGHCUT_COMPARE_PROPOSE`. It names the content of the files, the models, the results folder, the budget and the expiry date. The owner reads it and sets `approved` to `true`. No code does this. The test refuses to start for another file, another model, another results folder, a late date, or a cost above the budget. `cloud-ledger.jsonl` in the results folder keeps the cost. A run that stopped counts at its full limit.
 
 **Proof.** `run.json` says which parts were off, which models worked, and which video the timeline shows. This comes from the engine log and the databases of the app. The verdict is `valid`, `fallback` or `not_run`. Only valid runs come into the page. The report names the others after the vote. Runs with another footage, mode, length or shape get their own comparison. Older results open too, but the report says that they have no proof.
@@ -42,6 +44,7 @@ The second command makes `compare.html`. The page shows the videos in a random o
 | D. Local planning | Yes | Yes | Yes | No |
 | E. All local parts | Yes | Yes | Yes | Yes |
 | F. Gemini as the director | Yes | Yes | Gemini, not local | The director changes its own draft. F uses Helium and Neon, F2 uses 3.5 Flash-Lite and Neon, F3 uses Helium for both. They send the footage to Google and cost money. Each run has a spending limit |
+| P5-L, P5-HR, P5-H, P5-F | Yes | Yes | As L, H4, H and F | Phase 5. The engine has the same parts as before, and its rules changed. P5-H and P5-F cost money and need the approval of the owner |
 | G. A cut by a person | Not available. Put a folder with `video.mp4` and `run.json` into the results to add one. Copy `footage`, `mode` and `asked` from another run, and set `config` to `G` | | | |
 
 Configuration A is the current engine with those four parts off. It is not the engine of an earlier release, so it already has the later corrections.

@@ -5,9 +5,12 @@ All footage stays outside of the repository. The names of files, people and plac
 | Set | Content | Rights | Use |
 |---|---|---|---|
 | L | 50 openly licensed clips, 314 s. 40 of them are slow moves over photos, and 10 are real video | Open licenses | Development, so it is not independent proof |
+| D | 26 clips of one day of the owner, 4K square with sound, many of them long | Owner | Development since 2026-12-30. The faults that it showed are corrected, so it is not independent proof |
 | N | One night clip of the owner, 127 s, 4K | Owner | Used one time. The app was corrected after it |
 
-The other sets that Phase 3 names (friends, food, a concert, a talk, hard technical files) do not exist yet. They need footage of the owner and an approval.
+Set L is a technical set now, because most of its clips are photos.
+
+The other sets (friends and family, action, a concert, a talk to the camera, a real photo album, a mix, hard technical files) do not exist yet. No set is held out, so no result here is independent proof. They need footage of the owner and an approval.
 
 ## Subject in the crop, with labels made by eye
 

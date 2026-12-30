@@ -1,0 +1,42 @@
+# Phase 5: from automatic editing to videos that people share
+
+**The question of this phase has no answer yet.** Only a person can say that a video is worth sharing. The owner has one video of real footage to rate since 2026-12-30.
+
+This page uses the labels of [phase-4-status.md](phase-4-status.md).
+
+## Start
+
+The owner rated both videos of Phase 4 as bad and gave no reasons. The files show three facts: most clips were moved photos, no music played, and the score did not see either. [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30) has the numbers.
+
+## State of each release
+
+| Release | State | What works | Open |
+|---|---|---|---|
+| A. Understand the poor results | Verified, real footage. Awaits a person | One real day of the owner replaces the photo clips. Real movement against moved photos. Voices stay out of the background. A judgment of readiness apart from the comparison | The rating. More kinds of footage |
+| B. Sound | Verified with made music. Awaits real songs | Music of a place goes on over cuts. A song gets the length of the video and keeps its ending. Songs without a singer under words | Real songs with a license |
+| C. Story | Partial | The order of time inside an event, a share for each event, fewer jumps between two files | A story model that knows cause and result |
+| D. Comparisons | Partial | New names P5-L, P5-HR, P5-H and P5-F, so old results keep their meaning. Technical and creative footage are apart | Paid runs need an approval. P5-R does not exist |
+| E. Picture | Partial | Fast turns of the camera lose | White balance, slow motion |
+| F. Product | Not started in this phase | | See [production-readiness.md](production-readiness.md) |
+
+## Faults that the real day showed
+
+| Fault | Cause | Correction |
+|---|---|---|
+| The video mixed the hours of the day | The search paid the cost of a late event too late | Paths in the order of time join the search, and two shots can change places |
+| Two market clips alternated A-B-A-B for 45 seconds | All clips inside 15 minutes counted as the same time, and the time inside a long file did not count | Each shot has its own time, and a return to a file costs points |
+| The market filled 24 of 39 shots | Nothing limited an event | Each event has a share, by the number of its files |
+| A market shot came between the dinner and the hotel | A repair looked only at the picture | A repair takes only footage from the same time |
+| Smeared pictures | An even, fast turn counted as steady | The speed of the turn counts |
+| Songs of the restaurant broke at cuts | Each shot had only its own sound | The sound of one clip goes on |
+| The better version took four minutes to render | The large copies for the export were made at the same time | They wait until the study ends. An export of the user starts them at once |
+
+## What blocks a better answer
+
+| Missing | Why |
+|---|---|
+| The rating of the owner, with the two worst points | The corrections above come from measurements and from pictures, not from a person |
+| Songs that the owner may use | No video has intended music yet |
+| A day with friends or family, an action day, a concert, a video with talk to the camera, a real photo album, a mix | One day is one kind of footage, and it is now development footage |
+| One video that a person cut from the same day | Without it, nobody knows how far the app is from a person |
+| An approval for a paid Gemini run | Local and Gemini have no comparison on real footage |

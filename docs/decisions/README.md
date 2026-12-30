@@ -87,4 +87,12 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Clone voices with an online service, not on the computer | The local model has the lowest score, and no engine without Python is verified. |
 | Clone only after a confirmation, and never from an agent | A voice belongs to a person. The app and its main process both refuse without the confirmation, and no agent tool can clone or delete a voice. |
 | Keep no copy of a voice recording | The voice is in the account of the user at the service, so a copy here adds only risk. |
+| Judge the readiness of a video in one module, `shareReadiness.ts` | The plan named three modules. The gate would only read the result of the other two, so one module holds the facts, the rules and the state. |
+| Show the state of a video in words, and no total number | The app gave 88 of 100 points to two videos that the owner would not share. |
+| Measure movement apart from the camera, with signals version 3 | A camera move over a photo looked like action to each older measurement. All files are measured again one time. |
+| Use the sound classifier of macOS next to the speech model | The speech model misses distant voices. The classifier runs on the Mac and needs no download. |
+| Do not use a sound under another shot when the app does not know what it holds | A missing transcript is not proof that nobody talks. |
+| Write a shortened song as a new sound file | Two music pieces on the timeline block “delete and close the gap” when the second one starts under a clip. |
+| Hold the large copies back until the better version is ready | They made its render take four minutes. An export of the user starts them at once. |
+| Give each event a share of the shots, by the square root of its number of files | One long event filled two thirds of a day. |
 | Send the style only when the user writes one | The key of the voice cache then stays the same for old voiceovers, and nobody pays for them again. |

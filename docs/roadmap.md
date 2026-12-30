@@ -24,7 +24,7 @@
 
 **Next steps, in this order:**
 
-1. A person rates the blind comparison in [creative-evaluation.md](creative-evaluation.md). The weights in `sequence.ts` change only from that.
+1. The owner rates the video of one real day. See [phase-5-status.md](phase-5-status.md). The weights in `sequence.ts` change only from that.
 2. A test with more footage of the owner, with their approval.
 3. Licensed music, or a folder with music of the owner. Silence is the largest fault in the test videos.
 4. A render of a stored version while the user edits another project.

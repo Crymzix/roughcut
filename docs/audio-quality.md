@@ -14,7 +14,7 @@ The result screen says it in words, for example that the clips have too little s
 | Fades | A bed goes in and out, and it does not stop between two silent shots |
 | Early sound | At most three shots in a video start their sound 0.5 s before the picture. The sound must be clearly louder than before, and it must have no words |
 | Late sound | A sentence can end under the next shot |
-| Music | From a folder of the user. The app chooses the file that fits the length and the energy. It contains no music and downloads none |
+| Music | From a folder of the user. The app chooses the file that fits the length, the tempo and the words, and it shortens the song. See [soundtrack-strategy.md](soundtrack-strategy.md). It contains no music and downloads none |
 | Level | Export at -14 LUFS, and at most -1.5 dBTP |
 
 A sound that the user placed, muted or changed stays as it is.

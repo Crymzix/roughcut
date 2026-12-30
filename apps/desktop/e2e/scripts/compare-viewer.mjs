@@ -15,7 +15,7 @@ export const SCORECARD = [
   ['opening', 'Does the opening hold you?', 10], ['audio', 'Is the sound good?', 10], ['composition', 'Do the pictures look good?', 5], ['ending', 'Does the end fit?', 5],
 ]
 export const SHARING = [['now', 'Yes, now'], ['small', 'With small changes'], ['big', 'After a big edit'], ['no', 'No']]
-export const QUESTIONS = [['missing', 'Which important moments are missing?'], ['unwanted', 'Which moments do not belong?'], ['boring', 'Where does it become boring?'], ['faults', 'Do you see a bad cut or a bad crop?'], ['changes', 'What must change before you share it? One line for each change.'], ['other', 'Other remarks']]
+export const QUESTIONS = [['missing', 'Which important moments are missing?'], ['unwanted', 'Which moments do not belong?'], ['boring', 'Where does it become boring?'], ['confusing', 'Where do you lose the story?'], ['faults', 'Do you see a bad cut or a bad crop?'], ['speech', 'Does a cut damage the words of a person?'], ['music', 'Does the music fit? Does the sound feel planned?'], ['length', 'Is it too long or too short?'], ['changes', 'What must change before you share it? One line for each change.'], ['other', 'Other remarks']]
 /** The same videos in different experiments: with their own sound, with equal loudness, and without a sound. */
 export const EXPERIMENTS = {
   full: { file: 'compare.html', card: SCORECARD, sound: 'with the sound at the level that it has' },

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-30. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-4-status.md](phase-4-status.md) has the current work, and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. The owner rated two later videos and would share neither. See [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30).
+Last update: 2026-12-30. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-5-status.md](phase-5-status.md) has the current work, [phase-4-status.md](phase-4-status.md) and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. The owner rated two later videos and would share neither. See [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30).
 
 ## What works, with proof
 
@@ -35,6 +35,10 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 | A sound that starts before its picture stays with it when the user deletes a clip and closes the gap | `plan.test.ts`, `finishing.test.ts` |
 | One search in a folder connects all moved originals again, by content | `findMoved.test.ts`, `roughcut-linked-media.spec.ts` |
 | Voiceover: choose a service from the dialog, listen first, and clone a voice from the microphone with a confirmation | `roughcut-voice.spec.ts`, with a stand-in service, and Rust tests of each request. No real voice request has run |
+| Moved photos are not movement, and the app says it | `sourceContent.test.ts`, `ownMovement.test.ts`, `roughcut-source-content.spec.ts`, and 75 real clips. See [source-understanding.md](source-understanding.md) |
+| A weak video says that it needs work, shows no score, and the user can still export it | `shareReadiness.test.ts`, `roughcut-share-readiness.spec.ts` |
+| No unknown voice under another shot, and the music of a place goes on over cuts | `audioRegions.test.ts`, `placeMusic.test.ts` |
+| A song gets the length of the video and keeps its own ending | `soundtrack.test.ts`, with made music |
 | Similar shots | `roughcut-library.spec.ts` |
 | Import of 250 generated clips | [benchmarks.md](benchmarks.md) |
 
