@@ -32,7 +32,7 @@ The owner rated both videos of Phase 4 as bad and gave no reasons. The files sho
 | The better version took four minutes to render | The large copies for the export were made at the same time | They wait until the study ends. An export of the user starts them at once. The first correction failed, because the app's own preview released them too |
 | Shots of one long clip went back in time | Parts nearer than three minutes could go in each order | The parts of one file go forward. Each shot compares with the latest time already shown in its event |
 | A clip still went back in time without a repair | A better picture gained more than the cost of the wrong order | The cost is higher. A replay of the day had no step back in the styles that follow the time. The value of the video fell by at most 0.015 |
-| Almost equal shots of one clip followed each other | In the order of time, the parts of a long clip stand together. A higher cost only brought back steps in time | One of the shots goes away before the app shares the time, if the other sources can still fill the video. In a replay with two saved analyses, such cuts fell from 43 to 0 and from 26 to 0, with no step back in the styles that follow the time |
+| Almost equal shots of one clip followed each other | In the order of time, the parts of a long clip stand together. A higher cost only brought back steps in time | One of the shots goes away before the app shares the time, if the other sources can still fill the video. In a replay with two saved analyses, such cuts fell from 43 to 0 and from 26 to 0, with no step back in the styles that follow the time. The next video of the real day has none |
 | A repair turned the time back inside a clip | The repair allowed three minutes, also between parts of one file | A repair keeps the parts of one file in order |
 | The readiness said that words are not clear | The check compared a background sound with the picture above it | Only the sound of the shot itself must match its picture |
 | The small timeline pictures slowed down the analysis | They used software decode | Hardware decode, with software as the reserve. One 4K clip: 22 s before, 3 s after, the same pictures |
@@ -45,6 +45,7 @@ A run of the comparison can miss the local model, because macOS deletes old file
 |---|---|---|
 | The first export of 26 clips (22 GB, HEVC 10-bit, 3840×3840) waited 52 minutes. The export itself took 13 seconds | The upstream rule makes a complete large copy of each 10-bit or HEVC file, also when the video shows only seconds of it | Open. It is the first task of Release F |
 | The true peak of one export was −0.3 dBFS. The limiter holds −1.5 dB | The AAC encoder adds the difference. The samples do not clip | Open. The check of the export stays strict |
+| One spoken sentence was cut off in the fourth video of the real day | Not known yet. The shot is 4.6 seconds long, and the check found the fault after the last repair | Open |
 | The live music of the place still breaks at some cuts | The shots come from different places, and no song is there to join them | Open until real songs are available |
 
 ## What blocks a better answer
