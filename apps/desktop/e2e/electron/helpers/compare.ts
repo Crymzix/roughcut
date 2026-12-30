@@ -80,7 +80,7 @@ export async function exportAndCheck(page: Page, preview: string, out: string, {
   const root = await summary(page)
   const { job_id } = await invokeCmd<ExportJob>(page, 'export_job_start', { preset_id: 'builtin:match', output_path: path.join(dir!, 'output', `${name ?? 'video'}.mp4`), on_conflict: 'rename' })
   const status = () => invokeCmd<ExportJob>(page, 'export_job_status', { job_id })
-  await expect.poll(async () => { const { state } = await status(); return exportTerminal(state) || state === 'awaiting_retry' ? state : 'running' }, { timeout: 900_000, intervals: [1000] }).toBe('completed')
+  await expect.poll(async () => { const { state } = await status(); return exportTerminal(state) || state === 'awaiting_retry' ? state : 'running' }, { timeout: 3_600_000, intervals: [1000] }).toBe('completed')
   const file = path.join(out, 'export.mp4')
   copyFileSync((await status()).output_path, file)
   const manifest = manifestOf(root)

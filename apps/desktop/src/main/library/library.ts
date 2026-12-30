@@ -162,10 +162,10 @@ export class FootageLibrary {
   }
 
   /** What the models of this computer wrote about one file earlier. */
-  notesOf(hash: string): { speech: Phrase[]; moments: DescriptionBody['moments'] } {
+  notesOf(hash: string): { speech: Phrase[]; transcribed?: boolean; moments: DescriptionBody['moments'] } {
     const rows = this.deps.store.layers([hash], false)
     const body = (layer: Layer) => rows.find(r => r.layer === layer)?.body
-    return { speech: (body('speech') as Speech | undefined)?.phrases ?? [], moments: (body('description') as DescriptionBody | undefined)?.moments ?? [] }
+    return { speech: (body('speech') as Speech | undefined)?.phrases ?? [], transcribed: !!body('speech'), moments: (body('description') as DescriptionBody | undefined)?.moments ?? [] }
   }
 
   /** The picture vectors of one file, from the local picture model. */

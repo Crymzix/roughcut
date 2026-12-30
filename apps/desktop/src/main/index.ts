@@ -1251,11 +1251,13 @@ void app.whenReady().then(async () => {
     cancel: (jobId) => backend!.cancelComputeJob(jobId),
     send: emitToRenderer,
   })
+  let hear = async (_file: string): Promise<import('./library/vision.js').SoundKinds> => { throw new Error('The sound analysis is not available.') }
   try {
     const { openLibrary } = await import('./library/host.js')
     const { visionHelper } = await import('./library/vision.js')
     const { openLocalModels } = await import('./ai/host.js')
     const vision = visionHelper(app.isPackaged ? path.join(process.resourcesPath, 'vision', 'roughcut-vision') : path.join(import.meta.dirname, '../vision/roughcut-vision'))
+    hear = vision.sounds
     localModels = openLocalModels({
       vision, scratch: path.join(dataRoot.cacheDir, 'library-speech'),
       active: family => models?.active(family) ?? null,
@@ -1448,7 +1450,7 @@ void app.whenReady().then(async () => {
   if (appEditor) try {
     const { openCreation } = await import('./creation/host.js')
     creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => e2eCreation?.documents ?? app.getPath('documents'),
-      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, holdFullCopies: jobsHoldFullProxies, backend: backend!,
+      host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, holdFullCopies: jobsHoldFullProxies, hear, backend: backend!,
       think: () => localModels?.chatModel() ? (prompt, schema, signal) => localModels!.answer(prompt, schema, signal) : null })
   } catch (error) { console.warn('[creation] not available', error) }
   const videoDeps = {

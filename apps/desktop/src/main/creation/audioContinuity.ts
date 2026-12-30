@@ -10,7 +10,7 @@ const NOTHING_DB = -60
 /** Between the two limits, a quiet sound that the timeline owns is a natural background. Without an owner it is noise of the encoder. */
 const QUIET_DB = -45
 const PAUSE_US = 1_000_000
-const LONG_SILENCE_US = 1_500_000
+export const LONG_SILENCE_US = 1_500_000
 const VERY_LONG_US = 5_000_000
 const MUCH_SILENCE = 0.25
 const MOST_SILENCE = 0.6
@@ -23,6 +23,12 @@ const DIALOGUE_OVER_MUSIC_DB = 2
 const AMBIENCE_JUMP_DB = 15
 const DESYNC_US = 40_000
 const HEARD_SOURCE_DB = -50
+const AT_CUT_US = 1_000_000
+const SAME_SOURCE_US = 60_000
+const MANY_BREAKS = 3
+const CLEAR_VOICE = 0.6
+const LEAST_STRAY = 3
+const MUCH_STRAY = 0.2
 
 export interface SoundPart {
   layer: string
@@ -38,6 +44,10 @@ export interface SoundPart {
   source_db: number | null
   /** How far the sound is from its picture. */
   offset_us: number
+  media?: string
+  src_in_us?: number
+  /** The music of the place in this part, with times of the video. */
+  songs?: Span[]
 }
 export interface PicturePart { layer: string; start_us: number; end_us: number; source: 'sound' | 'none' | 'photo' }
 export interface SoundScene { length_us: number; parts: SoundPart[]; pictures: PicturePart[] }
@@ -45,7 +55,7 @@ export interface SoundScene { length_us: number; parts: SoundPart[]; pictures: P
 const over = (a: Span, b: Span) => Math.max(0, Math.min(a.end_us, b.end_us) - Math.max(a.start_us, b.start_us))
 
 /** Who owns each sound of the timeline, and what the pictures could give. */
-export function sceneOf(project: Project, about: { speech: (media: string) => readonly Span[]; level: (media: string, span: Span) => number | null; edited: ReadonlySet<string> }): SoundScene {
+export function sceneOf(project: Project, about: { speech: (media: string) => readonly Span[]; songs?: (media: string) => readonly Span[]; level: (media: string, span: Span) => number | null; edited: ReadonlySet<string> }): SoundScene {
   const root = project.compositions[project.root_id]!
   const solo = root.tracks.some(t => t.solo)
   const live = root.tracks.filter(t => t.enabled).flatMap(t => t.layers.filter(l => l.enabled).map(layer => ({ layer, silent: t.muted || (solo && !t.solo) })))
@@ -59,7 +69,8 @@ export function sceneOf(project: Project, about: { speech: (media: string) => re
     const picture = live.find(({ layer: v }) => v.params.kind === 'VideoClip' && v.params.media === p.media && linked(l.id).includes(v.id))?.layer
     const offset_us = picture?.params.kind === 'VideoClip' ? move - (picture.t_start_us - picture.params.src_in_us) : 0
     return [{ layer: l.id, start_us: l.t_start_us, end_us: l.t_end_us, kind: p.role === 'music' ? 'music' : p.role === 'voiceover' || speech.length ? 'dialogue' : 'ambience', speech,
-      muted: silent || p.mute || (p.gain_db.mode === 'Static' && p.gain_db.value <= -60), yours: about.edited.has(l.id), source_db: about.level(p.media, source), offset_us }]
+      muted: silent || p.mute || (p.gain_db.mode === 'Static' && p.gain_db.value <= -60), yours: about.edited.has(l.id), source_db: about.level(p.media, source), offset_us, media: p.media, src_in_us: p.src_in_us,
+      songs: p.role === 'music' ? [] : (about.songs?.(p.media) ?? []).filter(s => over(s, source) > 0).map(s => ({ start_us: s.start_us + move, end_us: s.end_us + move })) }]
   })
   const pictures = live.flatMap(({ layer: l }): PicturePart[] => {
     if (l.params.kind !== 'VideoClip' && l.params.kind !== 'ImageOverlay') return []
@@ -68,13 +79,28 @@ export function sceneOf(project: Project, about: { speech: (media: string) => re
   return { length_us: Math.max(0, ...pictures.map(p => p.end_us)), parts, pictures }
 }
 
+/** The cuts at which the music of the place jumps to another part, and no other music covers the jump. */
+export function songBreaks(parts: readonly SoundPart[]): number[] {
+  const on = parts.filter(p => !p.muted && p.kind !== 'music')
+  const plays = (p: SoundPart, from: number, to: number) => p.songs?.some(s => over(s, { start_us: Math.max(p.start_us, from), end_us: Math.min(p.end_us, to) }) >= (to - from) / 2) ?? false
+  const cuts = on.flatMap(next => {
+    const t = next.start_us
+    const last = on.find(p => p !== next && Math.abs(p.end_us - t) < LEVEL_STEP_US && p.start_us < t)
+    if (!last || !plays(last, t - AT_CUT_US, t) || !plays(next, t, t + AT_CUT_US)) return []
+    const goesOn = last.media === next.media && Math.abs(next.src_in_us! - last.src_in_us! - (last.end_us - last.start_us)) < SAME_SOURCE_US
+    const covered = parts.some(p => !p.muted && p !== last && p !== next && p.start_us < t - AT_CUT_US && p.end_us > t + AT_CUT_US && (p.kind === 'music' || plays(p, t - AT_CUT_US, t + AT_CUT_US)))
+    return goesOn || covered ? [] : [t]
+  })
+  return [...new Set(cuts)].sort((a, b) => a - b)
+}
+
 const mean = (v: readonly number[]) => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
 
 /**
  * What a listener hears, from the timeline and from the levels of the finished video. Without levels, it says what the timeline intends.
  * `chosen` is true when the user turned the music off, so a video without music is what the user wants.
  */
-export function continuityOf({ length_us, parts, pictures }: SoundScene, levels: readonly number[] | null, { chosen }: { chosen: boolean }): SoundReview {
+export function continuityOf({ length_us, parts, pictures }: SoundScene, levels: readonly number[] | null, { chosen, voice }: { chosen: boolean; /** How sure the computer is of a voice in each second of the finished video. */ voice?: readonly number[] | null }): SoundReview {
   const steps = Math.max(0, Math.ceil(length_us / LEVEL_STEP_US - 0.01))
   const span = (i: number): Span => ({ start_us: i * LEVEL_STEP_US, end_us: Math.min(length_us, (i + 1) * LEVEL_STEP_US) })
   const levelAt = (i: number) => levels ? levels[i] ?? -120 : null
@@ -157,6 +183,10 @@ export function continuityOf({ length_us, parts, pictures }: SoundScene, levels:
       if (cut) add('dialogue_interrupted', 'medium', p)
       if (Math.abs(p.offset_us) > DESYNC_US) add('audio_video_desync', 'high', p, p.offset_us / 1000)
     }
+    const breaks = songBreaks(parts)
+    if (breaks.length) add('broken_music', breaks.length >= MANY_BREAKS ? 'medium' : 'low', { start_us: breaks[0]!, end_us: breaks.at(-1)! }, breaks.length)
+    const stray = voice?.flatMap((v, i) => v >= CLEAR_VOICE && !parts.some(p => !p.muted && p.kind === 'dialogue' && (!p.speech.length || p.speech.some(s => over(s, { start_us: (i - 1) * 1e6, end_us: (i + 2) * 1e6 }) > 0))) ? [i] : []) ?? []
+    if (stray.length >= LEAST_STRAY) add('stray_voice', stray.length * 1e6 > MUCH_STRAY * length_us ? 'medium' : 'low', { start_us: stray[0]! * 1e6, end_us: (stray.at(-1)! + 1) * 1e6 }, stray.length)
     if (!levels) return sorted(out)
     if (jumps.length > 2) add('abrupt_audio_cut', 'low', { start_us: jumps[0]!, end_us: jumps.at(-1)! }, jumps.length)
     const heard = (test: (x: (typeof at)[number]) => boolean) => at.flatMap((x, i) => test(x) ? [levelAt(i)!] : [])

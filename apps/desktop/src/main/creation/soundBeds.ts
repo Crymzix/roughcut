@@ -1,28 +1,23 @@
 import type { Span } from '../library/library'
+import { regionsOf, without } from './audioRegions'
 import type { EditorialMoment } from './moments'
 
-/** Real background sound for a shot that has none. It comes from footage of the same event or scene, and never holds words. */
+/** Real background sound for a shot that has none. It comes from footage of the same event or scene, and never holds a voice. */
 export interface SoundBed { media_id: string; src_in_us: number; length_us: number; gain_db: number; fade_in: boolean; fade_out: boolean }
 export interface BedShot { moment: EditorialMoment; src_in_us: number; length_us: number; keep?: string | null }
 
 export const HEARD_DB = -50
 const BED_LEVEL_DB = -26
 const SHORTEST_BED_US = 800_000
-const NEXT_TO_WORDS_US = 150_000
 
 export const heard = (m: Pick<EditorialMoment, 'loud_db'>): boolean => m.loud_db !== null && m.loud_db > HEARD_DB
-
-function without(from: Span, taken: readonly Span[]): Span[] {
-  return taken.reduce<Span[]>((free, t) => free.flatMap(f => t.end_us <= f.start_us || t.start_us >= f.end_us ? [f] : [{ start_us: f.start_us, end_us: t.start_us }, { start_us: t.end_us, end_us: f.end_us }]), [from])
-    .filter(f => f.end_us - f.start_us >= SHORTEST_BED_US)
-}
 
 /** One sound for each silent shot, by its place in the video. Each part of a file plays one time. */
 export function bedsFor(shots: readonly BedShot[], moments: readonly EditorialMoment[], related: (a: EditorialMoment, b: EditorialMoment) => boolean): Map<number, SoundBed> {
   const beds = new Map<number, SoundBed>()
   const used = shots.map(s => ({ media: s.moment.media_id, start_us: s.src_in_us, end_us: s.src_in_us + s.length_us }))
   const free = moments.filter(m => !m.still && heard(m)).map(moment => ({
-    moment, parts: without(moment.room, [...used.filter(u => u.media === moment.media_id), ...moment.speech.map(p => ({ start_us: p.start_us - NEXT_TO_WORDS_US, end_us: p.end_us + NEXT_TO_WORDS_US }))]),
+    moment, parts: regionsOf(moment, SHORTEST_BED_US).filter(r => r.eligible).flatMap(r => without(r, used.filter(u => u.media === moment.media_id), SHORTEST_BED_US)),
   }))
   const away = (m: EditorialMoment, at: number) => Math.min(shots.length, ...shots.flatMap((s, i) => s.moment.media_id === m.media_id ? [Math.abs(i - at)] : []))
   let ended = -1

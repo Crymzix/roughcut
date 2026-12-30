@@ -29,6 +29,10 @@ export type VisionProblem = 'unreadable' | 'detector' | 'timeout' | 'stopped' | 
 export class VisionFailed extends Error {
   constructor(readonly code: VisionProblem, message: string) { super(message) }
 }
+const Share = z.array(z.number().min(0).max(1))
+const SoundKinds = z.object({ speech: Share, singing: Share, music: Share, crowd: Share })
+/** How sure the computer is that each second holds this kind of sound, 0 to 1. */
+export type SoundKinds = z.infer<typeof SoundKinds>
 const Related = z.record(z.string(), z.array(z.object({ label: z.string(), distance: z.number() })))
 export type Related = z.infer<typeof Related>
 
@@ -39,6 +43,8 @@ export interface Vision {
   focus(files: readonly string[]): Promise<Array<Point | null>>
   /** The faces, people and objects that stand out in each picture. */
   subjects(files: readonly string[]): Promise<Detection[]>
+  /** What kind of sound each second of a sound file holds. It needs no transcript. */
+  sounds(file: string): Promise<SoundKinds>
   related(terms: readonly string[], labels: readonly string[]): Promise<Related>
   /** Each picture as a square of RGB bytes. */
   pixels(files: readonly string[], side: number): Promise<Uint8Array>
@@ -75,6 +81,7 @@ export function visionHelper(binary: string): Vision {
       const problem = a.subjects.length ? null : problemOf(a)
       return problem ? { status: 'unknown', ...problem } : { status: 'success', subjects: a.subjects }
     }),
+    sounds: async file => SoundKinds.parse(await ask('sounds', file)),
     related: async (terms, labels) => Related.parse(await ask('related', { terms, labels })),
     pixels: async (files, side) => {
       const bytes = await run('pixels', { files, side })

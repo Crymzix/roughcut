@@ -14,7 +14,7 @@ export interface CameraPath {
   /** The share of the frames in which most of the picture agrees on one movement. */
   sure: number
 }
-interface Level { w: number; h: number; v: Float32Array }
+export interface Level { w: number; h: number; v: Float32Array }
 interface Vector { x: number; y: number; dx: number; dy: number; weight: number }
 interface Movement { dx: number; dy: number; turn: number; grow: number }
 
@@ -32,6 +32,8 @@ const USUAL_CONTRAST = 25
 const MOST_GAIN = 4
 const TRIES = 60
 const NEAR = 0.4
+/** A block that is further from the camera movement than this has its own movement. */
+const APART = 0.8
 const AT_REST = 0.12
 const REST_SHARE = 0.3
 const LEAST_BLOCKS = 10
@@ -45,7 +47,7 @@ const PATHS_KEPT = 400
 /** The frame rate of the measurement: the one of the timeline, or a whole part of it. */
 export function motionRate(fps: Fps): Fps { return { num: fps.num, den: fps.den * Math.max(1, Math.ceil(fps.num / fps.den / MOST_RATE - 0.01)) } }
 
-function gainOf(gray: Uint8Array): number {
+export function gainOf(gray: Uint8Array): number {
   let [sum, square] = [0, 0]
   for (const v of gray) { sum += v; square += v * v }
   const spread = Math.sqrt(square / gray.length - (sum / gray.length) ** 2)
@@ -71,8 +73,8 @@ const across = new Float32Array(BLOCK * BLOCK)
 const down = new Float32Array(BLOCK * BLOCK)
 const moved = new Float32Array(BLOCK * BLOCK)
 
-/** Moves a block of `a` over `b` until it fits (Lucas-Kanade). The result is null when the block does not show a clear place. */
-function track(a: Level, b: Level, cx: number, cy: number, from: { dx: number; dy: number }, finest: boolean): { dx: number; dy: number } | null {
+/** Moves a block of `a` over `b` until it fits (Lucas-Kanade). A `flat` block has too little texture, and a `lost` one fits nowhere. */
+function track(a: Level, b: Level, cx: number, cy: number, from: { dx: number; dy: number }, finest: boolean): { dx: number; dy: number } | 'flat' | 'lost' | 'outside' {
   const left = Math.min(a.w - BLOCK - 1, Math.max(1, Math.round(cx) - BLOCK / 2))
   const top = Math.min(a.h - BLOCK - 1, Math.max(1, Math.round(cy) - BLOCK / 2))
   let [xx, xy, yy, light] = [0, 0, 0, 0]
@@ -89,14 +91,14 @@ function track(a: Level, b: Level, cx: number, cy: number, from: { dx: number; d
   const size = BLOCK * BLOCK
   light /= size
   const weakest = ((xx + yy) - Math.hypot(xx - yy, 2 * xy)) / 2 / size
-  if (weakest < LEAST_TEXTURE) return finest ? null : from
+  if (weakest < LEAST_TEXTURE) return finest ? 'flat' : from
   const det = xx * yy - xy * xy
   let { dx, dy } = from
   let miss = Infinity
   for (let turn = 0; turn < TURNS; turn++) {
     const px = left + dx
     const py = top + dy
-    if (px < 0 || py < 0 || px + BLOCK >= b.w || py + BLOCK >= b.h) return null
+    if (px < 0 || py < 0 || px + BLOCK >= b.w || py + BLOCK >= b.h) return 'outside'
     const [ix, iy] = [Math.floor(px), Math.floor(py)]
     const [fx, fy] = [px - ix, py - iy]
     let now = 0
@@ -120,23 +122,25 @@ function track(a: Level, b: Level, cx: number, cy: number, from: { dx: number; d
     dy -= sy
     if (Math.abs(sx) + Math.abs(sy) < 0.01) break
   }
-  if (Math.hypot(dx - from.dx, dy - from.dy) > BLOCK / 2) return finest ? null : from
-  return finest && miss / size > WORST_MATCH ? null : { dx, dy }
+  if (Math.hypot(dx - from.dx, dy - from.dy) > BLOCK / 2) return finest ? 'lost' : from
+  return finest && miss / size > WORST_MATCH ? 'lost' : { dx, dy }
 }
 
-function vectorsOf(a: readonly Level[], b: readonly Level[]): Vector[] {
+function vectorsOf(a: readonly Level[], b: readonly Level[]): { vectors: Vector[]; lost: number } {
   const { w, h } = a[0]!
   const out: Vector[] = []
+  let lost = 0
   for (let cy = BLOCK; cy <= h - BLOCK; cy += BLOCK + GAP) for (let cx = BLOCK; cx <= w - BLOCK; cx += BLOCK + GAP) {
-    let at: { dx: number; dy: number } | null = { dx: 0, dy: 0 }
-    for (let l = a.length - 1; l >= 0 && at; l--) {
+    let at: ReturnType<typeof track> = { dx: 0, dy: 0 }
+    for (let l = a.length - 1; l >= 0 && typeof at === 'object'; l--) {
       at = track(a[l]!, b[l]!, cx / 2 ** l, cy / 2 ** l, at, l === 0)
-      if (at && l) at = { dx: at.dx * 2, dy: at.dy * 2 }
+      if (typeof at === 'object' && l) at = { dx: at.dx * 2, dy: at.dy * 2 }
     }
+    if (at === 'lost') lost++
     // A subject is more often in the middle, so the edges tell more about the camera.
-    if (at) out.push({ x: cx - w / 2, y: cy - h / 2, ...at, weight: 1 + Math.max(Math.abs(cx / w - 0.5), Math.abs(cy / h - 0.5)) * 2 })
+    if (typeof at === 'object') out.push({ x: cx - w / 2, y: cy - h / 2, ...at, weight: 1 + Math.max(Math.abs(cx / w - 0.5), Math.abs(cy / h - 0.5)) * 2 })
   }
-  return out
+  return { vectors: out, lost }
 }
 
 const REST: Movement = { dx: 0, dy: 0, turn: 0, grow: 0 }
@@ -161,7 +165,55 @@ function fit(vectors: readonly Vector[]): Movement {
 
 /** The movement that most of the picture shares between two frames, or null when the picture does not say. */
 export function movementOf(a: readonly Level[], b: readonly Level[]): Movement | null {
-  const vectors = vectorsOf(a, b)
+  return shared(vectorsOf(a, b).vectors)
+}
+
+/** What stays between two frames after the shift, the turn and the zoom of the camera. Null when the picture shows too little. */
+export interface OwnMovement {
+  /** The share of the blocks that move on their own. */
+  own: number
+  /** The difference of the light that the movement of the camera does not explain, as a share of the detail in the picture. */
+  left: number
+  /** How far the camera moved, as a share of the picture. Null when the picture does not agree on one movement. */
+  camera: number | null
+}
+export function ownMovement(a: readonly Level[], b: readonly Level[]): OwnMovement | null {
+  const { vectors, lost } = vectorsOf(a, b)
+  if (vectors.length + lost < LEAST_BLOCKS) return null
+  const camera = shared(vectors)
+  if (!camera) return { own: 1, left: 1, camera: null }
+  const apart = vectors.filter(v => missOf(v, camera) > APART).length
+  return { own: (apart + lost) / (vectors.length + lost), left: leftOver(a[1]!, b[1]!, { ...camera, dx: camera.dx / 2, dy: camera.dy / 2 }),
+    camera: Math.hypot(camera.dx, camera.dy) / a[0]!.w + Math.abs(camera.grow) + Math.abs(camera.turn) }
+}
+
+function leftOver(a: Level, b: Level, m: Movement): number {
+  const { w, h } = a
+  let [n, light] = [0, 0]
+  const off = new Float32Array(w * h).fill(NaN)
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const [rx, ry] = [x - w / 2, y - h / 2]
+    const px = x + m.dx - m.turn * ry + m.grow * rx
+    const py = y + m.dy + m.turn * rx + m.grow * ry
+    if (px < 0 || py < 0 || px >= w - 1 || py >= h - 1) continue
+    const [ix, iy] = [Math.floor(px), Math.floor(py)]
+    const [fx, fy, i] = [px - ix, py - iy, iy * w + ix]
+    const d = (1 - fy) * ((1 - fx) * b.v[i]! + fx * b.v[i + 1]!) + fy * ((1 - fx) * b.v[i + w]! + fx * b.v[i + w + 1]!) - a.v[y * w + x]!
+    off[y * w + x] = d
+    light += d
+    n++
+  }
+  light /= n || 1
+  let [miss, detail] = [0, 0]
+  off.forEach((d, i) => {
+    if (Number.isNaN(d)) return
+    miss += Math.abs(d - light)
+    detail += Math.abs(a.v[i + 1]! - a.v[i - 1]!) + Math.abs(a.v[i + w]! - a.v[i - w]!)
+  })
+  return Math.min(1, miss / Math.max(detail, n))
+}
+
+function shared(vectors: readonly Vector[]): Movement | null {
   if (vectors.length < LEAST_BLOCKS) return null
   const all = vectors.reduce((n, v) => n + v.weight, 0)
   const near = (m: Movement, limit: number) => vectors.filter(v => missOf(v, m) < limit)

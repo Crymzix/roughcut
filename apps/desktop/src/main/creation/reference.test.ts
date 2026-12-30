@@ -27,7 +27,7 @@ const moments: EditorialMoment[] = Array.from({ length: 60 }, (_, i) => {
   return {
     id: `m${i}:0`, media_id: `m${i}`, hash: '', label: `clip ${i}.mov`, still: false, room, ...room, peak_us: 3 * S,
     scores: { technical: r(), composition: r(), motion: r(), people: r(), sound: null, hook: r(), closing: r() }, flags: [], usable: true, captured_ms: null, tags: [], text: [], faces: 0,
-    print: Int8Array.from({ length: 64 }, () => Math.round(r() * 200 - 100)), shape: 'portrait', width: 1080, height: 1920, curve: null, speech: [], light: 120, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 1, version: 1,
+    print: Int8Array.from({ length: 64 }, () => Math.round(r() * 200 - 100)), shape: 'portrait', width: 1080, height: 1920, curve: null, speech: [], voices: [], songs: [], living: null, content: 'unknown', light: 120, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 1, version: 1,
   }
 })
 function lengths(applied: AppliedStyle | null, options: Partial<CreationOptions> = {}, kind = STYLES[0]!) {

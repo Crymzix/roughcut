@@ -8,7 +8,7 @@ import { AppIcon } from "@/components/AppIcon";
 import { Button } from "@/components/ui/button";
 import { AppInput } from "../components/AppInput";
 import { WindowControls } from "../components/WindowControls";
-import { CREATION_STAGES, LONGEST_TITLE, LOOK_IDS, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type SoundReview, type StudyView } from "../../shared/creation";
+import { CREATION_STAGES, LONGEST_TITLE, LOOK_IDS, REFINEMENTS, SHAPES, type CreationJobView, type CreationState, type CreationVersion, type RefineInput, type Readiness, SoundReview, type StudyView } from "../../shared/creation";
 import { MEDIA_EXTENSIONS } from "../../shared/mediaExtensions";
 import { formatMediaDuration } from "../frames";
 import {
@@ -193,6 +193,7 @@ function Results({ state }: { state: CreationState }) {
             <ul>{version.adjusted.map((c) => <li key={c.code}>{t(`creation.director.change.${c.code}`, { count: c.count })}</li>)}</ul>
           </details>
         )}
+        {version?.review?.readiness && <ReadinessView readiness={version.review.readiness} />}
         {version && <Notes version={version} />}
         {version && <Watched version={version} usd={isCurrent ? state.watch_usd : null} busy={busy || state.watching} watching={state.watching} onWatch={() => void act(() => run(creationWatch(version.id)))} />}
         {state.job && <Skipped files={state.job.skipped} />}
@@ -401,6 +402,26 @@ const soundLines = (sound: SoundReview | undefined) => {
   const all = sound?.findings ?? [];
   return all.filter((f) => f.code !== "unexpected_silence" || !all.some((o) => o.code === "excessive_silence")).slice(0, 4);
 };
+
+const WORST_FIRST = { poor: 0, fair: 1, unknown: 2, good: 3 } as const;
+
+function ReadinessView({ readiness }: { readiness: Readiness }) {
+  const { t } = useTranslation();
+  const parts = readiness.parts.filter((p) => p.state !== "good").sort((a, b) => WORST_FIRST[a.state] - WORST_FIRST[b.state]);
+  return (
+    <section aria-labelledby="creation-readiness">
+      <h3 id="creation-readiness">{t(`creation.readiness.status.${readiness.status}`)}</h3>
+      <p className="creation-note">{t(`creation.readiness.about.${readiness.status}`)}</p>
+      {parts.length > 0 && (
+        <ul className="creation-notes">
+          {parts.flatMap((p) => p.reasons.length
+            ? p.reasons.map((r) => <li key={`${p.id}${r.code}`}>{t(`creation.readiness.reason.${r.code}`, { value: Math.round(Math.abs(r.value)), count: Math.round(Math.abs(r.value)) })}</li>)
+            : [<li key={p.id}>{t("creation.readiness.not_known", { part: t(`creation.readiness.part.${p.id}`) })}</li>])}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function Notes({ version }: { version: CreationVersion }) {
   const { t } = useTranslation();

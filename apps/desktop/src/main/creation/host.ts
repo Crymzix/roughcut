@@ -6,6 +6,7 @@ import { BEAT_RATE, decodeMono, findBeats } from '../library/beats'
 import { withSmallCopy } from '../library/small-copy'
 import { findShots, type ShotScanner } from '../library/host'
 import type { FootageLibrary } from '../library/library'
+import type { SoundKinds } from '../library/vision'
 import type { MediaItem } from '../state/model'
 import type { TsActorHost } from '../state/ts-actor-host'
 import { capturedAt } from './capture'
@@ -18,11 +19,12 @@ import { measureReference } from './reference'
 import { ReplayedPlan } from './replay'
 import { measurePreview } from './review'
 import { measureVideo } from './signals'
+import { soundKinds } from './soundKinds'
 import { CreationStore } from './store'
 
 const SHORTEST_REFERENCE_SHOT_US = 200_000
 
-export function openCreation({ dir, previews, documents, host, library, editor, send, think, videos, evaluate, holdFullCopies, backend }: {
+export function openCreation({ dir, previews, documents, host, library, editor, send, think, videos, evaluate, holdFullCopies, hear, backend }: {
   dir: string
   previews: string
   documents: () => string
@@ -35,6 +37,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   /** Only a test build gives it. */
   evaluate?: { log: string; without: string[]; replay?: string } | null
   holdFullCopies: (hold: boolean) => void
+  hear: (file: string) => Promise<SoundKinds>
   backend: ShotScanner & { probeMedia(file: string): Promise<string>; hashMediaSource(file: string): Promise<string> }
 }): CreationEngine {
   mkdirSync(dir, { recursive: true })
@@ -70,7 +73,8 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
     importFile: async file => (await host.mediaImporter.ensureImported(file, { mayLink: true })).mediaId,
     measure: async (item, signal) => {
       const { path_abs, metadata, picture } = await smallOf(item, signal)
-      return measureVideo(picture, metadata.audio ? path_abs : null, signal)
+      const [signals, kinds] = await Promise.all([measureVideo(picture, metadata.audio ? path_abs : null, signal), metadata.audio ? soundKinds(path_abs, hear, signal) : null])
+      return { ...signals, kinds }
     },
     camera: remembered(async (item, size, start_us, length_us, fps, signal) => measureCamera((await smallOf(item, signal)).picture, size, start_us, length_us, fps, signal)),
     measureReference: (file, signal) => measureReference(file, {
@@ -78,7 +82,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
     }, signal),
     captured: capturedAt, sound: item => decodeMono(item.path_abs),
     songs: { files: async folder => (await mediaIn([folder])).files.filter(isSound), hash: f => backend.hashMediaSource(f), samples: decodeMono, beats: findBeats, rate: BEAT_RATE },
-    check: measurePreview,
+    check: async (file, signal) => { const facts = await measurePreview(file, signal); return { ...facts, kinds: facts.lufs === null ? null : await soundKinds(file, hear, signal) } },
     render: async (file, height, signal, progress) => {
       await fs.mkdir(path.dirname(file), { recursive: true })
       await renderHidden(host, { output_path: file, settings: { resolution_height: height } }, signal, progress)

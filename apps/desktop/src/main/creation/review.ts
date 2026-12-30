@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { ReviewIssue } from '../../shared/assistant'
+import type { SoundKinds } from '../library/vision'
 import type { Sequence } from './sequence'
 
 export const TARGET_LUFS = -14
@@ -11,7 +12,9 @@ const MOST_CHANGE_DB = 14
 
 export interface PreviewFacts { length_us: number; black: Array<{ start_us: number; end_us: number }>; lufs: number | null; peak_db: number | null
   /** The level of each tenth of a second in dBFS. Null for a video without a sound track. */
-  levels?: number[] | null }
+  levels?: number[] | null
+  /** What kind of sound each second holds. Null when the app cannot tell. */
+  kinds?: SoundKinds | null }
 
 const LEVELS = 'aresample=48000,asetnsamples=n=4800,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=mode=print:key=lavfi.astats.Overall.RMS_level'
 

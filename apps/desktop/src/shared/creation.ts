@@ -99,7 +99,7 @@ export interface WatchedReport {
 export const PLAN_CHANGES = ['unusable', 'repeat', 'crop', 'saturated', 'added', 'whole_words', 'shorter', 'rhythm', 'not_wanted'] as const
 export type PlanChange = (typeof PLAN_CHANGES)[number]
 
-export const SOUND_CODES = ['unexpected_silence', 'excessive_silence', 'missing_soundtrack', 'dialogue_interrupted', 'abrupt_audio_cut', 'music_ends_early', 'inconsistent_dialogue_level', 'excessive_music', 'inaudible_dialogue', 'ambient_discontinuity', 'source_audio_missing', 'audio_video_desync'] as const
+export const SOUND_CODES = ['unexpected_silence', 'excessive_silence', 'missing_soundtrack', 'dialogue_interrupted', 'abrupt_audio_cut', 'music_ends_early', 'inconsistent_dialogue_level', 'excessive_music', 'inaudible_dialogue', 'ambient_discontinuity', 'source_audio_missing', 'audio_video_desync', 'broken_music', 'stray_voice'] as const
 /** `value` is seconds, a share in percent, a count, decibels or milliseconds, as the code needs. */
 export interface SoundFinding { code: (typeof SOUND_CODES)[number]; severity: EditorialSeverity; start_us: number; end_us: number; value: number }
 export type SilenceReason = 'pause' | 'muted' | 'no_music' | 'no_source_sound' | 'not_used' | 'quiet_source' | 'music_ended' | 'source_missing'
@@ -116,6 +116,15 @@ export interface SoundReview {
   findings: SoundFinding[]
 }
 
+export type PartState = 'good' | 'fair' | 'poor' | 'unknown'
+export const READINESS_PARTS = ['picture', 'motion', 'opening', 'ending', 'story', 'variety', 'cuts', 'speech', 'sound'] as const
+export const READINESS_REASONS = ['empty', 'black', 'poor_pictures', 'lost_subject', 'mostly_photos', 'little_movement', 'weak_opening', 'plain_opening', 'weak_ending', 'missing_events', 'repeated', 'long_run', 'one_file', 'rough_cuts', 'unclear_speech', 'silent_parts', 'broken_music', 'stray_voice', 'no_sound', 'too_quiet', 'clipped', 'source_missing'] as const
+export type ReadinessReason = (typeof READINESS_REASONS)[number]
+export const READINESS = ['ready', 'needs_review', 'needs_work', 'insufficient_material', 'unknown'] as const
+export interface ReadinessPart { id: (typeof READINESS_PARTS)[number]; state: PartState; confidence: number; reasons: Array<{ code: ReadinessReason; value: number }> }
+/** If one video is good enough to show to other people, without a look at another version. It comes from measurements and not from a person. */
+export interface Readiness { status: (typeof READINESS)[number]; parts: ReadinessPart[]; basis: 'measured' }
+
 /** What the app measured in the finished video. `lufs` is null for a video without sound. */
 export interface CreationReview {
   score: number
@@ -126,6 +135,7 @@ export interface CreationReview {
   /** Facts about the story and the cuts. Absent in the versions of an older app. */
   editorial?: EditorialFinding[]
   sound?: SoundReview
+  readiness?: Readiness
 }
 
 export interface CreationVersion {

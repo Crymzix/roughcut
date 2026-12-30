@@ -8,7 +8,7 @@ const S = 1_000_000
 const moment = (n: number, over: Partial<EditorialMoment> = {}): EditorialMoment => ({
   id: `m${n}`, media_id: `f${n}`, hash: '', label: `IMG_${n}.mov`, still: false, room: { start_us: 2 * S, end_us: 12 * S }, start_us: 2 * S, end_us: 5 * S, peak_us: 4 * S,
   scores: { technical: 0.5, composition: 0.5, motion: 0.5, people: 0, sound: null, hook: 0.5, closing: 0.5 }, flags: [], usable: true, captured_ms: null, tags: [], text: [], faces: 0, print: null,
-  shape: 'portrait', width: 1080, height: 1920, curve: null, speech: [], light: null, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 1, version: 1, ...over,
+  shape: 'portrait', width: 1080, height: 1920, curve: null, speech: [], voices: [], songs: [], living: null, content: 'unknown', light: null, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 1, version: 1, ...over,
 })
 const note = (text: string) => ({ text, sound: '', problem: '', best_us: 4 * S, opening: 8, ending: 2 })
 const moments = [moment(1), moment(2), moment(3), moment(4, { usable: false }), moment(5)]

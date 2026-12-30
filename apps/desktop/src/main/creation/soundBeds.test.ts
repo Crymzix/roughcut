@@ -14,7 +14,7 @@ import { songFrom, type SongFacts } from './songs'
 import { bedsFor, silentShare, type BedShot } from './soundBeds'
 
 const S = 1_000_000
-const moment = (id: string, loud_db: number | null, over: Partial<EditorialMoment> = {}) => ({ id, media_id: id, still: false, room: { start_us: 0, end_us: 10 * S }, start_us: 0, end_us: 10 * S, speech: [], loud_db, ...over }) as unknown as EditorialMoment
+const moment = (id: string, loud_db: number | null, over: Partial<EditorialMoment> = {}) => ({ id, media_id: id, still: false, room: { start_us: 0, end_us: 10 * S }, start_us: 0, end_us: 10 * S, speech: [], voices: [], songs: [], loud_db, ...over }) as unknown as EditorialMoment
 const shot = (m: EditorialMoment, length = 2, src = 0): BedShot => ({ moment: m, src_in_us: src * S, length_us: length * S })
 /** The first letter is the scene. */
 const related = (a: EditorialMoment, b: EditorialMoment) => a.media_id[0] === b.media_id[0]
@@ -33,6 +33,9 @@ describe('background sound for shots without sound', () => {
     const beds = bedsFor(shots, [other, quiet], related)
     expect(beds.size).toBe(0)
     expect(silentShare(shots, beds)).toBe(0.5)
+  })
+  it('takes nothing when the app does not know if somebody speaks', () => {
+    expect(bedsFor([shot(quiet)], [moment('a3', -20, { voices: null }), quiet], related).size).toBe(0)
   })
   it('never takes words', () => {
     const talks = moment('a3', -20, { speech: [{ start_us: 0.5 * S, end_us: 9.5 * S }] })
@@ -87,6 +90,15 @@ describe('background sound on the timeline', () => {
     make()
     editor.swap('Swap', [{ clip: editor.getClips()[1]!.id, shots: [cut(2, bed(6))] }])
     expect(sounds().map(l => l.params.kind === 'Audio' && l.params.src_in_us)).toEqual([0, 6 * S, 4 * S, 0])
+  })
+  it('keeps a song that goes on when another picture comes into its place', () => {
+    editor.recut('Make', { width: 1080, height: 1920, fade_out_us: 0, music: null, shots: [cut(0), { ...cut(0, bed(2)), src_in_us: 7 * S, silent: true }] })
+    const played = () => sounds().flatMap(l => l.params.kind === 'Audio' && !l.params.mute ? [l.params.src_in_us] : [])
+    expect(played()).toEqual([0, 2 * S])
+    editor.swap('Swap', [{ clip: editor.getClips()[1]!.id, shots: [{ ...cut(0), src_in_us: 5 * S }] }])
+    expect(editor.getClips()[1]!.src_in_us).toBe(5 * S)
+    expect(played()).toEqual([0, 2 * S])
+    expect(editor.getClips().every(c => c.mine)).toBe(true)
   })
 })
 

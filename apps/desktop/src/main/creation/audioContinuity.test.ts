@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { blankProject, type Layer } from '../state/model'
 import { seededGen } from '../state/ids'
 import { mediaItemTemplate } from '../state/mutations/media'
-import { LEVEL_STEP_US, continuityOf, sceneOf, soundCost, type PicturePart, type SoundPart } from './audioContinuity'
+import { LEVEL_STEP_US, continuityOf, sceneOf, soundCost, type PicturePart, type SoundPart, songBreaks } from './audioContinuity'
 
 const S = 1_000_000
 const part = (from: number, to: number, over: Partial<SoundPart> = {}): SoundPart => ({ layer: `${from}`, start_us: from * S, end_us: to * S, kind: 'ambience', speech: [], muted: false, yours: false, source_db: -20, offset_us: 0, ...over })
@@ -99,5 +99,32 @@ describe('who owns a sound', () => {
     expect(scene([track('1', [clip]), track('2', [audio('a', 'v', 'dialogue')], { muted: true })]).parts[0]).toMatchObject({ muted: true })
     expect(scene([track('1', [clip]), track('2', [audio('a', 'v', 'dialogue')]), track('3', [audio('m', 'm', 'music')], { solo: true })]).parts.map(p => p.muted)).toEqual([true, false])
     expect(scene([track('1', [clip]), track('2', [audio('a', 'v', 'dialogue', { mute: true })])]).parts[0]).toMatchObject({ muted: true })
+  })
+})
+
+describe('music of the place at a cut', () => {
+  const song = (from: number, to: number, over: Partial<SoundPart> = {}) => part(from, to, { media: `${from}`, src_in_us: 0, songs: [{ start_us: from * S, end_us: to * S }], ...over })
+  it('breaks when each clip brings another part of it', () => {
+    expect(songBreaks([song(0, 3), song(3, 6), part(6, 9)])).toEqual([3 * S])
+  })
+  it('does not break when the same recording goes on, also under a silent clip', () => {
+    expect(songBreaks([song(0, 3), song(3, 6, { media: '0', src_in_us: 3 * S })])).toEqual([])
+    expect(songBreaks([song(0, 3), song(3, 6, { muted: true }), { ...song(3, 6), layer: 'bed', media: '0', src_in_us: 3 * S }])).toEqual([])
+  })
+  it('does not count under a soundtrack', () => {
+    expect(songBreaks([song(0, 3), song(3, 6), part(0, 9, { kind: 'music' })])).toEqual([])
+  })
+})
+
+describe('a voice in the finished video', () => {
+  const scene = (parts: SoundPart[]) => ({ length_us: 8 * S, parts, pictures: [] })
+  const levels = Array(80).fill(-20)
+  const codes = (parts: SoundPart[], voice: number[] | null) => continuityOf(scene(parts), levels, { chosen: false, voice }).findings.map(f => f.code)
+  it('is a finding when no clip of the timeline has words there', () => {
+    expect(codes([part(0, 8)], [0, 0.9, 0.9, 0.9, 0, 0, 0, 0])).toContain('stray_voice')
+  })
+  it('is right where somebody speaks, and is not judged without a measurement', () => {
+    expect(codes([part(0, 8, { kind: 'dialogue', speech: [{ start_us: S, end_us: 4 * S }] })], [0, 0.9, 0.9, 0.9, 0, 0, 0, 0])).not.toContain('stray_voice')
+    expect(codes([part(0, 8)], null)).not.toContain('stray_voice')
   })
 })

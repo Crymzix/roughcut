@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import {
   CREATION_CHANGED_EVENT, CREATION_STAGES, CreationOptions, LONGEST_VIDEO_S, LOOKS, PLAN_CHANGES, PathInput, PathsInput, RefineInput, SHAPES, SHORTEST_VIDEO_S, VersionNameInput,
-  type Comparison, type CreationJobView, type CreationNote, type CreationReview, type DirectionId, type StudyStep, type StudyView, type WatchedReport, type CreationStage, type CreationState, type CreationVersion,
+  type Comparison, type CreationJobView, type CreationNote, type CreationReview, type Readiness, type DirectionId, type StudyStep, type StudyView, type WatchedReport, type CreationStage, type CreationState, type CreationVersion,
 } from '../../shared/creation'
 import { everyLayer, fingerprint, type CaptionLine, type Cut, type CutShot, type Cutting, type EditOutcome, type EditorAdapter, type Look, type Swap } from '../assistant/adapter'
 import type { VideoChange } from '../assistant/assistant'
@@ -18,6 +18,9 @@ import { frameToUs, usToFrames } from './frames'
 import { frameShot, holdShot } from './framing'
 import { bestStart, momentsOf, overlapUs, type Clip, type EditorialMoment } from './moments'
 import { continuityOf, sceneOf } from './audioContinuity'
+import { songsIn } from './audioRegions'
+import { songsThatGoOn } from './placeMusic'
+import { readinessOf } from './shareReadiness'
 import { fitOf, loudnessOf, musicStart } from './music'
 import { bedsFor, silentShare, type BedShot } from './soundBeds'
 import { songFrom, type SongDeps } from './songs'
@@ -136,7 +139,7 @@ export interface EngineDeps {
   /** An evaluation can turn off parts of the engine, to compare them. */
   without?: ReadonlySet<EnginePart>
 }
-export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', 'sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound', 'shot_match'] as const
+export const ENGINE_PARTS = ['directions', 'second_look', 'story_model', 'editorial_repairs', 'video_director', 'stabilization', 'sound_beds', 'motivated_lengths', 'variety', 'hybrid', 'early_sound', 'shot_match', 'place_music'] as const
 export type EnginePart = (typeof ENGINE_PARTS)[number]
 
 interface Material extends Grouping { clips: Clip[]; moments: EditorialMoment[] }
@@ -1021,7 +1024,7 @@ export class CreationEngine {
       return {
         media_id: m.id, hash: m.file_hash_blake3, label: m.label ?? path.basename(m.path_abs), still: m.kind === 'Image',
         width: m.metadata.video?.width ?? 0, height: m.metadata.video?.height ?? 0, length_us: m.metadata.duration_us ?? 0,
-        captured_ms: this.deps.store.captured(m.file_hash_blake3) ?? null, segments: library.segments(m.id), signals: this.deps.store.signals(m.file_hash_blake3), speech: notes.speech,
+        captured_ms: this.deps.store.captured(m.file_hash_blake3) ?? null, segments: library.segments(m.id), signals: this.deps.store.signals(m.file_hash_blake3), speech: notes.speech, transcribed: notes.transcribed ?? false,
         views: library.viewsOf(m.file_hash_blake3),
         opinions: [
           ...watched.map(({ start_us, end_us, note }) => ({ start_us, end_us, opening: note.opening / 10, ending: note.ending / 10, peak_us: note.best_us, about: { text: note.text, activities: [], objects: [], setting: '', shot: null } })),
@@ -1134,14 +1137,15 @@ export class CreationEngine {
   }
 
   /** What a listener hears in a cut of this project. `levels` comes from the finished video. */
-  private soundOf(cutting: Cutting, moments: readonly EditorialMoment[], options: CreationOptions, levels: readonly number[] | null) {
+  private soundOf(cutting: Cutting, moments: readonly EditorialMoment[], options: CreationOptions, levels: readonly number[] | null, voice: readonly number[] | null = null) {
     const library = this.deps.library()!
     const project = { ...this.needProject(), compositions: cutting.compositions, root_id: cutting.root_id }
     return continuityOf(sceneOf(project, {
       edited: this.deps.editor.getEdited(),
       speech: id => { const item = project.media_pool[id]; return item?.kind === 'Video' ? library.notesOf(item.file_hash_blake3).speech : [] },
+      songs: id => { const item = project.media_pool[id]; return item ? songsIn(this.deps.store.signals(item.file_hash_blake3)?.kinds ?? null) : [] },
       level: (id, span) => moments.filter(m => m.media_id === id && overlapUs(m, span) > 0).sort((a, b) => overlapUs(b, span) - overlapUs(a, span))[0]?.loud_db ?? null,
-    }), levels, { chosen: !options.music })
+    }), levels, { chosen: !options.music, voice })
   }
 
   /** The cut of the director. Clips of the user stay where they are, so then only the order of the plan counts. */
@@ -1320,8 +1324,20 @@ export class CreationEngine {
     }
     this.matchShots(shots, sequence.shots.map(s => s.moment))
     if (!music) for (const [i, bed] of this.bedsOf(sequence.shots.map((s, n) => ({ ...s, length_us: shots[n]!.length_us })), this.material())) shots[i]!.bed = bed
+    if (!music) this.letSongsGoOn(shots, sequence.shots)
     return { title: this.titleNow(), width: profile.width, height: profile.height, shots, fade_out_us: FADE_OUT_US,
       music: music && { media_id: music.media_id, length_us: music.length_us, src_in_us: music.src_in_us, gain_db: -4 + (profile.music_db ?? 0), duck } }
+  }
+
+  private letSongsGoOn(shots: CutShot[], planned: Sequence['shots']): void {
+    if (this.deps.without?.has('place_music')) return
+    const { events, scenes } = this.material()
+    for (const [i, { from, ...song }] of songsThatGoOn(planned.map((s, n) => ({ moment: s.moment, src_in_us: s.src_in_us, length_us: shots[n]!.length_us, fixed: !!s.keep || s.start !== undefined })), this.relation(events, scenes))) {
+      const first = shots[from]!
+      Object.assign(shots[i]!, { bed: { ...song, gain_db: first.sound_db ?? 0 }, silent: true })
+      for (const s of [first, shots[i]!]) delete s.linger_us
+      delete shots[i]!.lead_us
+    }
   }
 
   private matchShots(shots: CutShot[], moments: readonly EditorialMoment[]): void {
@@ -1562,7 +1578,7 @@ export class CreationEngine {
       const canvas = rootOf(project)
       const keeps = new Map(this.deps.editor.getClips().flatMap(c => { const n = this.keeps.get(keepKey({ ...c, length_us: c.t_end_us - c.t_start_us }, canvas)); return c.mine && n !== undefined ? [[c.id, n] as const] : [] }))
       const findings = findingsOf(this.onTimeline(material.moments, material.clips), { missing: missing.length, scenes: material.scenes, kept: keeps })
-      return { facts, issues, findings, score, frames, missing: missing.length, sound: this.soundOf(project, material.moments, body.options, facts.levels ?? null) }
+      return { facts, issues, findings, score, frames, missing: missing.length, sound: this.soundOf(project, material.moments, body.options, facts.levels ?? null, facts.kinds?.speech ?? null) }
     }
     if (inBackground(body)) await this.revise(job, material, signal)
     let now = await look()
@@ -1602,9 +1618,21 @@ export class CreationEngine {
       now = after
     }
     body.review = { score: now.score, issues: now.issues, lufs: now.facts.lufs, peak_db: now.facts.peak_db, repairs, editorial: now.findings, sound: now.sound }
+    body.review.readiness = this.readiness(body.review, material, story)
+    this.deps.record?.({ kind: 'readiness', ...body.review.readiness })
     if (now.missing) body.notes.push({ code: 'events_missing', value: now.missing })
     const silence = now.issues.find(i => i.code === 'music_short')
     if (silence) body.notes.push({ code: 'music_short', value: silence.value })
+  }
+
+  private readiness(review: CreationReview, material: Material, story: readonly Requirement[]): Readiness {
+    const shots = this.onTimeline(material.moments, material.clips)
+    const covered = this.covers(story, this.deps.editor.getClips())
+    return readinessOf({
+      review, story: { needed: covered.required.length, missing: covered.missing.length }, available: new Set(material.moments.filter(m => m.usable).map(m => m.media_id)).size,
+      opening: shots[0]?.moment.scores.hook ?? null, ending: shots.at(-1)?.moment.scores.closing ?? null,
+      shown: shots.map(s => ({ media: s.moment.media_id, length_us: s.length_us, still: s.moment.still, content: s.moment.content, living: s.moment.living, talks: s.moment.speech.some(p => overlapUs(p, { start_us: s.src_in_us, end_us: s.src_in_us + s.length_us }) > 300_000) })),
+    })
   }
 
   /** The director watches its own draft and can change it, a small number of times. */
@@ -1790,6 +1818,6 @@ function unknownMoment(media_id: string, span: { start_us: number; end_us: numbe
   return {
     id: `${media_id}:${span.start_us}`, media_id, hash: clip?.hash ?? '', label: clip?.label ?? '', still: clip?.still ?? false, room: span, ...span, peak_us: span.start_us,
     scores: { technical: null, composition: null, motion: null, people: null, sound: null, hook: null, closing: null }, flags: [], usable: true, captured_ms: clip?.captured_ms ?? null,
-    tags: [], text: [], faces: 0, print: null, shape: 'square', width: clip?.width ?? 0, height: clip?.height ?? 0, curve: null, speech: [], light: null, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 0, version: 0,
+    tags: [], text: [], faces: 0, print: null, shape: 'square', width: clip?.width ?? 0, height: clip?.height ?? 0, curve: null, speech: [], voices: null, songs: [], living: null, content: clip?.still ? 'still_photo' : 'unknown', light: null, loud_db: null, pan: null, actions: [], about: null, view: null, confidence: 0, version: 0,
   }
 }

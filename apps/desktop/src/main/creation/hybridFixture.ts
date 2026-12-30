@@ -14,7 +14,7 @@ export function shotOf(i: number, more: Partial<EditorialMoment> & { good?: numb
     id: `m${i}:0`, media_id: `m${i}`, hash: i.toString(16).padStart(64, '0'), label: '', still: false, room, ...room, peak_us: 2 * S,
     scores: { technical: 0.7, composition: good, motion: 0.5, people: null, sound: null, hook: good, closing: good }, flags: [], usable: true,
     captured_ms: null, tags: [], text: [], faces: 0, print: print(i), shape: 'portrait', width: 1080, height: 1920,
-    curve: null, speech: [], light: 120, loud_db: -20, pan: null, actions: [], about: null, view: null, confidence: 1, version: 2, ...over,
+    curve: null, speech: [], voices: [], songs: [], living: null, content: 'unknown', light: 120, loud_db: -20, pan: null, actions: [], about: null, view: null, confidence: 1, version: 2, ...over,
   }
 }
 /** Each list is one event. */

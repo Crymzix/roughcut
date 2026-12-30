@@ -3,9 +3,11 @@ import type { StoredSegment } from '../library/store'
 import { vectorOf } from '../library/similar'
 import type { Span } from '../library/library'
 import type { SHOT_SIZES } from '../ai/describer'
+import { songsIn, voicesIn } from './audioRegions'
 import { STEP_US, type Signals } from './signals'
+import { contentOf, isPhoto, livingIn, type ContentKind, type SourceContent } from './sourceContent'
 
-export const MOMENTS_VERSION = 2
+export const MOMENTS_VERSION = 3
 
 export type FlagCode = 'black' | 'dark' | 'blown_out' | 'blurred' | 'shaky' | 'frozen' | 'screen_or_document' | 'low_score' | 'too_short'
 export interface Flag { code: FlagCode; value: number }
@@ -52,6 +54,13 @@ export interface EditorialMoment {
   /** How good each step of `room` is, or null without a measurement. */
   curve: number[] | null
   speech: Span[]
+  /** Where a voice or a song can be heard, also without words. Null: the app does not know, so nothing here can be background sound. */
+  voices: Span[] | null
+  /** The music of the place, which is part of the recording. */
+  songs: Span[]
+  /** The share of the time in which something moves without the camera. Null: not measured. */
+  living: number | null
+  content: ContentKind
   light: number | null
   loud_db: number | null
   /** The direct movement of the camera for each step, as a share of the picture. Positive is one direction, negative the other. */
@@ -70,6 +79,8 @@ export interface Clip {
   segments: readonly StoredSegment[]
   signals: Signals | null
   speech: readonly Span[]
+  /** The app has a complete transcript, which can be empty. */
+  transcribed?: boolean
   /** What a model wrote about each part, when the user has such a model. `peak_us` is the best instant that it saw. */
   opinions: ReadonlyArray<Span & { opening: number; ending: number; peak_us?: number; about?: About }>
   views?: ReadonlyArray<{ at_us: number; vector: Float32Array }>
@@ -169,6 +180,14 @@ export function bestStart(m: Pick<EditorialMoment, 'room' | 'curve' | 'speech' |
   return best
 }
 
+export function contentOfClip(clip: Clip): SourceContent {
+  const heard = voicesIn({ kinds: clip.signals?.kinds ?? null, transcribed: !!clip.transcribed, phrases: clip.speech })
+  return contentOf({
+    still: clip.still, signals: clip.signals, faces: clip.segments.length ? clip.segments.filter(s => s.faces > 0).length / clip.segments.length : 0,
+    spoken: heard && clip.length_us ? clip.speech.reduce((n, p) => n + p.end_us - p.start_us, 0) / clip.length_us : null,
+  })
+}
+
 export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
   const measured = clips.flatMap(c => c.signals ? [c.signals] : [])
   const usualChange = at(measured.flatMap(s => s.change), 0.9) || 0.05
@@ -177,6 +196,9 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
   return clips.flatMap(clip => {
     const { signals: s } = clip
     const shake = s && shakeOf(s)
+    const content = contentOfClip(clip)
+    const voices = voicesIn({ kinds: s?.kinds ?? null, transcribed: !!clip.transcribed, phrases: clip.speech })
+    const songs = songsIn(s?.kinds ?? null)
     const usualSound = s?.sound ? at(s.sound, 0.5) : null
     return clip.segments.flatMap((segment): EditorialMoment[] => {
       const inside = segment.end_us - segment.start_us > 4 * HANDLE_US ? HANDLE_US : 0
@@ -228,6 +250,9 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
       if (segment.quality !== null && segment.quality < limit) flag('low_score', segment.quality)
       if (!clip.still && room.end_us - room.start_us < SHORTEST_MOMENT_US) flag('too_short', (room.end_us - room.start_us) / 1e6)
 
+      const living = clip.still ? 0 : livingIn(s, room)
+      // The change of a photo comes only from the move over it.
+      if (motion !== null && !clip.still && isPhoto(content)) motion = 0
       const composition = segment.quality === null ? null : clamp((segment.quality + 1) / 2)
       const people = segment.print === null ? null : segment.faces > 0 ? clamp(0.6 + 0.1 * segment.faces) : 0
       const opinion = clip.opinions.find(o => o.start_us === segment.start_us && o.end_us === segment.end_us)
@@ -246,7 +271,7 @@ export function momentsOf(clips: readonly Clip[]): EditorialMoment[] {
         flags, usable: isUsable(segment, matters ? -Infinity : limit) && !flags.some(f => ['black', 'blown_out', 'blurred', 'too_short', 'screen_or_document'].includes(f.code)),
         captured_ms: clip.captured_ms, tags: segment.tags.map(t => t.name), text: segment.text, faces: segment.faces, print: vectorOf(segment.print),
         shape: clip.width > clip.height * 1.1 ? 'landscape' : clip.height > clip.width * 1.1 ? 'portrait' : 'square', width: clip.width, height: clip.height,
-        curve, speech, light, loud_db: loud, pan, actions, about: opinion?.about ?? null, view: viewOf(clip.views?.filter(v => clip.still || (v.at_us >= segment.start_us && v.at_us <= segment.end_us)) ?? []), confidence: parts.length / 5, version: MOMENTS_VERSION,
+        curve, speech, voices, songs, living, content: content.kind, light, loud_db: loud, pan, actions, about: opinion?.about ?? null, view: viewOf(clip.views?.filter(v => clip.still || (v.at_us >= segment.start_us && v.at_us <= segment.end_us)) ?? []), confidence: parts.length / 5, version: MOMENTS_VERSION,
       }
       if (!clip.still) {
         const length = Math.min(BEST_PART_US, room.end_us - room.start_us)

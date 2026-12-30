@@ -37,7 +37,7 @@ const noModels: LibraryAi = {
 function setup(items: MediaItem[], pictures: Record<string, Picture> = {}, over: Partial<LibraryDeps> = {}) {
   const pool = Object.fromEntries(items.map(i => [i.id, i]))
   const vision: Vision = {
-    available: () => true,
+    available: () => true, sounds: async () => ({ speech: [], singing: [], music: [], crowd: [] }),
     pixels: async files => new Uint8Array(files.length), jpeg: async files => files.map(() => ''),
     focus: async files => files.map(() => null), subjects: async files => files.map(() => ({ status: 'success', subjects: [] })),
     look: async files => files.map(f => pictures[f] ?? picture()),

@@ -1,7 +1,9 @@
 import CoreGraphics
+import CoreMedia
 import Foundation
 import ImageIO
 import NaturalLanguage
+import SoundAnalysis
 import UniformTypeIdentifiers
 import Vision
 
@@ -175,6 +177,36 @@ func jpeg(_ path: String, _ longest: Int) throws -> String {
   return (out as Data).base64EncodedString()
 }
 
+struct Sounds: Encodable { var speech: [Double] = []; var singing: [Double] = []; var music: [Double] = []; var crowd: [Double] = [] }
+
+final class Listener: NSObject, SNResultsObserving {
+  var heard = Sounds()
+  var failed: Error?
+  func request(_ request: SNRequest, didProduce result: SNResult) {
+    guard let result = result as? SNClassificationResult else { return }
+    func most(_ names: [String]) -> Double { names.compactMap { result.classification(forIdentifier: $0)?.confidence }.max() ?? 0 }
+    func rounded(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+    heard.speech.append(rounded(most(["speech", "whispering", "shout", "yell", "children_shouting", "screaming"])))
+    heard.singing.append(rounded(most(["singing", "choir_singing", "rapping", "humming"])))
+    heard.music.append(rounded(most(["music"])))
+    heard.crowd.append(rounded(most(["crowd", "chatter", "babble", "cheering", "applause", "laughter"])))
+  }
+  func request(_ request: SNRequest, didFailWithError error: Error) { failed = error }
+}
+
+/// What kind of sound each second of a sound file holds.
+func sounds(_ path: String) throws -> Sounds {
+  let request = try SNClassifySoundRequest(classifierIdentifier: .version1)
+  request.windowDuration = CMTime(value: 1, timescale: 1)
+  request.overlapFactor = 0
+  let analyzer = try SNAudioFileAnalyzer(url: URL(fileURLWithPath: path))
+  let listener = Listener()
+  try analyzer.add(request, withObserver: listener)
+  analyzer.analyze()
+  if let failed = listener.failed { throw failed }
+  return listener.heard
+}
+
 func emit<T: Encodable>(_ value: T) throws {
   FileHandle.standardOutput.write(try JSONEncoder().encode(value) + Data("\n".utf8))
 }
@@ -185,6 +217,7 @@ case "look": try emit(try JSONDecoder().decode([String].self, from: input).map {
 case "focus": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { focus(path) } })
 case "subjects": try emit(try JSONDecoder().decode([String].self, from: input).map { path in autoreleasepool { subjects(path) } })
 case "related": try emit(related(try JSONDecoder().decode(Question.self, from: input)))
+case "sounds": try emit(try sounds(try JSONDecoder().decode(String.self, from: input)))
 case "pixels":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
   for path in ask.files { FileHandle.standardOutput.write(try autoreleasepool { try square(path, ask.side) }) }
@@ -192,6 +225,6 @@ case "jpeg":
   let ask = try JSONDecoder().decode(Resize.self, from: input)
   try emit(try ask.files.map { path in try autoreleasepool { try jpeg(path, ask.side) } })
 default:
-  FileHandle.standardError.write(Data("usage: roughcut-vision look|focus|subjects|related|pixels|jpeg < input.json\n".utf8))
+  FileHandle.standardError.write(Data("usage: roughcut-vision look|focus|subjects|related|sounds|pixels|jpeg < input.json\n".utf8))
   exit(2)
 }

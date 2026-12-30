@@ -67,6 +67,8 @@ export interface CutShot {
   brightness?: number
   look?: Look
   sound_db?: number
+  /** The own sound does not play, because the sound of an earlier shot goes on here. */
+  silent?: boolean
   /** Background sound from other footage, for a shot without its own sound. It belongs to the clip, so it moves and goes away with it. */
   bed?: SoundBed
   /** How long the sound goes on under the next shot. */
@@ -677,8 +679,17 @@ class Rehearsal {
     if (shot.brightness) this.call('add_effect', { layer_id: id, kind: 'brightness', params: { amount: shot.brightness } })
     for (const sound of this.soundOf(l)) {
       const edge = Math.min(SOFT_EDGE_US, Math.floor((l.t_end_us - l.t_start_us) / 4))
-      this.patchSound(sound.id, { fade_in_us: edge, fade_out_us: edge, ...(shot.sound_db === undefined ? {} : { gain_db: shot.sound_db }) })
+      this.patchSound(sound.id, { fade_in_us: edge, fade_out_us: edge, ...(shot.sound_db === undefined ? {} : { gain_db: shot.sound_db }), ...(shot.silent ? { mute: true } : {}) })
     }
+  }
+
+  /** The sound of an earlier shot that plays here in place of the own sound. Another picture does not end it. */
+  private goesOnUnder(clip: Layer): SoundBed | null {
+    const own = this.soundOf(clip)
+    const partners = new Set(this.partners(clip))
+    const p = everyLayer(this.root()).map(x => x.layer).find(l => partners.has(l.id) && l.params.kind === 'Audio' && l.params.role === 'sfx')?.params
+    if (p?.kind !== 'Audio' || p.gain_db.mode !== 'Static' || !own.some(l => l.params.kind === 'Audio' && l.params.mute)) return null
+    return { media_id: p.media, src_in_us: p.src_in_us, length_us: p.src_out_us - p.src_in_us, gain_db: p.gain_db.value, fade_in: p.fade_in_us > 0, fade_out: p.fade_out_us > 0 }
   }
 
   swap(ref: string, shots: readonly CutShot[]): void {
@@ -686,6 +697,7 @@ class Rehearsal {
     this.claim(clip)
     const track = everyLayer(this.root()).find(x => x.layer.id === clip.id)!.track.id
     const sound = this.soundOf(clip)[0]?.id
+    const goesOn = shots.length === 1 ? this.goesOnUnder(clip) : null
     this.call('delete_layers', { layer_ids: [clip.id, ...this.partners(clip)] })
     let t = clip.t_start_us
     const spans = shots.map((shot, i) => {
@@ -695,8 +707,8 @@ class Rehearsal {
     })
     const ids = this.place(spans.map(({ shot, start, end }) => ({ moment: { media_id: shot.media_id, label: '', src_start_us: 0, src_end_us: 0 }, src_in_us: shot.src_in_us, start, end })), track)
     const look = Object.fromEntries(clip.effects.flatMap(e => LOOK_KINDS.some(k => k === e.kind) && e.params.amount?.mode === 'Static' ? [[e.kind, e.params.amount.value]] : []))
-    spans.forEach(({ shot }, i) => { this.dress(ids[i]!, { ...shot, look }) })
-    this.bed(spans.flatMap(({ shot }, i) => shot.bed ? [{ id: ids[i]!, bed: shot.bed }] : []))
+    spans.forEach(({ shot }, i) => { this.dress(ids[i]!, { ...shot, look, ...(goesOn ? { silent: true } : {}) }) })
+    this.bed(spans.flatMap(({ shot }, i) => goesOn ?? shot.bed ? [{ id: ids[i]!, bed: (goesOn ?? shot.bed)! }] : []))
     if (ids.length === 1) {
       this.follows.set(clip.id, ids[0]!)
       const next = this.soundOf(this.layer(ids[0]!))[0]?.id
