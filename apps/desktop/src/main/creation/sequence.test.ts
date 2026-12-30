@@ -277,4 +277,15 @@ describe('order of time', () => {
     expect(fits(place(5, 40))).toBe(false)
     expect(betweenNeighbours([place(0, 50), place(1, 0)], 0)(place(5, 40))).toBe(true)
   })
+
+  it('does not let a repair turn the time back inside one file', () => {
+    const place = (media_id: string, s: number) => ({ moment: moment(s, { media_id, captured_ms: at(1, 0), room: { start_us: s * S, end_us: (s + 5) * S } }), src_in_us: s * S })
+    const fits = betweenNeighbours([place('one', 60), place('two', 0), place('one', 10), place('one', 30)], 1)
+    expect(fits(place('one', 5))).toBe(true)
+    expect(fits(place('one', 20))).toBe(false)
+    expect(fits(place('three', 20))).toBe(true)
+    const ending = betweenNeighbours([place('two', 0), place('one', 10), place('one', 30), place('one', 20)], 3)
+    expect(ending(place('one', 40))).toBe(true)
+    expect(ending(place('one', 5))).toBe(false)
+  })
 })

@@ -52,7 +52,13 @@ export function betweenNeighbours(at: ReadonlyArray<{ moment: EditorialMoment; s
   const [before, now, after] = [index > 1 ? time(at[index - 1]) : null, time(at[index]), time(at[index + 1])]
   const first = Math.min(before ?? now ?? -Infinity, now ?? Infinity)
   const last = Math.max(after ?? now ?? Infinity, now ?? -Infinity)
-  return r => { const t = time(r); return t === null || (t >= first - LONG_AGO_MS && t <= last + LONG_AGO_MS) }
+  const own = at[index]!
+  const breaks = (r: { moment: EditorialMoment; src_in_us: number }) => at.some((p, i) => {
+    if (i === 0 || i === index || p.moment.media_id !== r.moment.media_id) return false
+    const wrong = (from_us: number) => i < index ? from_us < p.src_in_us : from_us > p.src_in_us
+    return wrong(r.src_in_us) && !(own.moment.media_id === p.moment.media_id && wrong(own.src_in_us))
+  })
+  return r => { const t = time(r); return !breaks(r) && (t === null || (t >= first - LONG_AGO_MS && t <= last + LONG_AGO_MS)) }
 }
 
 const BEAM = 20

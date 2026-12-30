@@ -1729,7 +1729,7 @@ export class CreationEngine {
     const src_in_us = bestStart(p.moment, p.length_us)
     const span = { start_us: src_in_us, end_us: src_in_us + p.length_us }
     const faults = (s: Placed) => findingsOf([{ ...s, id: '', t_start_us: 0 }], { missing: 0, scenes: new Map(), kept: new Map() }).length
-    if (faults({ ...p, src_in_us }) >= faults(p) || at.some((o, i) => i !== index && o.moment.media_id === p.moment.media_id && overlapUs(span, { start_us: o.src_in_us, end_us: o.src_in_us + o.length_us }) > 0)) return null
+    if (faults({ ...p, src_in_us }) >= faults(p) || !betweenNeighbours(at, index)({ moment: p.moment, src_in_us }) || at.some((o, i) => i !== index && o.moment.media_id === p.moment.media_id && overlapUs(span, { start_us: o.src_in_us, end_us: o.src_in_us + o.length_us }) > 0)) return null
     return { moment: p.moment, src_in_us }
   }
 

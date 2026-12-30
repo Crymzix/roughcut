@@ -95,6 +95,12 @@ describe('who owns a sound', () => {
     expect(length_us).toBe(4 * S)
     expect(parts).toMatchObject([{ kind: 'dialogue', speech: [{ start_us: S, end_us: 2 * S }], offset_us: 0 }, { kind: 'music', speech: [] }])
   })
+  it('measures the sync of the sound of a shot, but not of a background sound under it', () => {
+    const late = { src_in_us: 0, src_out_us: 4 * S }
+    const offsets = (role: string) => scene([track('1', [clip]), track('2', [audio('a', 'v', role, late)])]).parts.map(p => p.offset_us)
+    expect(offsets('dialogue')).toEqual([2 * S])
+    expect(offsets('sfx')).toEqual([0])
+  })
   it('knows a silent track, a track that plays alone, and a clip without sound', () => {
     expect(scene([track('1', [clip]), track('2', [audio('a', 'v', 'dialogue')], { muted: true })]).parts[0]).toMatchObject({ muted: true })
     expect(scene([track('1', [clip]), track('2', [audio('a', 'v', 'dialogue')]), track('3', [audio('m', 'm', 'music')], { solo: true })]).parts.map(p => p.muted)).toEqual([true, false])

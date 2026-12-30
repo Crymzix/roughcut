@@ -42,7 +42,7 @@ export interface SoundPart {
   yours: boolean
   /** The level of this part in its file, or null when the app did not measure it. */
   source_db: number | null
-  /** How far the sound is from its picture. */
+  /** How far the sound is from its picture. A background sound has no picture of its own, so it is 0. */
   offset_us: number
   media?: string
   src_in_us?: number
@@ -67,7 +67,7 @@ export function sceneOf(project: Project, about: { speech: (media: string) => re
     const source = { start_us: p.src_in_us, end_us: p.src_out_us }
     const speech = p.role === 'music' ? [] : about.speech(p.media).filter(s => over(s, source) > 0).map(s => ({ start_us: s.start_us + move, end_us: s.end_us + move }))
     const picture = live.find(({ layer: v }) => v.params.kind === 'VideoClip' && v.params.media === p.media && linked(l.id).includes(v.id))?.layer
-    const offset_us = picture?.params.kind === 'VideoClip' ? move - (picture.t_start_us - picture.params.src_in_us) : 0
+    const offset_us = p.role !== 'sfx' && picture?.params.kind === 'VideoClip' ? move - (picture.t_start_us - picture.params.src_in_us) : 0
     return [{ layer: l.id, start_us: l.t_start_us, end_us: l.t_end_us, kind: p.role === 'music' ? 'music' : p.role === 'voiceover' || speech.length ? 'dialogue' : 'ambience', speech,
       muted: silent || p.mute || (p.gain_db.mode === 'Static' && p.gain_db.value <= -60), yours: about.edited.has(l.id), source_db: about.level(p.media, source), offset_us, media: p.media, src_in_us: p.src_in_us,
       songs: p.role === 'music' ? [] : (about.songs?.(p.media) ?? []).filter(s => over(s, source) > 0).map(s => ({ start_us: s.start_us + move, end_us: s.end_us + move })) }]
