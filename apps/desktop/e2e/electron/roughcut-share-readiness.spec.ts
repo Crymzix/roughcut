@@ -33,6 +33,8 @@ test('a video without sound says that it needs work, shows no score, and the use
 
     const part = page.getByRole('region', { name: 'This video needs more work' })
     await expect(part).toBeVisible()
+    await expect(part.getByText(/^Unplanned silence/)).toBeVisible()
+    await expect(page.getByText(/of the video has no sound/), 'the same fault does not show two times').toHaveCount(0)
     await expect(page.locator('.creation-view')).not.toContainText(/\d+\s*\/\s*100/)
     if (OUT) { mkdirSync(OUT, { recursive: true }); await part.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(OUT, 'readiness-needs-work.png') }) }
     await expect(page.locator('.creation-view').getByRole('button', { name: /^Export/ })).toBeEnabled()

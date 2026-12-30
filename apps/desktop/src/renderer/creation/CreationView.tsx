@@ -403,6 +403,10 @@ const soundLines = (sound: SoundReview | undefined) => {
   return all.filter((f) => f.code !== "unexpected_silence" || !all.some((o) => o.code === "excessive_silence")).slice(0, 4);
 };
 
+/** Findings about the whole video that the readiness already names. A finding at one place stays, because its time helps. */
+const NAMED_BY: Partial<Record<Readiness["parts"][number]["reasons"][number]["code"], string>> = { weak_opening: "weak_opening", weak_ending: "weak_ending", silent_parts: "excessive_silence" };
+const namedIn = (readiness: Readiness | undefined) => new Set(readiness?.parts.flatMap((p) => p.reasons.flatMap((r) => NAMED_BY[r.code] ?? [])));
+
 const WORST_FIRST = { poor: 0, fair: 1, unknown: 2, good: 3 } as const;
 
 function ReadinessView({ readiness }: { readiness: Readiness }) {
@@ -427,6 +431,7 @@ function Notes({ version }: { version: CreationVersion }) {
   const { t } = useTranslation();
   const { review, notes } = version;
   if (!review && !notes.length) return null;
+  const named = namedIn(review?.readiness);
   return (
     <ul className="creation-notes">
       {notes.filter((n) => n.code !== "events_missing" || !version.story).map((n) => (
@@ -436,10 +441,10 @@ function Notes({ version }: { version: CreationVersion }) {
       {review && (review.issues.length === 0 ? !review.editorial?.length && !review.sound?.findings.length && <li>{t("creation.checked")}</li> : review.issues.slice(0, 5).map((i, n) => (
         <li key={`${i.code}${i.at_us}${n}`}>{formatMediaDuration(i.at_us)}: {t(`assistant.review_${i.code}`, { value: i.value })}</li>
       )))}
-      {review?.editorial?.filter((f) => f.code !== "missing_event").slice(0, 5).map((f, n) => (
+      {review?.editorial?.filter((f) => f.code !== "missing_event" && !named.has(f.code)).slice(0, 5).map((f, n) => (
         <li key={`${f.code}${f.start_us}${n}`}>{formatMediaDuration(f.start_us)}: {t(`creation.finding.${f.code}`, { value: f.value, count: f.value })}</li>
       ))}
-      {soundLines(review?.sound).map((f) => (
+      {soundLines(review?.sound).filter((f) => !named.has(f.code)).map((f) => (
         <li key={`${f.code}${f.start_us}`}>{formatMediaDuration(f.start_us)}: {t(`creation.sound.${f.code}`, { value: Math.abs(f.value), count: Math.abs(f.value) })}</li>
       ))}
       {review && review.repairs > 0 && <li>{t("creation.repairs", { count: review.repairs })}</li>}
