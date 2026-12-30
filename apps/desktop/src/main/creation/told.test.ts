@@ -84,4 +84,9 @@ describe('a video that follows the sentences of the user', () => {
     expect(lines.length).toBeGreaterThan(1)
     lines.slice(1).forEach((l, i) => { expect(l.start_us).toBe(lines[i]!.end_us) })
   })
+
+  it('leaves no single word on the last line', () => {
+    const lines = wordsOf({ text: 'Then it got dark, and the lights came on.', start_us: 0, end_us: 4 * S }).map(l => l.text)
+    expect(lines).toEqual(['Then it got dark, and', 'the lights came on.'])
+  })
 })

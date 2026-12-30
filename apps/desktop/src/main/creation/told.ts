@@ -38,13 +38,18 @@ const WORDS_IN_US = 200_000
 export const spokenUs = (line: ToldLine): number => line.length_us ?? Math.round(1e6 * line.text.length / READ_CHARS_PER_S)
 const leastUs = (line: ToldLine) => (line.media_id ? VOICE_LEAD_US : 0) + spokenUs(line)
 
-const LINE_CHARS = 42
+/** A caption of this length fits one line of a square video. */
+const LINE_CHARS = 32
 /** The words of a step for the screen, in short lines that share its time. */
 export function wordsOf({ text, start_us, end_us }: Pick<ToldStep, 'text' | 'start_us' | 'end_us'>): Array<{ start_us: number; end_us: number; text: string }> {
   const lines: string[] = []
+  const even = text.length / Math.ceil(text.length / LINE_CHARS)
+  let past = 0
   for (const word of text.split(/(?<=\s)/)) {
-    if (lines.length && (lines.at(-1)! + word).trimEnd().length <= LINE_CHARS) lines[lines.length - 1] += word
+    const line = lines.at(-1)
+    if (line !== undefined && (line + word).trimEnd().length <= LINE_CHARS && past + word.length / 2 <= even * lines.length) lines[lines.length - 1] += word
     else lines.push(word)
+    past += word.length
   }
   const [from, stop] = [start_us + WORDS_IN_US, end_us - WORDS_IN_US]
   const all = lines.reduce((n, l) => n + l.length, 0)

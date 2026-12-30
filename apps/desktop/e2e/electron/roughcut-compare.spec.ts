@@ -155,7 +155,7 @@ for (const [index, config] of WANTED.entries()) test(`configuration ${config}`, 
     const engine = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>) : []
     const provenance = provenanceOf({
       requested: { config, without: WITHOUT[config]!, cloud: cloud ? { watches: cloud.watches, directs: cloud.directs } : null, replay }, engine, stored: storedIn(userDataDir, engine, new Date(began).toISOString()),
-      study, better: better ?? null, failed,
+      study, better: STORY ? null : better ?? null, failed,
       video: { version: shown.id, kind: shown.kind, directed: shown.directed !== null, on_timeline: after.current === shown.id && !after.edited, same_file: hashOf(video) === hashOf(shown.preview!), same_length: Math.abs(length_us - shown.length_us) <= 1e6 / fps },
     })
     const run: CompareRun = {

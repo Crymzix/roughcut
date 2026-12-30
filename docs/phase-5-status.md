@@ -14,6 +14,8 @@ The owner said about the fourth video: it gets better, it has no cohesive story,
 
 The files agree. The app saw only four events in the day, the story model chose only the order of these four blocks, one block filled more than half of the video, and no words joined the parts. A test asked the local model for five to seven steps from the descriptions of all shots. The steps were weak: neighbor shots, repeated places and invented feelings. Only the person who was there knows the story, so the app now asks for it.
 
+A fifth video follows seven test sentences, with the sentences as text and without a voice. It is 34 seconds long and has 14 shots. In a sheet with one picture of each second, all seven sentences have pictures that fit, in the order of the day. One shot in the restaurant is weak, and the live music still breaks two times. The owner has not rated it. The record of this run says `fallback`, because the check expected the version of the app and not the version of the story. The check is correct now, but the run was not repeated.
+
 ## State of each release
 
 | Release | State | What works | Open |
