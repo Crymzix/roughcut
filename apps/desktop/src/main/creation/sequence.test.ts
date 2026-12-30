@@ -262,6 +262,16 @@ describe('order of time', () => {
     expect(shown).toEqual([...shown].sort((a, b) => a - b))
   })
 
+  it('keeps the order of time also when a better picture waits in an earlier part', () => {
+    for (let seed = 0; seed < 12; seed++) {
+      const parts = Array.from({ length: 40 }, (_, i) => moment(i + seed * 100, { media_id: `m${i % 4}`, captured_ms: at(1, 4 * (i % 4)), room: { start_us: Math.floor(i / 4) * 15 * S, end_us: (Math.floor(i / 4) * 15 + 5) * S } }))
+      const next = Array.from({ length: 8 }, (_, i) => moment(50 + i + seed * 100, { captured_ms: at(2, i) }))
+      const shown = makeSequence(input([...parts, ...next], { length_s: 60, seed })).shots.slice(1)
+      const back = shown.filter((b, i) => shown.slice(0, i).some(a => a.moment.media_id === b.moment.media_id && a.src_in_us > b.src_in_us))
+      expect(back, `seed ${seed}`).toEqual([])
+    }
+  })
+
   it('leaves room for each event when one event has most of the footage', () => {
     const market = Array.from({ length: 80 }, (_, i) => moment(i, { media_id: `m${i % 4}`, captured_ms: at(1, 0), room: { start_us: i * 10 * S, end_us: (i * 10 + 5) * S } }))
     const dinner = Array.from({ length: 24 }, (_, i) => moment(100 + i, { media_id: `d${i % 4}`, captured_ms: at(2, 0), room: { start_us: i * 10 * S, end_us: (i * 10 + 5) * S } }))

@@ -65,7 +65,7 @@ const BEAM = 20
 const MOST_REPEATS = 10
 /** Inside one event, different files that are nearer in time than this can go in each order. */
 const LONG_AGO_MS = 3 * 60_000
-const LONG_AGO_COST = 0.2
+const LONG_AGO_COST = 0.9
 const RETURN_COST = 0.08
 const SMEARED_COST = 0.3
 /** For each shot of one event above its share. */
