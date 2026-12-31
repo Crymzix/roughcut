@@ -73,9 +73,9 @@ export async function setVersion(version, root = ROOT) {
 // build), but the Linux targets keep their packaging conventions — `x86_64` for
 // AppImage and `amd64` for deb — even though both build with arch=x64.
 export const INSTALLERS = {
-  'latest.yml': ['WeftCut-win-x64.exe'],
-  'latest-linux.yml': ['WeftCut-linux-x86_64.AppImage', 'WeftCut-linux-amd64.deb'],
-  'latest-mac.yml': ['WeftCut-mac-arm64.zip', 'WeftCut-mac-arm64.dmg'],
+  'latest.yml': ['Roughcut-win-x64.exe'],
+  'latest-linux.yml': ['Roughcut-linux-x86_64.AppImage', 'Roughcut-linux-amd64.deb'],
+  'latest-mac.yml': ['Roughcut-mac-arm64.zip', 'Roughcut-mac-arm64.dmg'],
 }
 
 // Refuse a partial or stale release BEFORE creating/uploading a draft. Stream
@@ -91,7 +91,7 @@ export async function validateAssets(directory, version) {
   // Linux updates, and the AppImage's own sha512/size check below covers it.
   // Only the DMG gets a blockmap file nothing consumes.
   const required = [
-    ...Object.values(INSTALLERS).flat(), 'WeftCut-win-x64.exe.blockmap', 'WeftCut-mac-arm64.zip.blockmap',
+    ...Object.values(INSTALLERS).flat(), 'Roughcut-win-x64.exe.blockmap', 'Roughcut-mac-arm64.zip.blockmap',
     ...Object.keys(INSTALLERS),
   ]
   const names = await fs.readdir(directory)
@@ -100,7 +100,7 @@ export async function validateAssets(directory, version) {
       throw new Error(`Missing release asset: ${file}`)
     }
   }
-  const allowed = new Set([...required, 'WeftCut-mac-arm64.dmg.blockmap'])
+  const allowed = new Set([...required, 'Roughcut-mac-arm64.dmg.blockmap'])
   for (const name of names) {
     if (!allowed.has(name)) throw new Error(`Unexpected release asset: ${name}`)
   }
@@ -144,7 +144,7 @@ export function releaseNotes(upgrade = null) {
     '',
     `- **Windows** — run ${code(exe)}. The app keeps itself current: new versions download in the background and install when you quit.`,
     `- **Linux** — ${code(appImage)} (mark it executable first) or ${code(deb)}. Self-updates like Windows.`,
-    `- **macOS (Apple Silicon, macOS 14 or newer)** — open ${code(dmg)} and drag WeftCut into Applications. ` +
+    `- **macOS (Apple Silicon, macOS 14 or newer)** — open ${code(dmg)} and drag Roughcut into Applications. ` +
       'The app is signed with Developer ID and notarized by Apple, and self-updates like Windows once it runs from Applications.',
     '',
   ].join('\n')

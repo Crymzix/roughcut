@@ -821,9 +821,9 @@ jobs:
           retention-days: 5
           if-no-files-found: error
           path: |
-            apps/desktop/release/WeftCut-mac-arm64.dmg
-            apps/desktop/release/WeftCut-mac-arm64.zip
-            apps/desktop/release/WeftCut-mac-arm64.zip.blockmap
+            apps/desktop/release/Roughcut-mac-arm64.dmg
+            apps/desktop/release/Roughcut-mac-arm64.zip
+            apps/desktop/release/Roughcut-mac-arm64.zip.blockmap
             apps/desktop/release/latest-mac.yml
             apps/desktop/release/notary-submission.json
 
@@ -834,9 +834,9 @@ jobs:
           retention-days: 5
           if-no-files-found: error
           path: |
-            apps/desktop/release/WeftCut-mac-arm64.dmg
-            apps/desktop/release/WeftCut-mac-arm64.zip
-            apps/desktop/release/WeftCut-mac-arm64.zip.blockmap
+            apps/desktop/release/Roughcut-mac-arm64.dmg
+            apps/desktop/release/Roughcut-mac-arm64.zip
+            apps/desktop/release/Roughcut-mac-arm64.zip.blockmap
             apps/desktop/release/latest-mac.yml
 
   release:
