@@ -16,7 +16,7 @@ architectural decisions in [`docs/adr/`](docs/adr/).
 
 ## Contributing from a fork
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening an upstream issue or PR: it decides whether the work needs an accepted issue first and what the PR must show. Open upstream PRs one at a time, and only when your human asks.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) is for Roughcut. For an issue or PR to WeftCut, read the contributing guide in the WeftCut repository first. Open upstream PRs one at a time, and only when your human asks.
 
 ## Working rules
 

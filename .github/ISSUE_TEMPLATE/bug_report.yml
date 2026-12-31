@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version
       description: Help → About → **Copy Version Info**, pasted here.
-      placeholder: WeftCut 0.1.0 | Electron 44.1.1 | Chrome 152 | win32 x64
+      placeholder: Roughcut 0.9.3 | Electron 44.1.1 | Chrome 152 | darwin arm64
     validations:
       required: true
   - type: dropdown
@@ -56,7 +56,7 @@ body:
       description: >
         Needed for anything in preview or export — those lanes run on the GPU and
         behaviour varies by vendor and driver. Skip it otherwise.
-      placeholder: NVIDIA RTX 3050, driver 566.36
+      placeholder: Apple M5, or NVIDIA RTX 3050 with driver 566.36
   - type: textarea
     id: logs
     attributes:

@@ -1,6 +1,6 @@
 name: Agent / MCP issue
 description: An MCP client drives the editor wrongly, or a tool misbehaves.
-labels: ["bug", "mcp"]
+labels: ["bug"]
 body:
   - type: input
     id: version

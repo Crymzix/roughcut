@@ -1,43 +1,23 @@
-# Security Policy
+# Security
 
-## Supported versions
+Roughcut is under development and has no public release. Security fixes go to `develop`.
 
-WeftCut is pre-1.0. Security fixes land on the latest release and on `main`;
-there are no maintained release branches yet.
+## Report a problem
 
-## Reporting a vulnerability
+1. Open an [issue](https://github.com/Crymzix/roughcut/issues/new/choose) with the title "Security report". Do not write any details in it, because issues are public.
+2. The owner answers with a private way to send the details.
+3. Send the commit, the steps to reproduce the problem, and what an attacker can do with it.
 
-Use GitHub's [private vulnerability reporting](https://github.com/WeftCut/WeftCut/security/advisories/new) — the report stays
-private until a fix ships, and it gives us one place to work the issue rather
-than a mail thread. Email **voidgun1998@gmail.com** instead if you'd rather not
-go through GitHub.
+## What is important
 
-Either way, include what you found, the version or commit you saw it on, and a
-minimal reproduction if you have one. Please don't open a public issue for
-anything exploitable.
+- **The MCP server.** It listens on this computer only and gives an agent the tools of the editor. A client must not reach files, commands or data outside those tools.
+- **Local file addresses.** `weftcut-media://` and `motif://` give local files to the window. A path must not leave its permitted folder.
+- **Files from other people.** A project, a media file or a Motif must not run code outside its sandbox.
+- **Keys and permissions.** The app must not show or log a key, and must not send data to a service without the permission of the user.
 
-I aim to acknowledge within a week. This is a one-person project, so treat that
-as best effort rather than a guaranteed response time. When a fix ships you'll
-be credited in the release notes unless you'd rather not be.
+[docs/security.md](docs/security.md) describes the protection in the app.
 
-## What's worth reporting
+## Not in this list
 
-The parts of WeftCut most worth your attention:
-
-- **The MCP server.** It binds to localhost and exposes the editor as a tool
-  surface, which makes it the largest attack surface in the app. Anything that
-  lets a client reach files, commands, or state beyond what the tool catalog
-  exposes is in scope.
-- **The custom protocol handlers.** `weftcut-media://` and `motif://` serve
-  local files to the renderer; path traversal or scope escape through either is
-  in scope.
-- **Project, media, and motif inputs.** Motif templates are user-authored web
-  content rendered by the app. Anything that lets a project file, a media file,
-  or a motif escape its intended sandbox and run code is in scope.
-
-## Out of scope
-
-- Vulnerabilities in the bundled FFmpeg binaries themselves — report those
-  upstream to FFmpeg. Do tell me as well if WeftCut's usage is what makes one
-  reachable.
-- Findings that assume the attacker already has code execution on the machine.
+- Faults in FFmpeg itself: report them to FFmpeg. Tell us if Roughcut makes the fault reachable.
+- Attacks that need control of the computer first.
