@@ -18,6 +18,7 @@ import { AUDIO_FX_OUT_LABEL, buildFilterComplex, chainMeasurements, measurementK
 import { CONFORM_SAMPLE_RATE } from '../../shared/audioEffects/conform'
 import { staticParams, type AudioEffectEntry, type ChainEntry } from '../../shared/audioEffects/catalog'
 import { DENOISE } from '../../shared/audioEffects/denoise'
+import { VOICE } from '../../shared/audioEffects/voice'
 
 const sp = (value: number) => ({ mode: 'Static' as const, value })
 
@@ -54,13 +55,12 @@ function fixtureBytes(): Uint8Array {
   return new Uint8Array(pcm.buffer)
 }
 
-function runGraph(ffmpeg: string, graph: string | null, label: string): void {
+function runGraph(ffmpeg: string, graph: string | null, label: string, input = fixtureBytes()): Float32Array {
   expect(graph, label).not.toBeNull()
   const dir = mkdtempSync(join(tmpdir(), 'weftcut-audiofx-'))
   try {
     const src = join(dir, 'in.f32')
     const dst = join(dir, 'out.f32')
-    const input = fixtureBytes()
     writeFileSync(src, input)
     const r = spawnSync(ffmpeg, [
       '-y', '-hide_banner', '-nostats', '-loglevel', 'error',
@@ -74,7 +74,9 @@ function runGraph(ffmpeg: string, graph: string | null, label: string): void {
     // Byte equality is the invariant the bake primitive asserts: the concat
     // pre-roll must come back off exactly, or the artifact no longer aligns 1:1
     // with the conform it replaces.
-    expect(readFileSync(dst).byteLength, where).toBe(input.byteLength)
+    const out = readFileSync(dst)
+    expect(out.byteLength, where).toBe(input.byteLength)
+    return new Float32Array(new Uint8Array(out).buffer)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -102,5 +104,40 @@ describe.skipIf(FFMPEG === null)(shippedFfmpegTitle('denoise graph through the s
       entry({ profile_in_us: 0, profile_out_us: 20_003, strength: 24, margin: 4 }),
     ]
     runGraph(FFMPEG as string, buildFilterComplex(chain, ctxFor(chain, -34)), 'two denoise stages')
+  })
+})
+
+describe.skipIf(FFMPEG === null)(shippedFfmpegTitle('voice graph through the shipped ffmpeg'), () => {
+  const voice = (strength: number): ChainEntry => {
+    const effect: AudioEffectEntry = { id: 'v', kind: 'audio.voice', enabled: true, params: { strength: sp(strength) } }
+    return { effect, descriptor: VOICE, params: staticParams(effect, VOICE) }
+  }
+  const level = (v: Float32Array) => 20 * Math.log10(Math.sqrt(v.reduce((n, x) => n + x * x, 0) / v.length))
+  const RATE = CONFORM_SAMPLE_RATE
+  /** One second of noise, then one second of a tone over the same noise. */
+  const spoken = () => {
+    let seed = 0x2545f491
+    return Float32Array.from({ length: 2 * RATE }, (_, i) => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return ((seed / 0xffffffff) * 2 - 1) * 0.006 + (i < RATE ? 0 : 0.3 * Math.sin(2 * Math.PI * 440 * i / RATE))
+    })
+  }
+
+  it('lowers the noise between the words more than the words, and more with more strength', () => {
+    const input = spoken()
+    const gap = (v: Float32Array) => level(v.subarray(1.3 * RATE, 1.9 * RATE)) - level(v.subarray(0.3 * RATE, 0.9 * RATE))
+    const [weak, strong] = [10, 100].map(strength => {
+      const chain = [voice(strength)]
+      return gap(runGraph(FFMPEG as string, buildFilterComplex(chain, ctxFor(chain, level(input))), `strength ${strength}`, new Uint8Array(input.buffer)))
+    })
+    expect(weak).toBeGreaterThan(gap(input))
+    expect(strong).toBeGreaterThan(weak!)
+  })
+
+  it('leaves a silent file alone, and goes together with the denoise', () => {
+    const quiet = [voice(50)]
+    runGraph(FFMPEG as string, buildFilterComplex(quiet, ctxFor(quiet, null)), 'silence')
+    const both = [entry({ profile_in_us: 0, profile_out_us: 20_003, strength: 12, margin: 8 }), voice(50)]
+    runGraph(FFMPEG as string, buildFilterComplex(both, ctxFor(both, -34)), 'denoise, then voice')
   })
 })

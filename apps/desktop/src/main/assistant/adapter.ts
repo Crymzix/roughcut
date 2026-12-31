@@ -5,7 +5,7 @@ import type { CLIP_SOUNDS, CreativePlan, EditChanges, EditCommand, PlanSceneView
 import type { CropPath, Retention } from '../creation/crop-path'
 import { keyAt, type Steady } from '../creation/stabilize'
 import type { ActorHandle } from '../state/actor'
-import type { Composition, Layer, MediaItem, Project, Track } from '../state/model'
+import type { Animated, Composition, Layer, MediaItem, Project, Track } from '../state/model'
 import { frameGrid, snapOnGrid } from '../state/snap'
 
 /** A refused edit. The message goes to the model, so it says what to do. */
@@ -121,6 +121,8 @@ export interface EditorAdapter {
   /** Change the level of the sound that the app laid. */
   level(title: string, delta_db: number): EditOutcome
   restore(title: string, cutting: Cutting): void
+  /** Gives one clip a new crop and a correction of the shake, as an edit of the user. The clip can be in any composition. */
+  frame(layerId: string, shot: Pick<CutShot, 'focus' | 'path' | 'steady'>): void
   getProject(): Project
   getTimeline(): TimelineView
   getSelection(layerIds: readonly string[]): string[]
@@ -234,10 +236,10 @@ class Rehearsal {
   /** A replaced clip is a new layer, but later commands of the batch still use the old id. */
   private readonly replacedBy = new Map<string, string>()
 
-  constructor(private readonly actor: ActorHandle, private readonly mine: (l: Layer) => boolean, private readonly scope: Scope) {}
+  constructor(private readonly actor: ActorHandle, private readonly mine: (l: Layer) => boolean, private readonly scope: Scope, private readonly within?: string) {}
 
   project(): Project { return this.actor.snapshot() }
-  root(): Composition { return rootOf(this.project()) }
+  root(): Composition { return this.within ? this.project().compositions[this.within]! : rootOf(this.project()) }
 
   private call<T>(name: string, args: Record<string, unknown>): T {
     const answer = this.actor.mcpCall(name, JSON.stringify(args))
@@ -693,10 +695,24 @@ class Rehearsal {
 
   private lastFrame(l: Layer): number { return this.grid(l.t_end_us - 1e6 * this.root().fps.den / this.root().fps.num) }
 
-  private dress(id: string, shot: CutShot): void {
+  /** The tracks of a clip with a new crop. An earlier turn or movement goes away. */
+  frame(id: string, shot: Pick<CutShot, 'focus' | 'path' | 'steady'>): Array<[string, Animated<number>]> {
+    this.call('update_layer_params', { layer_id: id, patch: { kind: 'VideoClip', rotation_deg: 0, anchor_x: 0.5, anchor_y: 0.5 } })
+    this.fit(id, { ...shot, focus: shot.focus ?? { x: 0.5, y: 0.5 } })
+    const { params } = this.layer(id)
+    if (params.kind !== 'VideoClip' || params.transform.position.mode !== 'XY') throw new EditRefused('This clip follows a path.')
+    const { position, scale_x, scale_y, rotation_deg, anchor_x, anchor_y } = params.transform
+    return Object.entries({ x: position.x, y: position.y, scale_x, scale_y, rotation_deg, anchor_x, anchor_y })
+  }
+
+  private fit(id: string, shot: Pick<CutShot, 'focus' | 'path' | 'steady'>): void {
     if (shot.focus) this.reframe(id, shot.focus)
     if (shot.steady) this.hold(id, shot.steady)
     else if (shot.path) this.pan(id, shot.path)
+  }
+
+  private dress(id: string, shot: CutShot): void {
+    this.fit(id, shot)
     const l = this.layer(id)
     if (shot.zoom && l.params.kind === 'ImageOverlay' && l.params.transform.scale_x.mode === 'Static') {
       const scale = l.params.transform.scale_x.value
@@ -1077,6 +1093,14 @@ export function editorAdapter(deps: { actor: () => ActorHandle; client: string; 
       if (cutting.root_id !== base.root_id) throw new EditRefused('This version belongs to a different timeline.')
       const ids = (p: Cutting) => Object.values(p.compositions).flatMap(c => c.tracks.flatMap(t => t.layers.map(l => l.id)))
       actor.adopt(base, { ...base, compositions: structuredClone(cutting.compositions) }, title, [...new Set([...ids(base), ...ids(cutting)])], deps.client)
+    },
+    frame(layerId, shot) {
+      const actor = deps.actor()
+      const home = Object.values(actor.snapshot().compositions).find(c => c.tracks.some(t => t.layers.some(l => l.id === layerId)))
+      if (!home) throw new EditRefused('This clip is not on the timeline.')
+      const entries = new Rehearsal(actor.rehearse(), () => true, { allowProtected: true }, home.id).frame(layerId, shot)
+      const answer = actor.dispatch('update_layer_param_tracks', { layer: layerId, entries: structuredClone(entries) })
+      if (!answer.ok) throw new EditRefused(JSON.stringify(answer.error))
     },
     getProject: () => deps.actor().snapshot(),
     getTimeline() {

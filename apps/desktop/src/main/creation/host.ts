@@ -1,6 +1,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, promises as fs } from 'node:fs'
 import path from 'node:path'
+import { effectiveChain } from '../../shared/audioEffects/catalog'
+import type { AudioFxSnapshot } from '../../shared/audioEffects/status'
 import type { EditorAdapter } from '../assistant/adapter'
+import { createNodeAudioFxFs } from '../audioFx/fxPaths'
 import { renderHidden } from '../assistant/host'
 import { BEAT_RATE, decodeMono, findBeats } from '../library/beats'
 import { withSmallCopy } from '../library/small-copy'
@@ -14,6 +17,7 @@ import type { VideoWatcher } from '../video/watcher'
 import { measureCamera, remembered } from './camera-motion'
 import type { Think } from './director'
 import { CreationEngine, ENGINE_PARTS } from './engine'
+import { ClipTools, measureLoudness } from './clip-tools'
 import { isSound, mediaIn } from './files'
 import { measureReference } from './reference'
 import { ReplayedPlan } from './replay'
@@ -26,6 +30,40 @@ import { CreationStore } from './store'
 import { cleanVoice } from './voice'
 
 const SHORTEST_REFERENCE_SHOT_US = 200_000
+
+type Pool = Parameters<typeof withSmallCopy>[1]
+const smallCopyIn = (pool: Pool) => async (item: MediaItem, signal: AbortSignal) => {
+  const { path_abs, metadata, decode_route: r } = await withSmallCopy(item, pool, signal)
+  const small = r.route === 'bypass' ? null : r.quick_proxy
+  return { path_abs, metadata, picture: small && existsSync(small) ? small : path_abs }
+}
+const cameraIn = (pool: Pool) => {
+  const smallOf = smallCopyIn(pool)
+  return remembered(async (item, size, start_us, length_us, fps, signal) => measureCamera((await smallOf(item, signal)).picture, size, start_us, length_us, fps, signal))
+}
+
+export function openClipTools({ host, editor, library, effects }: {
+  host: Pick<TsActorHost, 'actor' | 'openedProject'>
+  editor: EditorAdapter
+  library: () => FootageLibrary | null
+  effects: () => AudioFxSnapshot
+}): ClipTools {
+  const disk = createNodeAudioFxFs()
+  return new ClipTools({
+    actor: () => host.actor, editor, loudness: measureLoudness,
+    camera: cameraIn(() => host.openedProject() ? host.actor.snapshot().media_pool : null),
+    subjects: async (id, start, length) => library()?.subjects(id, start, length) ?? null,
+    focus: async (id, times) => library()?.focus(id, times) ?? [],
+    heard: (project, layer) => {
+      const item = layer.params.kind === 'Audio' ? project.media_pool[layer.params.media] : undefined
+      if (!item) return null
+      if (!effectiveChain(layer, { duration_us: item.metadata.duration_us }).length) return { file: item.path_abs }
+      const state = effects()[layer.id]
+      const head = state?.ready && state.ready.sig === state.desired_sig ? disk.readHeader(state.ready.audio_path) : null
+      return head ? { file: state!.ready!.audio_path, channels: new DataView(head.buffer, head.byteOffset).getUint32(16, true) } : null
+    },
+  })
+}
 
 export function openCreation({ dir, previews, documents, host, library, editor, send, think, videos, evaluate, holdFullCopies, hear, backend }: {
   dir: string
@@ -46,11 +84,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
   mkdirSync(dir, { recursive: true })
   mkdirSync(previews, { recursive: true })
   const pool = () => host.openedProject() ? host.actor.snapshot().media_pool : null
-  const smallOf = async (item: MediaItem, signal: AbortSignal) => {
-    const { path_abs, metadata, decode_route: r } = await withSmallCopy(item, pool, signal)
-    const small = r.route === 'bypass' ? null : r.quick_proxy
-    return { path_abs, metadata, picture: small && existsSync(small) ? small : path_abs }
-  }
+  const smallOf = smallCopyIn(pool)
   const locked = () => host.exportJobs!.isActive() || !!host.projectOperationPending?.()
   return new CreationEngine({
     store: new CreationStore(path.join(dir, 'creation.db')), library, editor, send, previews, locked, holdFullCopies, think,
@@ -81,7 +115,7 @@ export function openCreation({ dir, previews, documents, host, library, editor, 
       const [signals, kinds] = await Promise.all([measureVideo(picture, metadata.audio ? path_abs : null, signal), metadata.audio ? soundKinds(path_abs, hear, signal) : null])
       return { ...signals, kinds }
     },
-    camera: remembered(async (item, size, start_us, length_us, fps, signal) => measureCamera((await smallOf(item, signal)).picture, size, start_us, length_us, fps, signal)),
+    camera: cameraIn(pool),
     measureReference: (file, signal) => measureReference(file, {
       probe: async f => JSON.parse(await backend.probeMedia(f)) as MediaItem, hash: f => backend.hashMediaSource(f), shots: item => findShots(backend, item, SHORTEST_REFERENCE_SHOT_US),
     }, signal),

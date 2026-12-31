@@ -40,9 +40,9 @@ export function measurePreview(file: string, signal: AbortSignal): Promise<Previ
 }
 
 /** The change that brings the sound to the target, or 0 when it is near enough. `limited` is how far earlier changes already went into the limiter. */
-export function levelChange(facts: Pick<PreviewFacts, 'lufs' | 'peak_db'>, limited = 0): number {
+export function levelChange(facts: Pick<PreviewFacts, 'lufs' | 'peak_db'>, limited = 0, most = MOST_CHANGE_DB): number {
   if (facts.lufs === null) return 0
-  const wanted = Math.max(-MOST_CHANGE_DB, Math.min(MOST_CHANGE_DB, TARGET_LUFS - facts.lufs))
+  const wanted = Math.max(-most, Math.min(most, TARGET_LUFS - facts.lufs))
   const change = Math.min(wanted, Math.max(0, roomOf(facts) + MOST_LIMITING_DB - limited))
   return Math.abs(change) < LEVEL_TOLERANCE_DB ? 0 : Math.round(change * 10) / 10
 }

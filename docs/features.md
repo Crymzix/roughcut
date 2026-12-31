@@ -1239,6 +1239,21 @@ Code: `renderer/speech/`, `renderer/commands/speechCommands.ts`;
 `callClipComputeTool` in `main/mcp/server.ts`; the `clipCompute` route in
 `main/state/router.ts`.
 
+## Improve this clip
+
+An Attribute-panel section with up to four buttons for the selected clip. A button shows only when the clip has the picture or the sound that it needs. All four work on this computer, and Undo takes each change back.
+
+- **Stabilize** measures the camera and holds the picture still, with keys on the position, the scale and the rotation.
+- **Reframe** fills the frame and keeps the subject inside it.
+- **Better voice** adds the clip effect `audio.voice`, which can be removed ([audio.md](audio.md)).
+- **Equal loudness** measures the part that plays and sets the volume to the level of the automatic video. The most that it adds is 24 dB, and less when the peaks would clip.
+
+A clip with its own position, size or movement gets a question first: replace it, or keep it. The longest clip is 2 minutes. The app refuses a clip that has a crop or moves on a path, and says why.
+
+**Stabilize refuses many clips from a walking camera.** Near and far things then move in different ways, and no single movement describes the picture. On 26 real clips it improved one, left six that were already still, and refused 19. A wider limit accepted most of them, but the difference between frames then fell by only 0 to 7 percent on most clips, and it rose on some. So the strict limit stays.
+
+Code: `renderer/properties/ClipToolsSection.tsx`, `main/creation/clip-tools.ts`, `shared/audioEffects/voice.ts`. Test: `e2e/electron/roughcut-clip-tools.spec.ts`.
+
 ## Pauses
 
 **Pauses** is an Attribute-panel section on any clip whose sound the

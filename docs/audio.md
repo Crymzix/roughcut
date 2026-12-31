@@ -227,7 +227,7 @@ visible.
 
 An Audio layer's `audio.*` effects (in `Layer.effects`) are rendered once by
 ffmpeg from the media conform into a sibling conform that both mixers read. The
-only kind is `audio.denoise` (`afftdn` with a user-sampled noise profile). The
+kinds are `audio.voice` (a clearer voice, with a noise floor that follows the measured level) and `audio.denoise` (`afftdn` with a user-sampled noise profile). The
 command layer refuses an `audio.*` kind on a non-Audio layer and a visual kind
 on an Audio layer (`EffectKindNotApplicable`), and refuses keyframes on audio
 params (`AudioEffectParamStatic`).

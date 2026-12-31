@@ -1,6 +1,6 @@
 # Implementation status
 
-Last update: 2026-12-30. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-5-status.md](phase-5-status.md) has the current work, [phase-4-status.md](phase-4-status.md) and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. The owner rated two later videos and would share neither. See [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30).
+Last update: 2026-12-31. The app makes a finished video from dropped files, with no prompt and no key. [autonomous-creation.md](autonomous-creation.md) describes it, [creative-intelligence.md](creative-intelligence.md) follows each part, and [roadmap.md](roadmap.md) has the state of each milestone and the next steps. [phase-5-status.md](phase-5-status.md) has the current work, [phase-4-status.md](phase-4-status.md) and [phase-3-status.md](phase-3-status.md) the work before it. Gemini directed three test videos from licensed clips. The owner rated two later videos and would share neither. See [creative-evaluation.md](creative-evaluation.md#the-first-rating-2026-12-30).
 
 ## What works, with proof
 
@@ -8,6 +8,7 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 |---|---|
 | Phone footage (4K HEVC, rotated, variable frame rate) imports, and the originals do not change | `roughcut-foundation.spec.ts` |
 | Manual trim, clip lock, agent edit, checkpoint restore, reopen, 1080×1920 export with a full decode | `roughcut-foundation.spec.ts` |
+| Stabilize, reframe, better voice and equal loudness for one clip, measured in the exported file | `roughcut-clip-tools.spec.ts`, with generated clips |
 | Dashboard, new project form, editor at two sizes | `roughcut-shots.spec.ts` and a visual check of the images |
 | Footage analysis, search, one placed moment, reuse in a second project, and recovery after a forced stop | `roughcut-library.spec.ts`, with one real photo and generated clips |
 | Assistant: setup, consent, plan, reel on the timeline, manual trim kept, protected clip refused, go back, stop, restart, 1080×1920 export with the title | `roughcut-assistant.spec.ts`, with a local stand-in model |
@@ -47,7 +48,7 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,312 pass, 10 skip, 0 fail |
+| Unit | 15,357 pass, 10 skip, 0 fail |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |
@@ -71,6 +72,7 @@ Last update: 2026-12-30. The app makes a finished video from dropped files, with
 
 ## Known limits
 
+- **Stabilize refuses most clips from a walking camera.** It improved 1 of 26 real clips. See [features.md](features.md#improve-this-clip).
 - **The app package has no real signature.** `electron-builder --mac dir` makes `Roughcut.app`, and it opens on this Mac with macOS 14 as the minimum. The seal is local only, so another Mac can refuse the app.
 - **No real request has tested the new voices or the cloned voices.** The requests follow the documents of Google, Alibaba and ElevenLabs. The address of Qwen-Audio is the most uncertain part. See [frontier-models.md](frontier-models.md#voices-for-voiceover).
 - **The cost of a voiceover is not in the month limit** of the assistant. The dialog shows an estimate.

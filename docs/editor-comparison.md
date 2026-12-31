@@ -14,8 +14,8 @@ State of 2026-12-31. The Roughcut side comes from the code. The CapCut side come
 | Background removal without a green screen | Pro | **No** |
 | Masks, blend modes | Not stated | **No**. The project file has a field for the blend mode, but nothing uses it |
 | Motion and camera tracking | Pro | **No** as a tool. The automatic video follows a subject |
-| Stabilization | Not stated | Only in the automatic video |
-| Automatic reframe | Not stated | Only in the automatic video |
+| Stabilization | Not stated | Yes, one button for each clip. It refuses most clips from a walking camera, see [features.md](features.md#improve-this-clip) |
+| Automatic reframe | Not stated | Yes, one button for each clip |
 | Color | Pro, basic filters free | Brightness, contrast, highlights, saturation. **No** curves, wheels, HSL, LUT or filters |
 | Retouch of a face, better quality, relight | Pro | **No** |
 | Automatic captions | Pro | Yes, on this computer, with no fee |
@@ -23,7 +23,7 @@ State of 2026-12-31. The Roughcut side comes from the code. The CapCut side come
 | Text animation | Not stated | Four entrances and three exits, but no control for them in the editor |
 | Remove filler words | Pro | **No**. Pauses: yes |
 | Noise reduction | Sources disagree | Yes |
-| Better voice, equal loudness | Pro | Only in the automatic video |
+| Better voice, equal loudness | Pro | Yes, one button each for each clip |
 | Separate voice and music | Pro | **No** |
 | Voice from text, cloned voice | Free and Pro voices | Yes, through a paid service with the key of the user. No real request has run |
 | Translation and dubbing | Pro | **No** |
@@ -39,7 +39,7 @@ State of 2026-12-31. The Roughcut side comes from the code. The CapCut side come
 
 ## Build order
 
-1. **Tools that exist inside the automatic video.** Stabilization, reframe, equal loudness and better voice become buttons for each clip. The code works already, so this gives the most for the least work.
+1. **Tools that exist inside the automatic video. Done on 2026-12-31.** Stabilization, reframe, equal loudness and better voice become buttons for each clip. The code works already, so this gives the most for the least work.
 2. **Captions and text.** Animated captions word by word, caption styles, controls for the text animation, removal of filler words.
 3. **Speed and picture basics.** Speed curves, freeze frame, reverse, masks, blend modes, LUT files, color curves, more transitions and effects.
 4. **Paid AI tools on this computer.** Background removal first, because macOS has the function. Then tracking of a text or a sticker, separate voice and music, face retouch, smooth slow motion. Each model needs a check of its license and speed.

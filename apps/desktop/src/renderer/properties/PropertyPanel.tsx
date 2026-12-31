@@ -79,6 +79,7 @@ import { Field } from "./Field";
 import { FadeFields } from "./FadeFields";
 import { MotifParamsFrame } from "./MotifParamsFrame";
 import { MotifPropField } from "./MotifPropFields";
+import { ClipToolsSection } from "./ClipToolsSection";
 import { PausesSection } from "./PausesSection";
 import { PropSection } from "./PropSection";
 import { InspectorRow } from "./InspectorRow";
@@ -402,6 +403,7 @@ function LayerPanel({
       {layer.params.kind !== "Audio" && layer.params.kind !== "Color" ? (
         <TransformFields layer={layer} scaleLinked={layer.params.scale_linked} tInLayerUs={tInLayerUs} playheadInSpan={playheadInSpan} onMutated={onMutated} />
       ) : null}
+      <ClipToolsSection key={layer.id} layer={layer} onMutated={onMutated} />
       <PropSection layerKind={layer.kind} sectionId="timing" title={t("property_panel.timing")}>
         <Field label={t("property_panel.t_start")} hint={t("property_panel.t_start_hint")}>
           <AppTimecodeField

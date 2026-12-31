@@ -217,6 +217,7 @@ let installedContent: (id: string) => string | null = () => null
 let assistant: import('./assistant/assistant.js').Assistant | null = null
 let videos: import('./video/watcher.js').VideoWatcher | null = null
 let creation: import('./creation/engine.js').CreationEngine | null = null
+let clipTools: import('./creation/clip-tools.js').ClipTools | null = null
 // Audio-effect bake orchestrator (ADR 0063). Module-scoped for the same reason
 // as `tsHost`: the `backend:invoke` handler and the before-quit hook both reach
 // it, and it does not exist until whenReady has built the actor it subscribes to.
@@ -1452,7 +1453,8 @@ void app.whenReady().then(async () => {
       frame: (id, us) => readMediaFrameDataUrl(backend!, () => tsHost, id, us) }))
   } catch (error) { console.warn('[assistant] not available', error) }
   if (appEditor) try {
-    const { openCreation } = await import('./creation/host.js')
+    const { openClipTools, openCreation } = await import('./creation/host.js')
+    clipTools = openClipTools({ host: tsHost, editor: appEditor, library: () => library, effects: () => audioFxBaker?.snapshot() ?? {} })
     creation = openCreation({ dir: path.join(dataRoot.dataRoot, 'creation'), previews: path.join(dataRoot.cacheDir, 'creation'), documents: () => e2eCreation?.documents ?? app.getPath('documents'),
       host: tsHost, library: () => library, editor: appEditor, send: emitToRenderer, videos: () => videos, evaluate: e2eCreation, holdFullCopies: jobsHoldFullProxies, hear, backend: backend!,
       think: () => localModels?.chatModel() ? (prompt, schema, signal) => localModels!.answer(prompt, schema, signal) : null })
@@ -2144,6 +2146,14 @@ void app.whenReady().then(async () => {
           if (!videos) throw new Error('The assistant cannot open. See the app log.')
           videos.setDirects(args.on === true)
           return creation.directed()
+      }
+    }
+    if (channel.startsWith('clip_')) {
+      if (!clipTools) throw new Error('The clip tools cannot open. See the app log.')
+      switch (channel) {
+        case 'clip_frame': return clipTools.frame(String(args.layerId), args.tool === 'reframe' ? 'reframe' : 'steady', args.replace === true)
+        case 'clip_loudness': return clipTools.loudness(String(args.layerId))
+        case 'clip_stop': clipTools.stop(); return null
       }
     }
     if (channel.startsWith('assistant_')) {

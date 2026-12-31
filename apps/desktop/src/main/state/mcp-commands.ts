@@ -1224,7 +1224,7 @@ function commandErrorArm(e: CommandError, tool?: string): McpToolErrorJson {
   // the client drops `data`, and each refusal is an agent's first encounter
   // with a namespace and a static-only constraint the visual effects don't have. ──
   if (e.error === 'EffectKindNotApplicable') {
-    return { code: 'invalid_params', message: `effect kind '${e.kind}' does not apply to a ${e.layer_kind} layer: the audio.* namespace is for Audio layers and only Audio layers, and a visual effect kind never lands on one. Audio effects (audio.denoise) are offline conform bakes; visual effects are realtime filters. The fix is a different layer or a different kind — project://tracks reports each layer's kind`, data: {
+    return { code: 'invalid_params', message: `effect kind '${e.kind}' does not apply to a ${e.layer_kind} layer: the audio.* namespace is for Audio layers and only Audio layers, and a visual effect kind never lands on one. Audio effects (audio.denoise, audio.voice) are offline conform bakes; visual effects are realtime filters. The fix is a different layer or a different kind — project://tracks reports each layer's kind`, data: {
       error: 'EffectKindNotApplicable', kind: e.kind, layer_kind: e.layer_kind,
     } }
   }
@@ -2020,7 +2020,7 @@ export const MCP_TOOL_DEFS: ReadonlyArray<McpToolDef> = [
   { name: 'add_effect', exec: 'table', annotations: ANN_WRITE,
     description: "Append an effect to a layer's chain (applied last), with `params` as plain numbers, and return its record (`effect_id`, `kind`, `index`, `params`). An unset param is its catalog default (`effects://catalog`: every kind's params, defaults and ranges), and can be keyframed at once as `effects[<effect_id>].params[<key>]`. Visual kinds (\"blur\", \"chromakey\", \"brightness\", \"contrast\", \"highlights\", \"saturation\", \"sharpen\") go on visual layers; the colour controls and sharpen default to 0, no change; chromakey's key colour `keyR`/`keyG`/`keyB` is 0..1, not 0..255. `audio.*` kinds go on Audio layers ONLY, params STATIC ONLY (`AudioEffectParamStatic`); a kind on the wrong layer kind is `EffectKindNotApplicable`. \"audio.denoise\" (`strength`, `margin` dB) does nothing until `profile_in_us`/`profile_out_us`, SOURCE-time bounds of a noise-only span ≥ 250000 µs, are set.",
     inputSchema: { type: 'object', properties: {
-      kind: { type: 'string', enum: [...EFFECT_KINDS], description: 'Catalog key: visual kinds on visual layers, audio.* on Audio layers.' },
+      kind: { type: 'string', enum: [...EFFECT_KINDS], description: 'Visual kinds on visual layers, audio.* on Audio layers.' },
       layer_id: LAYER_ID_SCHEMA,
       params: { type: 'object', description: 'Initial values, param key → number, each within its catalog range, e.g. {"amount": -20}. Omitted keys take the catalog default.', additionalProperties: { type: 'number', description: 'A static value.' } },
     }, required: ['kind', 'layer_id'] },

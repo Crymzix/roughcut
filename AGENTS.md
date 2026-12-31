@@ -6,6 +6,7 @@ Roughcut is a modified build of WeftCut. Read [`docs/implementation-status.md`](
 - Take the display name from `BRAND` in `apps/desktop/src/shared/brand.ts`, or `{{brand}}` in locale text.
 - Never write to source media. Never add a control that does nothing.
 - Do not upload footage, call a paid API, publish, or push without the owner's approval.
+- Work goes to `develop`, the default branch on `origin`. `main` is only for releases.
 - After a UI change, run `roughcut-shots.spec.ts` and look at the images.
 
 ## Upstream instructions

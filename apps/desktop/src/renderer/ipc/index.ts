@@ -1,3 +1,4 @@
+import type { ClipTool, ClipToolAnswer, LoudnessAnswer } from "../../shared/clipTools";
 import type { CreationState, StoryLine, RefineInput } from "../../shared/creation";
 import type { AssistantSend, AssistantSettings, AssistantState, ProviderId } from "../../shared/assistant";
 import type { VideoModel, VideoState } from "../../shared/video";
@@ -889,6 +890,9 @@ export const creationStory = (lines: StoryLine[]): Promise<CreationState> => inv
 export const creationVoice = (sound: Uint8Array): Promise<{ media_id: string; length_us: number }> => invoke("creation_voice", { sound });
 export const creationWatch = (id: string): Promise<CreationState> => invoke<CreationState>("creation_watch", { id });
 
+export const frameClip = (layerId: string, tool: ClipTool, replace: boolean): Promise<ClipToolAnswer> => invoke("clip_frame", { layerId, tool, replace });
+export const levelClip = (layerId: string): Promise<LoudnessAnswer> => invoke("clip_loudness", { layerId });
+export const stopClipTool = (): Promise<void> => invoke("clip_stop");
 export const libraryStatus = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_status");
 export const libraryAnalyze = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_analyze");
 export const libraryCancel = (): Promise<LibraryStatus> => invoke<LibraryStatus>("library_cancel");
