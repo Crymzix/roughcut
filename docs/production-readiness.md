@@ -1,10 +1,10 @@
 # Readiness for a release
 
-State of 2026-12-29. **The app is not ready for other people.** It has no signature, and no person has rated its videos.
+State of 2026-12-31. **The app is not ready for other people.** It has no signature, and no person has rated its videos.
 
 ## Tests
 
-The table is from Phase 3. [implementation-status.md](implementation-status.md) has the results of Phase 4. The package was not built again in Phase 4.
+The table is from Phase 3. [implementation-status.md](implementation-status.md) has the results of Phase 4. The package was built again on 2026-12-31.
 
 | Suite | Result |
 |---|---|
@@ -35,6 +35,8 @@ The table is from Phase 3. [implementation-status.md](implementation-status.md) 
 
 The network block covered the web side only. The main process had no block, but nothing asked it to send.
 
+On 2026-12-31 `electron-builder --mac` made `release/Roughcut-mac-arm64.dmg` (266 MB) with a local seal. The app in it starts on an empty profile, its video decoder answers, and the check of the agent connection passes. No video was made with this package. macOS refuses the app on another Mac until it has a signature and a notarization.
+
 ## Open before a release
 
 | Item | Needs |
@@ -42,6 +44,7 @@ The network block covered the web side only. The main process had no block, but 
 | Developer ID signature and hardened runtime entitlements | The certificate of the owner |
 | Notarization | The Apple account of the owner |
 | Release workflow and update address | The workflow publishes only in the upstream repository, and the app has no update address. Both need a new setup for a release |
+| Update file of a signed build | The `finish` step of `package-macos-release.mjs` writes to `latest-mac.yml`, which the build makes only with an update address |
 | Help links and the bug report | They open the upstream project |
 | Test on a second Mac, and on macOS 14 | Another computer |
 | Dependencies | `npm audit` for the shipped packages reports 1 of low severity |

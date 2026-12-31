@@ -588,6 +588,8 @@ if (process.platform === 'darwin') {
 }
 
 void app.whenReady().then(async () => {
+  // macOS ignores a window's `icon`: an unpackaged run shows the Dock icon of Electron.app.
+  if (!app.isPackaged) app.dock?.setIcon(path.join(import.meta.dirname, '../../build/icon-dock.png'))
   // Windows taskbar identity and notification clicks (ADR 0163). Without an
   // explicit AUMID a run groups under generic "electron.exe" and won't adopt
   // our window icon.

@@ -131,7 +131,7 @@ test('the update zip ships only when its app is the team\'s and Gatekeeper finds
     else verifyZipApp('Fixture.zip', env.APPLE_TEAM_ID, execute)
     assert.equal(fs.existsSync(extracted), false, `extraction left behind after ${failure}`)
     if (!failure) {
-      assert.ok(calls.some(([command, ...args]) => command === 'spctl' && args.at(-1) === path.join(extracted, 'WeftCut.app')))
+      assert.ok(calls.some(([command, ...args]) => command === 'spctl' && args.at(-1) === path.join(extracted, 'Roughcut.app')))
     }
   }
 })

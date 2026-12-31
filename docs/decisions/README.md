@@ -99,3 +99,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Send the style only when the user writes one | The key of the voice cache then stays the same for old voiceovers, and nobody pays for them again. |
 | Let the user write the story, one sentence for each step, and find the shots for it | The owner missed a cohesive story. The local model could not write one: its steps repeated places and invented feelings. |
 | Give the narration of the automatic video a level of its own, with the other sound 12 dB lower under it | A viewer must understand each word, and the place must still be there between the sentences. |
+| Set the Dock icon when the app runs from the source code, with its own picture | macOS ignores the icon of a window and shows the icon of Electron. It draws this picture as it is, so the picture has the usual margin. |

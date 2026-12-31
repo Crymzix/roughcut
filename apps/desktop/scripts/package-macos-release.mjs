@@ -17,9 +17,9 @@ import { fileURLToPath } from 'node:url'
 
 const DESKTOP = fileURLToPath(new URL('../', import.meta.url))
 const RELEASE = path.join(DESKTOP, 'release')
-export const DMG = 'WeftCut-mac-arm64.dmg'
+export const DMG = 'Roughcut-mac-arm64.dmg'
 /// What electron-updater downloads and hands to Squirrel.Mac (docs/releases.md).
-export const ZIP = 'WeftCut-mac-arm64.zip'
+export const ZIP = 'Roughcut-mac-arm64.zip'
 export const MANIFEST = 'latest-mac.yml'
 export const SUBMISSION = 'notary-submission.json'
 
@@ -120,7 +120,7 @@ export function verifyNotarizedDmg(dmgPath, teamId, execute = run) {
   const mount = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-dmg-'))
   execute('hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mount, dmgPath])
   try {
-    const app = path.join(mount, 'WeftCut.app')
+    const app = path.join(mount, 'Roughcut.app')
     verifyDeveloperId(app, teamId, execute)
     execute('spctl', ['--assess', '--type', 'execute', '--verbose=2', app])
   } finally {
@@ -139,7 +139,7 @@ export function verifyZipApp(zipPath, teamId, execute = run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'weftcut-zip-'))
   try {
     execute('ditto', ['-x', '-k', zipPath, dir])
-    const app = path.join(dir, 'WeftCut.app')
+    const app = path.join(dir, 'Roughcut.app')
     verifyDeveloperId(app, teamId, execute)
     execute('spctl', ['--assess', '--type', 'execute', '--verbose=2', app])
   } finally {
@@ -228,7 +228,7 @@ async function main(command) {
       publish: 'never',
       config: signingConfig(env.APPLE_TEAM_ID),
     })
-    const app = path.join(RELEASE, 'mac-arm64/WeftCut.app')
+    const app = path.join(RELEASE, 'mac-arm64/Roughcut.app')
     verifyDeveloperId(app, env.APPLE_TEAM_ID)
     const { parse } = await import('yaml')
     const { mac } = parse(fs.readFileSync(path.join(DESKTOP, 'electron-builder.yml'), 'utf8'))

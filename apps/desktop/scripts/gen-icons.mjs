@@ -22,6 +22,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 const svgPath = join(here, '..', 'src', 'renderer', 'public', 'icons', 'icon.svg')
 const outPath = join(here, '..', 'build', 'icon.png')
 const SIZE = 1024
+/// macOS draws an icon set at run time as it is. Its own icons keep this margin.
+const dockPath = join(here, '..', 'build', 'icon-dock.png')
+const DOCK_ART = 824
 
 const svg = readFileSync(svgPath, 'utf8')
 
@@ -32,25 +35,29 @@ app.whenReady().then(async () => {
   // Force the SVG's intrinsic size to the target so Chromium rasterizes the
   // vector AT full resolution (drawImage on an under-sized intrinsic would
   // upscale a small bitmap and blur). The viewBox keeps the geometry correct.
-  const dataUrl = await win.webContents.executeJavaScript(`(async () => {
-    const svg = ${JSON.stringify(svg)}
-      .replace(/width="\\d+"/, 'width="${SIZE}"')
-      .replace(/height="\\d+"/, 'height="${SIZE}"');
-    const img = new Image();
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = ${SIZE}; c.height = ${SIZE};
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, ${SIZE}, ${SIZE});
-    ctx.drawImage(img, 0, 0, ${SIZE}, ${SIZE});
-    return c.toDataURL('image/png');
-  })()`)
+  const draw = async (path, art) => {
+    const dataUrl = await win.webContents.executeJavaScript(`(async () => {
+      const svg = ${JSON.stringify(svg)}
+        .replace(/width="\\d+"/, 'width="${SIZE}"')
+        .replace(/height="\\d+"/, 'height="${SIZE}"');
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = ${SIZE}; c.height = ${SIZE};
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, ${SIZE}, ${SIZE});
+      ctx.drawImage(img, ${(SIZE - art) / 2}, ${(SIZE - art) / 2}, ${art}, ${art});
+      return c.toDataURL('image/png');
+    })()`)
 
-  const b64 = dataUrl.replace(/^data:image\/png;base64,/, '')
-  const bytes = Buffer.from(b64, 'base64')
-  writeFileSync(outPath, bytes)
-  console.log(`gen-icons: wrote ${outPath} (${SIZE}x${SIZE}, ${bytes.length} bytes)`)
+    const b64 = dataUrl.replace(/^data:image\/png;base64,/, '')
+    const bytes = Buffer.from(b64, 'base64')
+    writeFileSync(path, bytes)
+    console.log(`gen-icons: wrote ${path} (${SIZE}x${SIZE}, ${bytes.length} bytes)`)
+  }
+  await draw(outPath, SIZE)
+  await draw(dockPath, DOCK_ART)
   app.quit()
 }).catch((err) => {
   console.error('gen-icons failed:', err)
