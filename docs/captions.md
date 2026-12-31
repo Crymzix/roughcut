@@ -88,6 +88,16 @@ channel, not an MCP tool: an agent changes the caption tokens and calls
 cues of one lane into the earliest; `export_captions` returns an SRT/VTT body
 (MCP only), with `range` clipped to a range export's span and shifted to 0.
 
+## Word by word
+
+**Words** in the panel's style row sets how all captions show their words while the voice speaks: all at once, highlight each word, words appear, or one word at a time. It is one undo step (`restyle_captions { words }`), and it is not on the MCP surface.
+
+The style is caption metadata, `roughcut.caption_words` (`shared/captionWords.ts`), beside `weftcut.caption_timing`. So the project schema does not change, and a build that does not know the entry still opens the project. A new caption takes the style of its track.
+
+`wordSpans` gives each word its start. Real times come from the timing metadata while the length of the caption is the same, and the text is the same or a correction with the same count of words. In all other cases (imported files, a trim, more or fewer words) each word gets a share of the caption by its length, and the panel says how many captions have an estimate. The unit is a word of `Intl.Segmenter`, because a speech model can cut a word into parts and CJK text has no spaces.
+
+A word stays until the next one starts. `resolveTextView` finds the word for the frame, so preview and export draw the same. `TextSprite` puts each word in a Pixi tag at all times and hides later words with alpha 0, so the lines never move. Test: `e2e/electron/roughcut-caption-words.spec.ts`.
+
 ## Text correction / 文字校正
 
 The panel's **Text correction** dialog edits one project manuscript
@@ -140,5 +150,5 @@ linked, transitioned or marker-anchored captions keep their boundaries.
 ## Scope
 
 Video export is burn-in only; there is no soft-subtitle mux or sidecar file
-export in the export dialog. Not built: word-level/karaoke highlight,
-per-project font files, kinsoku line breaking.
+export in the export dialog. Not built: per-project font files, kinsoku line
+breaking.

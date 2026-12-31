@@ -7,6 +7,7 @@
 // Fallback constants mirror the view builder's per-property defaults
 // (`src/main/state/summary.ts`) when a track is absent (x/y/rotation -> 0,
 // scale/opacity -> 1, text WHITE, color BLACK).
+import { wordsAt, type WordMarks } from "../../shared/captionWords";
 import { textAnimationAt } from "../../shared/textAnimation";
 import type {
   ColorView,
@@ -64,6 +65,7 @@ export interface ResolvedTextView
   extends Omit<TextView, TransformTrackKey | "color" | "scale_linked">,
     ResolvedTransform {
   color: Rgba;
+  marks?: WordMarks | null;
 }
 export interface ResolvedColorView extends Omit<ColorView, "color"> {
   color: Rgba;
@@ -121,12 +123,16 @@ export function resolveTextView(v: TextView, tInLayerUs: number, durUs?: number)
     ...resolveTransform(v, tInLayerUs),
     color: resolveAnimatedColor(v.color, tInLayerUs, WHITE),
   };
+  if (v.words) Object.assign(resolved, wordsAt(v.content, v.words, tInLayerUs));
   if ((v.intro || v.outro) && durUs !== undefined) {
-    const chars = [...v.content].length;
+    const chars = [...resolved.content].length;
     const a = textAnimationAt(v.intro, v.outro, tInLayerUs, durUs, v.font_size_px, chars);
     resolved.opacity *= a.opacity;
     resolved.y += a.dy;
-    if (a.visibleChars !== null) resolved.content = [...v.content].slice(0, a.visibleChars).join("");
+    if (a.visibleChars !== null) {
+      resolved.content = [...resolved.content].slice(0, a.visibleChars).join("");
+      resolved.marks = null;
+    }
   }
   return resolved;
 }

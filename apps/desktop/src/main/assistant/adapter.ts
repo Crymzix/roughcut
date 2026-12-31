@@ -83,7 +83,7 @@ export interface CutShot {
 /** Effects by kind. An effect that the look does not name goes away. */
 export type Look = Partial<Record<(typeof LOOK_KINDS)[number], number>>
 export const LOOK_KINDS = ['contrast', 'highlights', 'saturation'] as const
-export interface CaptionLine { start_us: number; end_us: number; text: string }
+export interface CaptionLine { start_us: number; end_us: number; text: string; words?: ReadonlyArray<{ start_us: number; end_us: number; text: string }> }
 export interface Cut {
   width: number
   height: number
@@ -227,7 +227,10 @@ function shotRange(moment: Moment, durationUs: number, from: 'start' | 'middle' 
   return { src_in_us: moment.src_start_us + before, duration_us }
 }
 
-const captionsAt = (shot: CutShot, at: number): CaptionLine[] => (shot.captions ?? []).map(l => ({ text: l.text, start_us: at + l.start_us, end_us: at + l.end_us }))
+const captionsAt = (shot: CutShot, at: number): CaptionLine[] => (shot.captions ?? []).map(l => {
+  const moved = <T extends { start_us: number; end_us: number }>(w: T): T => ({ ...w, start_us: at + w.start_us, end_us: at + w.end_us })
+  return { ...moved(l), ...(l.words ? { words: l.words.map(moved) } : {}) }
+})
 
 /** One batch of edits on a private copy of the project. */
 class Rehearsal {
@@ -563,10 +566,10 @@ class Rehearsal {
     const old = now().filter(({ layer, track }) => !layerEditLock(layer, track) && (this.made.has(layer.id) || this.mine(layer)))
     if (old.length) this.call('delete_layers', { layer_ids: old.map(o => o.layer.id) })
     const stay = now().map(o => o.layer)
-    const segments = lines.map(l => ({ text: l.text, t_start_us: this.grid(l.start_us), t_end_us: this.grid(l.end_us), words: [] }))
+    const segments = lines.map(l => ({ text: l.text, t_start_us: this.grid(l.start_us), t_end_us: this.grid(l.end_us), words: (l.words ?? []).map(w => ({ text: w.text, t_start_us: Math.round(w.start_us), t_end_us: Math.round(w.end_us) })) }))
       .filter(s => s.t_end_us > s.t_start_us && !stay.some(l => l.t_start_us < s.t_end_us && l.t_end_us > s.t_start_us))
     if (!segments.length) return
-    const { cue_layer_ids } = this.call<{ cue_layer_ids: string[] }>('apply_transcripts', { transcripts: [{ word_timing: 'none', segments }] })
+    const { cue_layer_ids } = this.call<{ cue_layer_ids: string[] }>('apply_transcripts', { transcripts: (['exact', 'none'] as const).map(word_timing => ({ word_timing, segments: segments.filter(s => (s.words.length > 0) === (word_timing === 'exact')) })).filter(t => t.segments.length) })
     for (const id of cue_layer_ids) this.made.add(id)
   }
 

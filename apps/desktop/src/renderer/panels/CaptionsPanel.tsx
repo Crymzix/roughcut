@@ -17,6 +17,8 @@ import { tryMutate } from "../errors/tryMutate";
 import { useOpenComposition } from "../state/projectStore";
 import { setColorOverride } from "../render/colorOverrides";
 import { AppColorField, hexToRgba, rgbaToHex } from "../components/AppColorField";
+import { AppSelect } from "../components/AppSelect";
+import { WORD_COLOR, WORD_MODES, type WordMode } from "../../shared/captionWords";
 import { AppNumberField } from "../components/AppNumberField";
 import { TextCorrectionDialog } from "../speech/TextCorrectionDialog";
 import { Button } from "../components/ui/button";
@@ -183,6 +185,12 @@ export function CaptionPanel({ onMutated, selectedLayerId, onActivateCue }: Capt
   const seedOutline =
     firstTextParams?.kind === "Text" ? (firstTextParams.outline?.width ?? 0) : 0;
 
+  const words = firstTextParams?.kind === "Text" ? firstTextParams.words : undefined;
+  const wordCues = cues.flatMap(({ layer }) => (layer.params.kind === "Text" && layer.params.words ? [layer.params.words] : []));
+  const estimated = wordCues.filter((w) => w.estimated).length;
+  const restyleWords = (next: { mode: WordMode; color: Rgba } | "off") =>
+    tryMutate(() => restyleCaptions({ words: next }).then(onMutated), "Restyle captions");
+
   const [fontSize, setFontSize] = useState(seedSize);
   const [outlineWidth, setOutlineWidth] = useState(seedOutline);
 
@@ -264,6 +272,34 @@ export function CaptionPanel({ onMutated, selectedLayerId, onActivateCue }: Capt
               }
             />
           </div>
+          <div className="captions-style-control">
+            <span className="captions-style-label">{t("captions.words_label")}</span>
+            <AppSelect
+              value={words?.mode ?? "off"}
+              ariaLabel={t("captions.words_label")}
+              options={[
+                { value: "off", label: t("captions.words_off") },
+                ...WORD_MODES.map((mode) => ({ value: mode, label: t(`captions.words_${mode}`) })),
+              ]}
+              onValueChange={(value) => {
+                const mode = WORD_MODES.find((m) => m === value);
+                void restyleWords(mode ? { mode, color: words?.color ?? WORD_COLOR } : "off");
+              }}
+            />
+          </div>
+          {words && words.mode !== "Single" && (
+            <div className="captions-style-control">
+              <span className="captions-style-label">{t("captions.word_color_label")}</span>
+              <AppColorField
+                value={rgbaToHex(words.color)}
+                ariaLabel={t("captions.word_color_label")}
+                onCommit={(hex) => restyleWords({ mode: words.mode, color: hexToRgba(hex) })}
+              />
+            </div>
+          )}
+          {estimated > 0 && (
+            <p className="captions-words-note">{t("captions.words_estimated", { count: wordCues.length, estimated })}</p>
+          )}
         </div>
       )}
       <CaptionsComputeStatus comp={comp} />

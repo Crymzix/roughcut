@@ -4,7 +4,7 @@ import { CommandFailure } from '../errors'
 import { scopeComposition, locateLayer, cloneLayer } from './helpers'
 import { frameGrid, snapOnGrid } from '../snap'
 import { alignedShare, createTextCorrector, type CorrectedText, type CorrectionPiece } from '../../../shared/textCorrection'
-import { CAPTION_TIMING_KEY, readCaptionTiming, type CaptionTiming, type CaptionWord, type TranscriptPayload } from '../../../shared/captionTiming'
+import { CAPTION_TIMING_KEY, locateWords, readCaptionTiming, type CaptionTiming, type CaptionWord, type TranscriptPayload } from '../../../shared/captionTiming'
 import { applyAddCaptionTrack, type Cue } from './captions'
 import type { TextCorrectionExpectation } from '../../../shared/textCorrectionRequest'
 import { breakLines, settleShortCues, planCues, type CaptionLimits, type PlannedCue } from './captionSegments'
@@ -77,15 +77,7 @@ function canResegment(c: Composition, l: Layer): boolean {
 
 interface TextSpan { start: number; end: number; start_us: number; end_us: number; cue: number; estimated: boolean }
 function wordSpans(text: string, words: CaptionWord[], offset: number, startUs: number, cue: number, estimated: boolean): TextSpan[] | null {
-  let cursor = 0
-  const result: TextSpan[] = []
-  for (const w of words) {
-    const at = text.indexOf(w.text.trim(), cursor)
-    if (at < 0 || /[\p{L}\p{N}]/u.test(text.slice(cursor, at))) return null
-    cursor = at + w.text.trim().length
-    result.push({ start: offset + at, end: offset + cursor, start_us: startUs + w.start_us, end_us: startUs + w.end_us, cue, estimated })
-  }
-  return /[\p{L}\p{N}]/u.test(text.slice(cursor)) ? null : result
+  return locateWords(text, words)?.map((at, i) => ({ start: offset + at.start, end: offset + at.end, start_us: startUs + words[i]!.start_us, end_us: startUs + words[i]!.end_us, cue, estimated })) ?? null
 }
 
 interface TimedPiece extends CaptionWord {

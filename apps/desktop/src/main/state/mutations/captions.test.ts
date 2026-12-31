@@ -1,3 +1,4 @@
+import { WORD_STYLE_KEY } from '../../../shared/captionWords'
 import { describe, it, expect } from 'vitest'
 import { cueToTextParams, applyAddCaptionTrack, applyRestyleCaptions, type Cue, type CueStyle } from './captions'
 import { seededGen } from '../ids'
@@ -231,6 +232,18 @@ describe('applyRestyleCaptions (project-wide)', () => {
     for (const layer of layers()) {
       expect((layer.params as TextParams).outline).toEqual({ color: { r: 0, g: 0, b: 0, a: 255 }, width: 2 })
     }
+  })
+
+  it('stores the word style on every cue, gives it to a cue that comes later, and takes it off again', () => {
+    const p = twoLaneProject()
+    const styles = () => root(p).tracks.filter((t) => t.role === 'Caption').flatMap((t) => t.layers).map((l) => l.metadata[WORD_STYLE_KEY] ?? null)
+    const color = { r: 1, g: 2, b: 3, a: 255 }
+    applyRestyleCaptions(p, { words: { mode: 'Reveal', color } })
+    applyAddCaptionTrack(p, seededGen(900), [{ start_us: 5_000_000, end_us: 6_000_000, text: 'c', style: CLEAN }], 1920, 1080, null)
+    expect(styles()).toEqual(Array(3).fill({ version: 1, mode: 'Reveal', color }))
+    applyRestyleCaptions(p, { words: 'off' })
+    expect(styles()).toEqual([null, null, null])
+    expect(() => applyRestyleCaptions(p, { words: { mode: 'Spin' as never, color } })).toThrow()
   })
 
   it('leaves non-caption tracks untouched', () => {

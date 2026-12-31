@@ -103,3 +103,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Set equal loudness with the volume of the clip, not with an effect | One file can hold loud and quiet parts, and an effect treats the whole file. |
 | Refuse to stabilize when the picture does not agree on one movement | On real clips from a walking camera, a wider limit gave a message of success with almost no change. |
 | Work on `develop`, and keep `main` for releases | The owner asked for it. |
+| Keep the word style of a caption in its metadata, not in the project schema | A schema number of our own would clash with the next number of WeftCut. |

@@ -29,3 +29,16 @@ export function readCaptionTiming(value: unknown): CaptionTiming | null {
   if (v.source && (typeof v.source.id !== 'string' || typeof v.source.signature !== 'string')) return null
   return v
 }
+
+/** Where each word stands in the text, or null when the words and the text do not say the same. */
+export function locateWords(text: string, words: readonly CaptionWord[]): Array<{ start: number; end: number }> | null {
+  let cursor = 0
+  const out: Array<{ start: number; end: number }> = []
+  for (const w of words) {
+    const at = text.indexOf(w.text.trim(), cursor)
+    if (at < 0 || /[\p{L}\p{N}]/u.test(text.slice(cursor, at))) return null
+    cursor = at + w.text.trim().length
+    out.push({ start: at, end: cursor })
+  }
+  return /[\p{L}\p{N}]/u.test(text.slice(cursor)) ? null : out
+}

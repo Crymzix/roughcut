@@ -6,6 +6,7 @@
 
 import { CanvasTextMetrics, Text, TextStyle, type Container, type TextStyleFontWeight } from "pixi.js";
 
+import type { WordMarks } from "../../../shared/captionWords";
 import type { FontIndex } from "../../../shared/fonts/types";
 import { renderFamilyStack } from "../fonts/textFaces";
 import type { ResolvedTextView } from "../resolveView";
@@ -118,6 +119,21 @@ interface StyleInput {
   letterSpacing: number;
 }
 
+/// Each word stands in a tag at all times, also when nothing marks it, so the
+/// measured width of a line never changes while the voice goes on.
+export function taggedContent(content: string, marks: WordMarks | null | undefined): string {
+  if (!marks) return content;
+  const { lit, shown, cuts } = marks;
+  return cuts
+    .map((from, i) => {
+      const to = cuts[i + 1] ?? content.length;
+      const word = content.slice(from, to).trimEnd();
+      const tag = from >= shown ? "w-hidden" : lit && from >= lit.start && from < lit.end ? "w-lit" : "w-plain";
+      return `${i ? "" : content.slice(0, from)}<${tag}>${word}</${tag}>${content.slice(from + word.length, to)}`;
+    })
+    .join("");
+}
+
 /// The style at one candidate size: the shrink search's probe and, at the winning
 /// size, the style that renders. One function for both, so a probe can never
 /// measure something other than what the frame gets.
@@ -166,6 +182,19 @@ function textStyleFor(i: StyleInput, px: number): TextStyle {
             color: (o.color.r << 16) | (o.color.g << 8) | o.color.b,
             alpha: o.color.a / 255,
             width: o.width * f,
+          },
+        }
+      : {}),
+    ...(v.marks
+      ? {
+          tagStyles: {
+            "w-plain": {},
+            "w-lit": { fill: { color: (v.marks.color.r << 16) | (v.marks.color.g << 8) | v.marks.color.b, alpha: v.marks.color.a / 255 } },
+            "w-hidden": {
+              fill: { color: 0, alpha: 0 },
+              ...(o ? { stroke: { color: 0, alpha: 0, width: o.width * f } } : {}),
+              dropShadow: false,
+            },
           },
         }
       : {}),
@@ -287,9 +316,11 @@ export class TextSprite implements StageableSprite {
     this.boxW = boxW;
     this.boxH = boxH;
     const fonts = this.fontIndex();
+    const content = taggedContent(view.content, view.marks);
+    const mark = view.marks?.color;
     const sig =
       // The index revision stands for every face the family list can resolve to.
-      `${view.content}|${view.font_family}|${fonts?.revision}|${view.font_size_px}|${view.weight}|${view.italic}|${align}|` +
+      `${content}|${mark ? `${mark.r},${mark.g},${mark.b},${mark.a}` : "-"}|${view.font_family}|${fonts?.revision}|${view.font_size_px}|${view.weight}|${view.italic}|${align}|` +
       `${view.color.r},${view.color.g},${view.color.b},${view.color.a}|` +
       // The box joins the signature because it IS a measurement input: a wrap
       // width change re-flows the lines. `valign` rides along so the two box
@@ -327,7 +358,7 @@ export class TextSprite implements StageableSprite {
             // No explicit wrap argument: the style says `wordWrap: true`, and
             // reading it from there is what keeps this cache key identical to
             // the one `Text.updateBounds` computes for the same style.
-            const m = CanvasTextMetrics.measureText(view.content, s);
+            const m = CanvasTextMetrics.measureText(content, s);
             return { w: m.width, h: m.height };
           },
         });
@@ -341,7 +372,7 @@ export class TextSprite implements StageableSprite {
       }
       // Re-create the style (TextStyle is mutable but Pixi recommends
       // re-assignment for predictable atlas invalidation).
-      this.text.text = view.content;
+      this.text.text = content;
       this.text.style = style ?? textStyleFor(si, this.fitState.effectivePx);
     }
 

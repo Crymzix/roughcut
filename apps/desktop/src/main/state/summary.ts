@@ -11,6 +11,8 @@ import type { HistoryStatus } from './history'
 import type { MediaFiles } from './poolFiles'
 import { hasSourceWindow } from './mutations/helpers'
 import { snapFrameRound } from './snap'
+import { CAPTION_TIMING_KEY, readCaptionTiming } from '../../shared/captionTiming'
+import { readWordStyle, wordSpans, WORD_STYLE_KEY, type CaptionWords } from '../../shared/captionWords'
 import type { DecodeRoute } from '../../shared/decode-route'
 
 // ── per-kind view structs — the layer-params projection the renderer reads
@@ -42,6 +44,8 @@ export interface TextView {
   /** Entrance and exit presets, played by the renderer from the layer's own
    *  start and end (`shared/textAnimation.ts`). */
   intro: TextAnimPreset | null; outro: TextAnimPreset | null
+  /** Present only on a caption that shows word by word (`shared/captionWords.ts`). */
+  words?: CaptionWords
 }
 export interface ColorView { kind: 'Color'; color: Animated<Rgba>; width: number; height: number }
 export interface AudioView extends TimingFields {
@@ -272,6 +276,11 @@ function motifMediaKeys(props: Record<string, unknown>, pool: Record<Uuid, Media
   return keys ? { media_keys: keys } : {}
 }
 
+function withWords(view: LayerParamsView, l: Layer): LayerParamsView {
+  const style = view.kind === 'Text' ? readWordStyle(l.metadata[WORD_STYLE_KEY]) : null
+  if (!style || view.kind !== 'Text') return view
+  return { ...view, words: { mode: style.mode, color: style.color, ...wordSpans(view.content, l.t_end_us - l.t_start_us, readCaptionTiming(l.metadata[CAPTION_TIMING_KEY])) } }
+}
 export function layerParamsView(params: LayerParams, pool: Record<Uuid, MediaItem>, compositions: Record<Uuid, Composition> = {}): LayerParamsView {
   switch (params.kind) {
     case 'VideoClip': {
@@ -518,7 +527,7 @@ export function buildProjectSummary(
         layers: t.layers.map((l: Layer): LayerSummary => ({
           id: l.id, label: l.label, t_start_us: l.t_start_us, t_end_us: l.t_end_us, kind: layerKind(l.params),
           color_hint: layerColorHint(l), enabled: l.enabled, locked: l.locked,
-          params: layerParamsView(l.params, p.media_pool, p.compositions), effects: l.effects,
+          params: withWords(layerParamsView(l.params, p.media_pool, p.compositions), l), effects: l.effects,
         })),
       })),
       markers,

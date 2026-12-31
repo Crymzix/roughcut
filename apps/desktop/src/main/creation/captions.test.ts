@@ -12,6 +12,11 @@ describe('captions of a part of a file', () => {
     expect(captionLines([phrase], 4 * S, 4 * S)).toEqual([{ start_us: 0, end_us: 2 * S, text: 'gamma delta' }])
     expect(captionLines([phrase], 0, 4 * S)).toEqual([{ start_us: 2 * S, end_us: 4 * S, text: 'alpha bravo' }])
   })
+  it('keeps the times that the speech model gave, without its empty parts', () => {
+    const words = [{ text: ' alpha', start_us: 2 * S, end_us: 3 * S }, { text: '', start_us: 3 * S, end_us: 3 * S }, { text: ' bravo', start_us: 3 * S, end_us: 5 * S }]
+    expect(captionLines([{ start_us: 2 * S, end_us: 5 * S, text: 'alpha bravo', words }], S, 6 * S)[0]).toEqual({ start_us: S, end_us: 4 * S, text: 'alpha bravo',
+      words: [{ text: ' alpha', start_us: S, end_us: 2 * S }, { text: ' bravo', start_us: 2 * S, end_us: 4 * S }] })
+  })
   it('leaves out a phrase that the cut almost removes', () => {
     expect(captionLines([phrase], 0, 2.1 * S)).toEqual([])
   })

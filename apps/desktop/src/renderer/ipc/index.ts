@@ -1,3 +1,4 @@
+import type { CaptionWords, WordMode } from "../../shared/captionWords";
 import type { ClipTool, ClipToolAnswer, LoudnessAnswer } from "../../shared/clipTools";
 import type { CreationState, StoryLine, RefineInput } from "../../shared/creation";
 import type { AssistantSend, AssistantSettings, AssistantState, ProviderId } from "../../shared/assistant";
@@ -510,6 +511,8 @@ export interface TextView {
   /// built before they played.
   intro?: string | null;
   outro?: string | null;
+  /// Present only on a caption that shows word by word (`shared/captionWords.ts`).
+  words?: CaptionWords;
   /// The text block's placement INSIDE the box — orthogonal to `anchor_y`,
   /// which places the box against `x`/`y`.
   valign: "Top" | "Middle" | "Bottom";
@@ -3613,6 +3616,7 @@ export interface CaptionStylePatch {
   font_size_px?: number;
   color?: Rgba;
   outline_width?: number;
+  words?: { mode: WordMode; color: Rgba } | "off";
 }
 
 /// Project-wide caption restyle: patch every caption-role Track's Text layers

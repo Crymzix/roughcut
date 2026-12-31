@@ -1,4 +1,4 @@
-import type { Composition, Project, Rgba, TextAlign, TextParams, Track, Uuid } from '../model'
+import type { Composition, Layer, Project, Rgba, TextAlign, TextParams, Track, Uuid } from '../model'
 import { locateLayerIn, requireLayer, requireSameComposition, scopeComposition } from './helpers'
 import { applyDeleteLayer } from './delete'
 import { CommandFailure } from '../errors'
@@ -6,6 +6,7 @@ import type { IdGen } from '../ids'
 import { frameGrid, snapOnGrid } from '../snap'
 import { quantizeExtentPx, quantizeParam } from '../quantize'
 import { applyAddLayer, defaultTransform } from './add'
+import { readWordStyle, WORD_MODES, WORD_STYLE_KEY, type WordMode } from '../../../shared/captionWords'
 import { DEFAULT_CAPTION_FONT_FAMILY } from '../../../shared/fonts'
 
 /** subtitles/mod.rs CueStyle — per-cue style hints (all optional; absent ⇒
@@ -129,6 +130,8 @@ export interface CaptionStylePatch {
   font_size_px?: number | null
   color?: Rgba | null
   outline_width?: number | null
+  /** How the words show while the voice speaks; 'off' shows the whole caption. */
+  words?: { mode: WordMode; color: Rgba } | 'off' | null
 }
 
 /** add_caption_track — lay the cues onto Caption tracks (one Text layer per
@@ -170,7 +173,10 @@ export function applyAddCaptionTrack(p: Project, idGen: IdGen, cues: Cue[], comp
     if (!lane) { lane = newCaptionTrack(c, idGen, label); lanes.push(lane) }
     const params = cueToTextParams(cue, compW, compH)
     const layerId = applyAddLayer(p, idGen, lane.id, style ? style(params) : params, cue.start_us, cue.end_us)
-    if (cue.metadata) lane.layers.find(l => l.id === layerId)!.metadata = cue.metadata
+    const layer = lane.layers.find(l => l.id === layerId)!
+    if (cue.metadata) layer.metadata = { ...cue.metadata }
+    const words = lane.layers.find(l => l.metadata[WORD_STYLE_KEY])?.metadata[WORD_STYLE_KEY]
+    if (words) layer.metadata[WORD_STYLE_KEY] = words
     first ??= lane.id
   }
   return first ?? newCaptionTrack(c, idGen, label).id // empty-cues safety net (Track::new after the loop)
@@ -196,12 +202,18 @@ function newCaptionTrack(c: Composition, idGen: IdGen, label: string | null): Tr
 /** Patch every Text layer of ONE track with a caption style patch; non-Text
  *  layers skipped. */
 function restyleTrackTextLayers(track: Track, patch: CaptionStylePatch): void {
-  for (const layer of track.layers) if (layer.params.kind === 'Text') restyleTextLayer(layer.params, patch)
+  for (const layer of track.layers) if (layer.params.kind === 'Text') restyleTextLayer(layer, layer.params, patch)
 }
 
 /** One caption's restyle. A positive outline_width keeps the existing outline
  *  color (or BLACK if none); zero removes the outline (see `CaptionStylePatch`). */
-function restyleTextLayer(tp: TextParams, patch: CaptionStylePatch): void {
+function restyleTextLayer(layer: Layer, tp: TextParams, patch: CaptionStylePatch): void {
+  if (patch.words === 'off') delete layer.metadata[WORD_STYLE_KEY]
+  else if (patch.words) {
+    const style = readWordStyle({ version: 1, ...patch.words })
+    if (!style) throw new CommandFailure({ error: 'InvalidArgument', field: 'words', detail: `words needs a mode (${WORD_MODES.join(', ')}) and a color` })
+    layer.metadata[WORD_STYLE_KEY] = style
+  }
   if (patch.font_family !== undefined && patch.font_family !== null) tp.font.family = patch.font_family
   if (patch.font_size_px !== undefined && patch.font_size_px !== null) tp.font.size_px = patch.font_size_px
   if (patch.color !== undefined && patch.color !== null) tp.color = { mode: 'Static', value: patch.color }
@@ -233,7 +245,7 @@ export function applyRestyleCaptions(p: Project, patch: CaptionStylePatch, layer
   for (const id of unique) {
     const { track, layer } = requireLayer(p, id)
     if (track.role !== 'Caption' || layer.params.kind !== 'Text') throw new CommandFailure({ error: 'InvalidArgument', field: 'layer_ids', detail: `layer ${id} is not a caption (a Text layer on a Caption track); a title is styled with update_layer_params` })
-    restyleTextLayer(layer.params, patch)
+    restyleTextLayer(layer, layer.params, patch)
   }
   return unique.size
 }

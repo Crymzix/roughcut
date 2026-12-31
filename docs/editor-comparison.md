@@ -19,7 +19,7 @@ State of 2026-12-31. The Roughcut side comes from the code. The CapCut side come
 | Color | Pro, basic filters free | Brightness, contrast, highlights, saturation. **No** curves, wheels, HSL, LUT or filters |
 | Retouch of a face, better quality, relight | Pro | **No** |
 | Automatic captions | Pro | Yes, on this computer, with no fee |
-| Animated captions, word by word | Some styles Pro | **No** |
+| Animated captions, word by word | Some styles Pro | Yes: highlight, words appear, one word at a time. No library of styles yet |
 | Text animation | Not stated | Four entrances and three exits, but no control for them in the editor |
 | Remove filler words | Pro | **No**. Pauses: yes |
 | Noise reduction | Sources disagree | Yes |
@@ -40,7 +40,7 @@ State of 2026-12-31. The Roughcut side comes from the code. The CapCut side come
 ## Build order
 
 1. **Tools that exist inside the automatic video. Done on 2026-12-31.** Stabilization, reframe, equal loudness and better voice become buttons for each clip. The code works already, so this gives the most for the least work.
-2. **Captions and text.** Animated captions word by word, caption styles, controls for the text animation, removal of filler words.
+2. **Captions and text.** Animated captions word by word (done on 2026-12-31), caption styles, controls for the text animation, removal of filler words.
 3. **Speed and picture basics.** Speed curves, freeze frame, reverse, masks, blend modes, LUT files, color curves, more transitions and effects.
 4. **Paid AI tools on this computer.** Background removal first, because macOS has the function. Then tracking of a text or a sticker, separate voice and music, face retouch, smooth slow motion. Each model needs a check of its license and speed.
 5. **Services with a cost for each use.** Translation, dubbing, made pictures and video. The user gives a key and approves the cost.

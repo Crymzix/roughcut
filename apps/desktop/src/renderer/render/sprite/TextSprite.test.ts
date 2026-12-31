@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isShrunk, TEXT_BOX_MIN_PX } from "../textBox";
+import { wordsAt, WORD_COLOR, type WordMode } from "../../../shared/captionWords";
 import { blockAnchorInBox, TextSprite } from "./TextSprite";
 import type { FontIndex } from "../../../shared/fonts/types";
 
@@ -525,5 +526,31 @@ describe("blockAnchorInBox", () => {
       anchorX: 0.5, anchorY: 0.5,
     });
     expect(bogus).toEqual(known);
+  });
+});
+
+describe("a caption that shows word by word", () => {
+  const content = "one <b> two three";
+  const spans = [[0, 3], [4, 7], [8, 11], [12, 17]].map(([start, end], i) => ({ start: start!, end: end!, at_us: i * 100 }));
+  const at = (mode: WordMode, t: number) => ({ ...plain, box_w: 90, ...wordsAt(content, { mode, color: WORD_COLOR, estimated: false, spans }, t) });
+  it("keeps its size and its lines at each word", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    s.update({ ...plain, box_w: 90, content });
+    const whole = s.text.getLocalBounds();
+    const size = { w: whole.width, h: whole.height };
+    for (const mode of ["Highlight", "Reveal"] as const) for (const t of [0, 100, 200, 300]) {
+      s.update(at(mode, t));
+      const b = s.text.getLocalBounds();
+      expect({ w: b.width, h: b.height }).toEqual(size);
+    }
+  });
+  it("draws again only when the word changes", () => {
+    const s = new TextSprite({ layerId: "L", fontIndex: () => NO_FONTS });
+    s.update(at("Highlight", 100));
+    const style = s.text.style;
+    s.update(at("Highlight", 199));
+    expect(s.text.style).toBe(style);
+    s.update(at("Highlight", 200));
+    expect(s.text.style).not.toBe(style);
   });
 });

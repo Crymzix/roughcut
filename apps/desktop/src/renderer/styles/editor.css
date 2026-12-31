@@ -1525,6 +1525,13 @@
   color: var(--muted-foreground);
 }
 
+.captions-words-note {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--muted-foreground);
+}
+
 /* The number field defaults to width: 100% (single-column property rows);
    here it sits inline in the toolbar row. */
 .captions-toolbar .app-number-field {

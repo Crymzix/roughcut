@@ -9,6 +9,7 @@ Last update: 2026-12-31. The app makes a finished video from dropped files, with
 | Phone footage (4K HEVC, rotated, variable frame rate) imports, and the originals do not change | `roughcut-foundation.spec.ts` |
 | Manual trim, clip lock, agent edit, checkpoint restore, reopen, 1080×1920 export with a full decode | `roughcut-foundation.spec.ts` |
 | Stabilize, reframe, better voice and equal loudness for one clip, measured in the exported file | `roughcut-clip-tools.spec.ts`, with generated clips |
+| Captions word by word in three ways, at the times of the transcript, measured in the exported file | `roughcut-caption-words.spec.ts`, with a made transcript |
 | Dashboard, new project form, editor at two sizes | `roughcut-shots.spec.ts` and a visual check of the images |
 | Footage analysis, search, one placed moment, reuse in a second project, and recovery after a forced stop | `roughcut-library.spec.ts`, with one real photo and generated clips |
 | Assistant: setup, consent, plan, reel on the timeline, manual trim kept, protected clip refused, go back, stop, restart, 1080×1920 export with the title | `roughcut-assistant.spec.ts`, with a local stand-in model |
@@ -48,7 +49,7 @@ Last update: 2026-12-31. The app makes a finished video from dropped files, with
 
 | Suite | Result |
 |---|---|
-| Unit | 15,357 pass, 10 skip, 0 fail |
+| Unit | 15,370 pass, 10 skip, 0 fail |
 | End to end, parallel project | Last full run, before the Gemini connection: 465 tests, 416 pass, 46 skip, 3 fail. All three are below |
 | End to end, after the Gemini connection | Not a full run. 21 tests of the assistant, the library, the screens, Gemini and the export pass |
 | End to end, after the change of name to Roughcut | Not a full run. 12 tests pass and 1 Windows-only test skips: the assistant, the library, the screens, Gemini, the agent connection and the diagnostic report |

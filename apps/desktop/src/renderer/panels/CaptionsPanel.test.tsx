@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, fireEvent, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import "../i18n";
 import { CaptionPanel } from "./CaptionPanel";
 import { useProjectStore } from "../state/projectStore";
@@ -310,5 +311,34 @@ describe("CaptionsPanel — transcription in progress", () => {
     expect(line.textContent).toContain("Interview");
     expect(line.textContent).toContain("Adding captions");
     expect(line.querySelector("button")).toBeNull();
+  });
+});
+
+describe("words of the captions", () => {
+  const color = { r: 255, g: 214, b: 10, a: 255 };
+  const worded = (id: string, start: number, mode: "Highlight" | "Single", estimated: boolean) => {
+    const layer = textLayer(id, start, "one two");
+    return { ...layer, params: { ...layer.params, words: { mode, color, spans: [], estimated } } };
+  };
+  it("sets one style for all captions", async () => {
+    apply([captionTrack("t", [textLayer("a", 0, "one two")])]);
+    render(<CaptionPanel onMutated={vi.fn()} onActivateCue={ignoreCueActivation} />);
+    expect(screen.queryByText("Word color")).toBeNull();
+    const user = userEvent.setup();
+    screen.getByRole("combobox", { name: "Words" }).focus();
+    await user.keyboard("{Enter}");
+    await user.pointer({ target: await screen.findByRole("option", { name: "Highlight each word" }), keys: "[MouseLeft]" });
+    expect(restyleCaptions).toHaveBeenCalledWith({ words: { mode: "Highlight", color } });
+  });
+  it("says how many captions have estimated times, and shows a color only when it has an effect", () => {
+    apply([captionTrack("t", [worded("a", 0, "Highlight", true), worded("b", 2_000_000, "Highlight", false)])]);
+    const { unmount } = render(<CaptionPanel onMutated={vi.fn()} onActivateCue={ignoreCueActivation} />);
+    expect(screen.getByText(/estimate in 1 of 2 captions/)).toBeTruthy();
+    expect(screen.getByText("Word color")).toBeTruthy();
+    unmount();
+    apply([captionTrack("t", [worded("a", 0, "Single", false)])]);
+    render(<CaptionPanel onMutated={vi.fn()} onActivateCue={ignoreCueActivation} />);
+    expect(screen.queryByText("Word color")).toBeNull();
+    expect(screen.queryByText(/estimate/)).toBeNull();
   });
 });

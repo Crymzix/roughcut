@@ -26,7 +26,8 @@ export function captionLines(phrases: readonly Phrase[], from_us: number, length
     const end = Math.min(p.end_us, to)
     if (end - start < SHORTEST_LINE_US) return []
     const words = p.words ?? shared(p)
-    const text = words.filter(w => (w.start_us + w.end_us) / 2 >= start && (w.start_us + w.end_us) / 2 <= end).map(w => w.text).join('').trim()
-    return text ? [{ start_us: start - from_us, end_us: end - from_us, text }] : []
+    const heard = words.filter(w => (w.start_us + w.end_us) / 2 >= start && (w.start_us + w.end_us) / 2 <= end)
+    const text = heard.map(w => w.text).join('').trim()
+    return text ? [{ start_us: start - from_us, end_us: end - from_us, text, ...(p.words ? { words: heard.filter(w => w.text.trim()).map(w => ({ text: w.text, start_us: Math.max(0, w.start_us - from_us), end_us: Math.min(length_us, w.end_us - from_us) })) } : {}) }] : []
   })
 }
