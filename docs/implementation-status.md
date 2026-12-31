@@ -92,5 +92,5 @@ Last update: 2026-12-31. The app makes a finished video from dropped files, with
 - **HEIC photos need a Mac.** The app makes a JPEG copy in the project folder, with 8 bits for each color and without the HDR data or the Live Photo video.
 - At a window width of 1000 pixels, the inspector number fields are narrow and can cut a value.
 - Checkpoints last for one project opening only.
-- The bug report dialog and Help links open the upstream GitHub project.
+- **The Roughcut repository has no releases yet**, so the "View Releases" button opens an empty page. "Full Release Notes" opens the notes file in the repository.
 - The upstream release workflow in `.github/` is not adapted to this product name.

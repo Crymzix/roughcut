@@ -106,3 +106,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Keep the word style of a caption in its metadata, not in the project schema | A schema number of our own would clash with the next number of WeftCut. |
 | Write a README for Roughcut only, with one line about WeftCut | The owner does not want to show the material of WeftCut. The license and the name rules ask only for the origin. |
 | Write our own contributing guide, security page and issue forms | The pages of WeftCut sent reports about Roughcut to the maintainer of WeftCut. The license, the notices and the trademark page stay. |
+| Send the links of the app to the Roughcut repository, and open the notes file for "Full Release Notes" | Bug reports about Roughcut went to WeftCut. The Roughcut repository has no release pages, so a link to one gives an error. |

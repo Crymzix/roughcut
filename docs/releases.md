@@ -27,7 +27,7 @@ With no read marker it uses the previous app version from local session
 records. With neither it is a new installation, and the app shows nothing. Closing the dialog
 acknowledges the whole group. Dev and E2E builds skip automatic display.
 Help → What's New… opens the bundled history through the running version
-without changing the marker. Each entry links to its own release page.
+without changing the marker. Each entry links to its full notes in `docs/release-notes/`.
 
 On a push to `main` in `WeftCut/WeftCut`, electron-ci's `release-plan` job
 compares the version with the one at the commit the push replaced and with

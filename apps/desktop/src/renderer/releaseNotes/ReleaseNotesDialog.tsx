@@ -10,7 +10,7 @@ import type { AppVersions } from "../../shared/ipc";
 
 import { AppDialog } from "../components/AppDialog";
 import { AppIcon } from "@/components/AppIcon";
-import { openExternal, RELEASES_URL } from "../app/links";
+import { openExternal, releaseNotesUrl } from "../app/links";
 import { Button } from "@/components/ui/button";
 import { setAppSettings, useAppSettingsLoaded, useAppSettingsStore } from "../settings/appSettingsStore";
 import {
@@ -40,7 +40,7 @@ function FullNotesLink({ version }: { version: string }) {
     <button
       type="button"
       className="release-full-link"
-      onClick={() => openExternal(`${RELEASES_URL}/tag/v${version}`)}
+      onClick={() => openExternal(releaseNotesUrl(version))}
     >
       <span>{t("help.release_notes_full")}</span>
       <AppIcon icon={ExternalLinkIcon} size="caption" aria-hidden />

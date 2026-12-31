@@ -21,8 +21,7 @@ const NOTICE = {
 
 export function diagnosticIssueUrl(summary: DiagnosticSummary): string {
   const previous = summary.previousSession
-  // The repository disables blank issues. Address the existing form and its
-  // field IDs instead of a body= URL that bypasses the template chooser.
+  // Address the bug form and its field IDs: a body= URL bypasses the form.
   return `${ISSUES_URL}/new?${new URLSearchParams({
     template: 'bug_report.yml',
     title: previous ? NOTICE[previous.reason].issueTitle : '[Bug] ',

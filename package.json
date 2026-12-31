@@ -5,13 +5,13 @@
   "license": "MIT",
   "description": "Electron desktop video editor with an MCP tool surface for external AI agents",
   "author": "UncleChair (https://github.com/UncleChair)",
-  "homepage": "https://weftcut.com",
+  "homepage": "https://github.com/Crymzix/roughcut",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/WeftCut/WeftCut.git"
+    "url": "git+https://github.com/Crymzix/roughcut.git"
   },
   "bugs": {
-    "url": "https://github.com/WeftCut/WeftCut/issues"
+    "url": "https://github.com/Crymzix/roughcut/issues"
   },
   "workspaces": [
     "apps/*"

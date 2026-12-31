@@ -78,7 +78,7 @@ it('can report without diagnostic storage and only acknowledges after the browse
 
 it('prefills previous and current versions into the bug form\'s own fields and adds nothing else', () => {
   const url = new URL(diagnosticIssueUrl(summary))
-  expect(url.origin + url.pathname).toBe('https://github.com/WeftCut/WeftCut/issues/new')
+  expect(url.origin + url.pathname).toBe('https://github.com/Crymzix/roughcut/issues/new')
   // The bundle is attached by hand after review; a body= would bypass the form.
   expect([...url.searchParams.keys()].sort()).toEqual(['logs', 'template', 'title', 'version', 'what'])
   expect(url.searchParams.get('template')).toBe('bug_report.yml')

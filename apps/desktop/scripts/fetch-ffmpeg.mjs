@@ -75,7 +75,7 @@ const SOURCES = {
     builder: 'https://ffmpeg.martin-riedl.de/ (build configuration published per build id)',
   },
 }
-const PROJECT_ISSUES_URL = 'https://github.com/WeftCut/WeftCut/issues'
+const PROJECT_ISSUES_URL = 'https://github.com/Crymzix/roughcut/issues'
 
 /** Pure gate, exported for the packaging assert (after-pack-licensing.mjs):
  *  throws unless the sidecar's configuration banner is redistributable. GPL is
@@ -131,11 +131,11 @@ function stageCompliance() {
     fetchedAt: new Date().toISOString(),
   }, null, 2))
 
-  writeFileSync(join(dest, 'SOURCE-OFFER.txt'), `WeftCut bundles the following FFmpeg build as standalone command-line tools
+  writeFileSync(join(dest, 'SOURCE-OFFER.txt'), `Roughcut bundles the following FFmpeg build as standalone command-line tools
 (ffmpeg, ffprobe), executed strictly as separate subprocesses. These binaries
 are licensed under the GNU General Public License version 3 — the license text
 ships beside them as LICENSE.txt. Their license covers these binaries only; it
-does not extend to WeftCut itself (MIT, see the application's LICENSE).
+does not extend to Roughcut itself (MIT, see the application's LICENSE).
 
 Exact build:
   ${version}

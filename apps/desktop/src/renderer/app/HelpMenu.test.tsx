@@ -14,6 +14,7 @@ import {
   ISSUES_URL,
   LICENSE_URL,
   RELEASES_URL,
+  releaseNotesUrl,
   REPO_URL,
   THIRD_PARTY_NOTICES_URL,
 } from "./links";
@@ -136,12 +137,12 @@ describe("HelpMenu", () => {
     fireEvent.click(item);
     expect(await screen.findByRole("dialog", { name: "What's New in Roughcut 0.9.0" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Full Release Notes" }));
-    expect(open).toHaveBeenCalledWith(`${RELEASES_URL}/tag/v0.9.0`);
+    expect(open).toHaveBeenCalledWith(releaseNotesUrl("0.9.0"));
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps each version's advice inside its card in history and opens the chosen release page", async () => {
+  it("keeps each version's advice inside its card in history and opens the chosen full notes", async () => {
     const { versions, open } = stubApi();
     versions.mockResolvedValue({ ...VERSIONS, app: "0.9.2" });
     render(<HelpMenu />);
@@ -160,7 +161,7 @@ describe("HelpMenu", () => {
     fireEvent.click(older.querySelector("summary")!);
     expect(older.open).toBe(true);
     fireEvent.click(older.querySelector("button")!);
-    expect(open).toHaveBeenCalledWith(`${RELEASES_URL}/tag/v0.9.1`);
+    expect(open).toHaveBeenCalledWith(releaseNotesUrl("0.9.1"));
   });
 
   it("shows the upgrade range and flags collapsed versions with advice on multi-version upgrade", () => {
