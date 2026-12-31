@@ -104,3 +104,4 @@ Upstream decisions are in [adr/](../adr/). This folder holds the decisions of Ro
 | Refuse to stabilize when the picture does not agree on one movement | On real clips from a walking camera, a wider limit gave a message of success with almost no change. |
 | Work on `develop`, and keep `main` for releases | The owner asked for it. |
 | Keep the word style of a caption in its metadata, not in the project schema | A schema number of our own would clash with the next number of WeftCut. |
+| Write a README for Roughcut only, with one line about WeftCut | The owner does not want to show the material of WeftCut. The license and the name rules ask only for the origin. |
